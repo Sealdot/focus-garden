@@ -1,0 +1,11 @@
+{
+  "APP_ENV": "local",
+  "PUBLIC_BASE_URL": "http://127.0.0.1:8743",
+  "BIND_HOST": "127.0.0.1",
+  "PORT": 8743,
+  "DATA_DIR": "~/Library/Application Support/ShijingServer",
+  "BACKUP_DIR": "~/Library/Application Support/ShijingBackups",
+  "AUTH_MODE": "device-pair",
+  "STORAGE_DRIVER": "disk",
+  "ACCOUNT_ID": "owner"
+}

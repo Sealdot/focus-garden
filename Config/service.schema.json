@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shijing sync service",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "APP_ENV": {"enum":["local","mock","production"]}, "PORT":{"type":"integer","minimum":1,"maximum":65535},
+    "PUBLIC_BASE_URL":{"type":"string","format":"uri"}, "BIND_HOST":{"type":"string"},
+    "DATA_DIR":{"type":"string"}, "BACKUP_DIR":{"type":"string"}, "AUTH_MODE":{"const":"device-pair"},
+    "STORAGE_DRIVER":{"const":"disk"}, "ACCOUNT_ID":{"type":"string","minLength":1},
+    "LIBRARY_ID":{"type":"string","minLength":1},"INSTANCE_ID":{"type":"string","minLength":1},
+    "TLS_KEY":{"type":"string"}, "TLS_CERT":{"type":"string"}
+  },
+  "if":{"properties":{"APP_ENV":{"const":"production"}},"required":["APP_ENV"]},
+  "then":{"required":["PUBLIC_BASE_URL","DATA_DIR","BACKUP_DIR","AUTH_MODE","STORAGE_DRIVER","ACCOUNT_ID","LIBRARY_ID","INSTANCE_ID","TLS_CERT","TLS_KEY"],"properties":{"PUBLIC_BASE_URL":{"pattern":"^https://"}}}
+}

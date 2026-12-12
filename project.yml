@@ -1,0 +1,119 @@
+name: FocusGarden
+options:
+  bundleIdPrefix: studio.shijing
+  deploymentTarget:
+    macOS: "14.0"
+    iOS: "17.0"
+configs:
+  Debug: debug
+  Acceptance: debug
+  Release: release
+settings:
+  base:
+    PRODUCT_NAME: FocusGarden
+    GARDEN_BUNDLE_ID: studio.shijing.focusgarden
+    GARDEN_CLIENT_ID: "$(GARDEN_BUNDLE_ID)"
+    GARDEN_APP_GROUP: "group.$(GARDEN_CLIENT_ID)"
+    GARDEN_URL_SCHEME: shijing
+    SHIJING_ENVIRONMENT: local
+    SHIJING_ENDPOINT: "http://127.0.0.1:8743"
+    PRODUCT_BUNDLE_IDENTIFIER: "$(GARDEN_CLIENT_ID)"
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "3.0.0"
+    CURRENT_PROJECT_VERSION: 4
+    GENERATE_INFOPLIST_FILE: NO
+    INFOPLIST_FILE: App/Info.plist
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  configs:
+    Acceptance:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ACCEPTANCE"
+      GARDEN_CLIENT_ID: "$(GARDEN_BUNDLE_ID).acceptance"
+      GARDEN_URL_SCHEME: shijing-acceptance
+targetTemplates:
+  Client:
+    type: application
+    sources:
+      - path: App
+        excludes: ["Info.plist"]
+      - Shared
+      - System/App
+      - System/Shared
+      - Tests/AcceptanceBridge.swift
+      - Tests/feature_acceptance.swift
+      - Tests/clock_acceptance.swift
+      - Tests/companion30_acceptance.swift
+targets:
+  GardenMac:
+    templates: [Client]
+    platform: macOS
+    sources:
+      - Tests/break_acceptance.swift
+      - Tests/brew_acceptance.swift
+    settings:
+      base:
+        MARKETING_VERSION: "3.1.0"
+        CURRENT_PROJECT_VERSION: 5
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+        ENABLE_USER_SELECTED_FILES: readonly
+  GardenPhone:
+    templates: [Client]
+    platform: iOS
+    dependencies:
+      - target: GardenWidget
+        embed: true
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: System/GardenPhone.entitlements
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+  GardenSystemUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/SystemUI]
+    dependencies:
+      - target: GardenPhone
+    settings:
+      base:
+        TEST_TARGET_NAME: GardenPhone
+        PRODUCT_NAME: GardenSystemUITests
+        PRODUCT_BUNDLE_IDENTIFIER: studio.shijing.focusgarden.systemuitests
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: ""
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+  GardenWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+        excludes: ["Info.plist"]
+      - System/Shared
+    settings:
+      base:
+        PRODUCT_NAME: GardenWidget
+        PRODUCT_BUNDLE_IDENTIFIER: "$(GARDEN_CLIENT_ID).widget"
+        INFOPLIST_FILE: Widget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: System/GardenPhone.entitlements
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        APPLICATION_EXTENSION_API_ONLY: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        SKIP_INSTALL: YES
+schemes:
+  GardenMac:
+    build:
+      targets:
+        GardenMac: all
+  GardenPhone:
+    build:
+      targets:
+        GardenPhone: all
+    test:
+      config: Acceptance
+      targets:
+        - GardenSystemUITests

@@ -1,0 +1,605 @@
+#if os(macOS)
+import SwiftUI
+import AppKit
+
+/// Design grid shared by the pet artwork and its pointer-hit regions (y grows downward).
+enum PetMetrics {
+    static let grid = CGSize(width: 125, height: 72)
+    static func fit(in size: CGSize) -> CGRect {
+        let scale = min(size.width / grid.width, size.height / grid.height)
+        let fitted = CGSize(width: grid.width * scale, height: grid.height * scale)
+        return CGRect(x: (size.width - fitted.width) / 2,
+                      y: (size.height - fitted.height) / 2,
+                      width: fitted.width, height: fitted.height)
+    }
+    /// Hit test against the artwork's own alpha silhouette — the transparent gaps around
+    /// ears, tail and leaves pass through to the desktop. `point` is top-down view space.
+    static func hitTopDown(_ point: CGPoint, in size: CGSize, mask: [UInt8]) -> Bool {
+        let box = fit(in: size)
+        guard box.contains(point), mask.count == Int(grid.width * grid.height) else { return false }
+        let gx = Int((point.x - box.minX) / box.width * grid.width)
+        let gy = Int((point.y - box.minY) / box.height * grid.height)
+        guard (0..<Int(grid.width)).contains(gx), (0..<Int(grid.height)).contains(gy) else { return false }
+        return mask[gy * Int(grid.width) + gx] > 0
+    }
+    /// Hit-testing first checks the exact alpha mask. Map only the glazed mug and
+    /// saucer to a time peek. The animated steam is decorative.
+    static func isCup(_ point: CGPoint, in size: CGSize) -> Bool {
+        let box = fit(in: size)
+        guard box.contains(point) else { return false }
+        let x = Int((point.x - box.minX) / box.width * grid.width) + 10
+        let y = Int((point.y - box.minY) / box.height * grid.height) + 55
+        switch y {
+        case 97...99: return (38...61).contains(x)
+        case 100...114: return (39...60).contains(x) || ((61...67).contains(x) && (101...112).contains(y))
+        case 115...121: return (34...66).contains(x)
+        default: return false
+        }
+    }
+
+    private static var maskCache: (art: BrewFrame, mask: [UInt8])?
+    static func silhouette(stage: Int) -> [UInt8] { silhouette(art: BrewFrame(growth: stage)) }
+
+    /// Cache only the frame on screen. A union of different poses would block
+    /// transparent pixels left behind by a tail, flower or a moving curl of steam.
+    static func silhouette(art: BrewFrame) -> [UInt8] {
+        if let cached = maskCache, cached.art == art { return cached.mask }
+        var rgba = [UInt8](repeating: 0, count: Int(grid.width * grid.height) * 4)
+        rgba.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress, let cg = CGContext(
+                data: base, width: Int(grid.width), height: Int(grid.height),
+                bitsPerComponent: 8, bytesPerRow: Int(grid.width) * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            // The artwork is authored top-down; the bitmap context is bottom-up.
+            cg.translateBy(x: 0, y: grid.height)
+            cg.scaleBy(x: 1, y: -1)
+            StudioPicture.PetPicture.draw(cg, size: grid, art: art)
+        }
+        let mask = stride(from: 3, to: rgba.count, by: 4).map { rgba[$0] }
+        maskCache = (art, mask)
+        return mask
+    }
+}
+
+/// The desktop pet never takes key status or the active app away from the user's work.
+final class CompanionWindow: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+/// Hosting view that owns pointer handling so a nonactivating panel can still be dragged,
+/// petted and pinch-scaled while transparent corners ignore the click.
+final class PetHost<Content: View>: NSHostingView<Content> {
+    @MainActor @preconcurrency required init(rootView: Content) {
+        super.init(rootView: rootView)
+        // The pet panel must accept any persisted/scaled frame; the default sizing
+        // options would clamp the window to the artwork's intrinsic size.
+        sizingOptions = []
+    }
+    required init?(coder: NSCoder) { fatalError("PetHost is created in code") }
+    var onTap: (Bool) -> Void = { _ in }
+    var onMoved: () -> Void = {}
+    var onMenu: (NSEvent) -> Void = { _ in }
+    var onMagnify: (Double) -> Void = { _ in }
+    /// Live alpha mask of the actual frame, excluding the optional clock label.
+    var mask: () -> [UInt8] = { PetMetrics.silhouette(stage: 6) }
+    private var grab: (screen: NSPoint, origin: NSPoint, cup: Bool)?
+    private var dragging = false
+    /// View coordinates -> top-down artwork space, honoring whatever isFlipped the system gave us.
+    private func topDown(_ point: CGPoint) -> CGPoint {
+        isFlipped ? point : CGPoint(x: point.x, y: bounds.height - point.y)
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        // Returning self keeps the native mouseDown/Dragged/Up path even if newer
+        // SwiftUI creates internal subviews inside the hosting view.
+        PetMetrics.hitTopDown(topDown(convert(point, from: superview)), in: bounds.size, mask: mask())
+            ? self : nil
+    }
+    override var acceptsFirstResponder: Bool { false }
+    override func mouseDown(with event: NSEvent) {
+        let point = topDown(convert(event.locationInWindow, from: nil))
+        dragging = false
+        grab = (NSEvent.mouseLocation, window?.frame.origin ?? .zero, PetMetrics.isCup(point, in: bounds.size))
+    }
+    override func mouseDragged(with event: NSEvent) {
+        guard let grab, let window else { return }
+        let now = NSEvent.mouseLocation
+        let dx = now.x - grab.screen.x, dy = now.y - grab.screen.y
+        guard dragging || hypot(dx, dy) >= 4 else { return }
+        dragging = true
+        window.setFrameOrigin(NSPoint(x: grab.origin.x + dx, y: grab.origin.y + dy))
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard let start = grab else { return }
+        grab = nil
+        let now = NSEvent.mouseLocation
+        if dragging || hypot(now.x - start.screen.x, now.y - start.screen.y) >= 4 {
+            onMoved()
+        } else {
+            onTap(start.cup)
+        }
+    }
+    override func rightMouseDown(with event: NSEvent) { onMenu(event) }
+    override func magnify(with event: NSEvent) { onMagnify(event.magnification) }
+}
+
+/// Pauses the idle animation while the panel is occluded (same policy as the studio artwork).
+private struct CompanionVisibilityProbe: NSViewRepresentable {
+    @Binding var visible: Bool
+    final class Probe: NSView {
+        var report: ((Bool) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            if let window {
+                NotificationCenter.default.addObserver(self, selector: #selector(refresh),
+                    name: NSWindow.didChangeOcclusionStateNotification, object: window)
+            }
+            refresh()
+        }
+        @objc func refresh() {
+            let value = window?.occlusionState.contains(.visible) == true
+            DispatchQueue.main.async { [weak self] in self?.report?(value) }
+        }
+        deinit { NotificationCenter.default.removeObserver(self) }
+    }
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.report = { value in if visible != value { visible = value } }
+        return probe
+    }
+    func updateNSView(_ view: Probe, context: Context) {}
+}
+
+struct DesktopPetView: View {
+    var isPreview = false
+    @ObservedObject private var style = BrewStyle.shared
+    @ObservedObject private var rest = CoffeeBreak.shared
+    @State private var expiredResponse: Date?
+    @EnvironmentObject var studio: Studio
+    @ObservedObject private var companion = DesktopCompanion.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = true
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    static func pose(studio: Studio, petAt: Date, inputIdle: TimeInterval, at date: Date) -> CatPose {
+        if date.timeIntervalSince(petAt) < 4 { return .pet }
+        if let session = studio.active {
+            if session.remaining(at: studio.now) == 0 { return .due }
+            if session.phase == .paused { return .paused }
+            // The last stretch of a session turns the companion alert instead of loafing;
+            // a running session stays quiet throughout.
+            let left = session.remaining(at: studio.now)
+            return left <= max(30, session.duration / 10) ? .focus : .working
+        }
+        if let response = studio.response, (0..<BrewProgress.responseDuration).contains(date.timeIntervalSince(response.date)) {
+            return studio.data.snapshot.sessions.contains { $0.id == response.session && $0.phase == .completed } ? .growth : .finished
+        }
+        // Untimed desk work has its own accompany posture; real idle time makes the pet wait.
+        return inputIdle < 120 ? .accompany : .waiting
+    }
+
+    var body: some View {
+        let growth = studio.growth
+        let animated = StudioArt.isAnimated(motion: studio.personalPreset.motion ?? true,
+                                             reduceMotion: reduceMotion, visible: visible)
+        let flash = studio.response?.date
+        let responseExpired = expiredResponse != nil && expiredResponse == flash
+        TimelineView(.animation(minimumInterval: lowPower ? 3 : 0.8, paused: !animated)) { tick in
+            let date = Date()
+            let progress = BrewProgress.read(studio, breakLeft: rest.remaining, at: date)
+            let pose = Self.pose(studio: studio, petAt: companion.petAt,
+                                 inputIdle: DesktopCompanion.inputIdle, at: date)
+            let art = BrewFrame(coat: style.coat ?? studio.personalProject?.coat ?? .honey,
+                                pose: pose, frame: StudioArt.frame(at: tick.date, animated: animated),
+                                growth: growth.stage, cup: style.cup,
+                                charm: style.equipped(invested: growth.investedSeconds), level: progress.level)
+            Canvas { context, size in
+                context.withCGContext { cg in
+                    StudioPicture.PetPicture.draw(cg, size: size, art: art)
+                }
+            }
+            .onChange(of: art, initial: true) { _, current in
+                if !isPreview { companion.displayedArt = current }
+            }
+            .overlay(alignment: .top) {
+                if companion.peeking {
+                    Text(progress.caption)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                        .foregroundStyle(Color.paper)
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Color.ink, in: Capsule())
+                        .allowsHitTesting(false)
+                }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(style.name(fallback: studio.personalProject?.cat) + "，" + progress.caption)
+            .accessibilityValue(style.cup.title + "杯，" + art.charm.title + "，" + String(art.level * 25) + "%")
+        }
+        .aspectRatio(PetMetrics.grid.width / PetMetrics.grid.height, contentMode: .fit)
+        .background(CompanionVisibilityProbe(visible: $visible))
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        .task(id: flash) {
+            // In reduced-motion mode there may be no animation tick to release
+            // completion feedback. Refresh once without running a second clock.
+            guard let flash, !responseExpired else { return }
+            let delay = min(BrewProgress.responseDuration,
+                            flash.addingTimeInterval(BrewProgress.responseDuration).timeIntervalSinceNow)
+            guard delay > 0 else { return }
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            if !Task.isCancelled { expiredResponse = flash }
+        }
+    }
+}
+
+/// Owns the transparent desktop panel, the optional studio window and the pet's context menu.
+@MainActor
+final class DesktopCompanion: NSObject, ObservableObject {
+    static let shared = DesktopCompanion()
+
+    private(set) var studio: Studio?
+    private(set) var window: CompanionWindow?
+    private var studioWindow: NSWindow?
+    private var observers: [NSObjectProtocol] = []
+    private var passTimer: Timer?
+
+    @Published private(set) var petHidden: Bool
+    @Published private(set) var mouseThrough: Bool
+    @Published private(set) var scale: Double
+    @Published private(set) var petAt = Date.distantPast
+    @Published private(set) var peeking = false
+    private var peekTask: Task<Void, Never>?
+    fileprivate var displayedArt = BrewFrame()
+    /// Secondary publish: re-renders the pet when a flash window expires while the
+    /// animation timeline is paused (reduce motion / occlusion / low power).
+    @Published private(set) var petStamp = 0
+
+    enum Keys {
+        static let hidden = "shijing.pet.hidden"
+        static let through = "shijing.pet.through"
+        static let scale = "shijing.pet.scale"
+    }
+    static let frameName = "shijing.pet.frame" + LibraryProfile.suffix
+    /// Pet content at scale 1. The default scale keeps the pixel art chunky on Retina panels.
+    static let baseSize = CGSize(width: PetMetrics.grid.width, height: PetMetrics.grid.height)
+    static let durations: [(String, Int)] = [("25 分钟", 1500), ("50 分钟", 3000), ("5 分钟", 300), ("1 分钟", 60), ("30 秒", 30)]
+
+    /// Passive console idle counter — seconds since the last input event system-wide.
+    /// It carries no keystroke content, so the accompany posture never fabricates invested time.
+    static var inputIdle: TimeInterval {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: UInt32.max)!)
+    }
+
+    private override init() {
+        let defaults = LibraryProfile.defaults
+        petHidden = defaults.bool(forKey: Keys.hidden)
+        mouseThrough = defaults.bool(forKey: Keys.through)
+        scale = defaults.object(forKey: Keys.scale) as? Double ?? 1.6
+    }
+
+    func attach(_ studio: Studio) {
+        guard self.studio == nil else { return }
+        self.studio = studio
+        ensureWindow()
+        observers = [
+            NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                   object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.reclaim() }
+            },
+        ]
+        if petHidden { window?.orderOut(nil) } else { window?.orderFrontRegardless() }
+        syncPointerPass()
+    }
+
+    private func ensureWindow() {
+        guard window == nil, let studio else { return }
+        let panel = CompanionWindow(
+            contentRect: NSRect(origin: .zero, size: Self.baseSize.scaled(by: scale)),
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.isMovable = false
+        // Staying on the desktop space means a fullscreen app gets its own space without the
+        // pet (避让), and switching back brings the pet back with the space (返回).
+        panel.collectionBehavior = []
+        panel.ignoresMouseEvents = mouseThrough
+        let host = PetHost(rootView: DesktopPetView().environmentObject(studio))
+        host.onTap = { [weak self] cup in
+            if cup { self?.peek() } else { self?.pet() }
+        }
+        host.onMoved = { [weak self] in if let frame = self?.window?.frame { Self.persistFrame(frame) } }
+        host.onMenu = { [weak self] event in
+            guard let view = self?.window?.contentView else { return }
+            NSMenu.popUpContextMenu(self?.buildMenu() ?? NSMenu(), with: event, for: view)
+        }
+        host.onMagnify = { [weak self] factor in self?.magnify(by: factor) }
+        host.mask = { [weak self] in PetMetrics.silhouette(art: self?.displayedArt ?? BrewFrame()) }
+        panel.contentView = host
+        window = panel
+        // Geometry persists through the explicit named-defaults helpers — the same
+        // read/write path the hidden-window regression exercises.
+        if Self.restoreFrame(panel) { scale = panel.frame.width / Self.baseSize.width }
+        reclaim()
+    }
+
+    /// Explicit geometry persistence in the named profile's defaults. Frame autosave is
+    /// unreliable for a panel that has never been ordered on screen, so the pet's frame
+    /// is written and restored by this single code path in production and in the
+    /// hidden-window regression.
+    static func persistFrame(_ rect: CGRect) {
+        LibraryProfile.defaults.set(NSStringFromRect(rect), forKey: frameName)
+    }
+    static func persistedFrame() -> CGRect? {
+        guard let raw = LibraryProfile.defaults.string(forKey: frameName) else { return nil }
+        let frame = NSRectFromString(raw)
+        guard frame.width.isFinite, frame.height.isFinite,
+              frame.origin.x.isFinite, frame.origin.y.isFinite,
+              frame.width >= 24, frame.height >= 24,
+              frame.width <= 10000, frame.height <= 10000 else { return nil }
+        return frame
+    }
+    /// Applies the persisted frame, or claims the first-launch home corner and records it.
+    /// Callers then reclaim() against the actual screens.
+    @discardableResult
+    static func restoreFrame(_ panel: NSWindow) -> Bool {
+        if let saved = persistedFrame() {
+            panel.setFrame(saved, display: false)
+            return true
+        }
+        let size = panel.frame.size
+        panel.setFrame(NSRect(origin: homeCorner(for: size), size: size), display: false)
+        persistFrame(panel.frame)
+        return false
+    }
+
+    /// Bottom-right of the main screen's visible frame — a real corner, not the union rect.
+    static func homeCorner(for size: CGSize) -> NSPoint {
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return .zero }
+        let v = screen.visibleFrame
+        return NSPoint(x: v.maxX - size.width - 36, y: v.minY + 24)
+    }
+
+    var catName: String {
+        BrewStyle.shared.name(fallback: studio?.personalProject?.cat)
+    }
+
+    /// No window or event monitor is needed. The clock is drawn above the pet and
+    /// excluded from the pointer mask, even during a break or an active drag.
+    func peek() {
+        peekTask?.cancel()
+        peeking = true
+        peekTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if !Task.isCancelled { self?.peeking = false }
+        }
+    }
+
+    func pet() {
+        petAt = Date()
+        // Explicit refresh even while the timeline is paused: the heart pose lands now,
+        // then a second publish releases it after the flash window — static but instant.
+        petStamp &+= 1
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_300_000_000)
+            self?.petStamp &+= 1
+        }
+    }
+
+    func setScale(_ value: Double) {
+        let clamped = min(3, max(0.5, value))
+        scale = clamped
+        LibraryProfile.defaults.set(clamped, forKey: Keys.scale)
+        guard let window else { return }
+        var frame = window.frame
+        let anchor = NSPoint(x: frame.midX, y: frame.minY)
+        frame.size = Self.baseSize.scaled(by: clamped)
+        frame.origin = NSPoint(x: anchor.x - frame.width / 2, y: anchor.y)
+        window.setFrame(frame, display: true)
+        Self.persistFrame(window.frame)
+        refreshPointerPass()
+    }
+
+    func magnify(by factor: Double) { setScale(scale * (1 + factor)) }
+
+    /// Whole-pet pass-through; the menu bar item is the undo path while the pet is unreachable.
+    func setMouseThrough(_ on: Bool) {
+        mouseThrough = on
+        window?.ignoresMouseEvents = on
+        LibraryProfile.defaults.set(on, forKey: Keys.through)
+        syncPointerPass()
+    }
+
+    func setPetHidden(_ hide: Bool) {
+        petHidden = hide
+        LibraryProfile.defaults.set(hide, forKey: Keys.hidden)
+        if hide { window?.orderOut(nil) } else { window?.orderFrontRegardless(); reclaim() }
+        syncPointerPass()
+    }
+
+    /// Menu entry from the studio workspace: make the pet reachable and visible again.
+    func revealPet() {
+        setPetHidden(false)
+        setMouseThrough(false)
+        window?.orderFrontRegardless()
+    }
+
+    /// Reliable click-through: `hitTest` returning nil never forwards the click to the app
+    /// below — the window still eats it. The only dependable mechanism is toggling
+    /// `ignoresMouseEvents` while the cursor is over transparent margin. A fixed poll of
+    /// the console mouse location keeps this working without event taps or permissions.
+    /// The poll only runs while an interactive pet is actually on screen.
+    private func syncPointerPass() {
+        if !petHidden && !mouseThrough && window != nil {
+            if passTimer == nil {
+                passTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.refreshPointerPass() }
+                }
+            }
+        } else {
+            passTimer?.invalidate()
+            passTimer = nil
+            if let window, !window.ignoresMouseEvents { window.ignoresMouseEvents = true }
+        }
+    }
+
+    func refreshPointerPass() {
+        guard let window, !petHidden, !mouseThrough, let view = window.contentView else { return }
+        // Never switch while a button is held: a drag keeps its route, and a drag that
+        // began on the desktop or in another app is never captured by the pet.
+        guard NSEvent.pressedMouseButtons == 0 else { return }
+        let point = view.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
+        let topDown = view.isFlipped ? point : CGPoint(x: point.x, y: view.bounds.height - point.y)
+        let inside = PetMetrics.hitTopDown(topDown, in: view.bounds.size,
+                                           mask: PetMetrics.silhouette(art: displayedArt))
+        if window.ignoresMouseEvents == inside { window.ignoresMouseEvents = !inside }
+    }
+
+    /// Re-clamp the panel into the visible area after display changes. Reclaim happens per
+    /// actual screen — the union rect can contain dead space between staggered displays
+    /// where the pet would end up invisible (e.g. after disconnecting a monitor).
+    func reclaim() {
+        guard let window else { return }
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else { window.orderOut(nil); return }
+        var frame = window.frame
+        if !frame.width.isFinite || frame.width < 20 { frame.size = Self.baseSize.scaled(by: scale) }
+        let host = screens.max { frame.intersection($0.visibleFrame).petArea < frame.intersection($1.visibleFrame).petArea }
+        if let host, frame.intersection(host.visibleFrame).petArea > 0 {
+            var origin = frame.origin
+            let v = host.visibleFrame
+            let keepX = min(28, frame.width / 2), keepY = min(20, frame.height / 2)
+            origin.x = min(max(origin.x, v.minX - frame.width + keepX), v.maxX - keepX)
+            origin.y = min(max(origin.y, v.minY - frame.height + keepY), v.maxY - keepY)
+            frame.origin = origin
+            window.setFrame(frame, display: false)
+        } else {
+            frame.origin = Self.homeCorner(for: frame.size)
+            window.setFrame(frame, display: false)
+        }
+        Self.persistFrame(window.frame)
+        refreshPointerPass()
+    }
+
+    /// Studio remains reachable as the history and settings surface; it never opens by itself.
+    func openStudio() {
+        guard let studio else { return }
+        if studioWindow == nil {
+            let w = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 980, height: 720),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                backing: .buffered, defer: false)
+            w.title = "时景工作室"
+            w.minSize = NSSize(width: 640, height: 510)
+            w.contentView = NSHostingView(rootView: WorkspaceView().environmentObject(studio))
+            w.center()
+            w.isReleasedWhenClosed = false
+            studioWindow = w
+        }
+        studioWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func item(_ title: String, _ action: Selector, tag: Int = 0, checked: Bool = false) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.tag = tag
+        item.state = checked ? .on : .off
+        return item
+    }
+
+    func buildMenu() -> NSMenu {
+        let menu = NSMenu()
+        guard let studio else { return menu }
+        let growth = studio.growth
+        let header = NSMenuItem(title: "\(catName) · 已累计 \(investedText(growth.investedSeconds)) · \(growth.completedSessions) 张相片",
+                                action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        if let session = studio.active {
+            let remaining = session.remaining(at: studio.now)
+            let state = NSMenuItem(title: (session.phase == .paused ? "已暂停 · " : "专注中 · ") + clockText(remaining),
+                                   action: nil, keyEquivalent: "")
+            state.isEnabled = false
+            menu.addItem(state)
+            if remaining > 0 {
+                menu.addItem(item(session.phase == .paused ? "继续" : "暂停", #selector(menuTogglePause)))
+            }
+            menu.addItem(item(remaining > 0 ? "提前收工" : "收工", #selector(menuFinish)))
+        } else {
+            menu.addItem(item("开工 · 25 分钟", #selector(menuStart), tag: 1500))
+            let more = NSMenuItem(title: "开工 · 其他时长", action: nil, keyEquivalent: "")
+            let sub = NSMenu()
+            for (title, seconds) in Self.durations where seconds != 1500 {
+                sub.addItem(item(title, #selector(menuStart), tag: seconds))
+            }
+            more.submenu = sub
+            menu.addItem(more)
+            let rest = CoffeeBreak.shared
+            if rest.isRunning {
+                menu.addItem(item("跳过休息 · " + clockText(rest.remaining), #selector(menuSkipRest)))
+            } else {
+                let breaks = NSMenuItem(title: "休息一会儿", action: nil, keyEquivalent: "")
+                let options = NSMenu()
+                for minutes in [1, 5, 15] {
+                    options.addItem(item("\(minutes) 分钟", #selector(menuRest), tag: minutes))
+                }
+                breaks.submenu = options
+                menu.addItem(breaks)
+            }
+        }
+        menu.addItem(.separator())
+        menu.addItem(item("查看杯子", #selector(menuPeek)))
+        menu.addItem(item("抚摸 " + catName, #selector(menuPet)))
+        menu.addItem(item(mouseThrough ? "关闭鼠标穿透" : "整宠鼠标穿透", #selector(menuThrough), checked: mouseThrough))
+        menu.addItem(item(petHidden ? "显示桌面伙伴" : "隐藏桌面伙伴", #selector(menuHide)))
+        let sizeItem = NSMenuItem(title: "伙伴大小", action: nil, keyEquivalent: "")
+        let sizes = NSMenu()
+        for percent in [50, 75, 100, 150, 200] {
+            sizes.addItem(item("\(percent)%", #selector(menuScale), tag: percent,
+                               checked: abs(scale - Double(percent) / 100) < 0.05))
+        }
+        sizeItem.submenu = sizes
+        menu.addItem(sizeItem)
+        menu.addItem(.separator())
+        menu.addItem(item("打开工作室", #selector(menuStudio)))
+        menu.addItem(item("退出时景", #selector(menuQuit)))
+        return menu
+    }
+
+    @objc private func menuStart(_ item: NSMenuItem) { _ = studio?.quickStart(seconds: item.tag) }
+    @objc private func menuTogglePause(_ item: NSMenuItem) {
+        guard let id = studio?.active?.id else { return }
+        if studio?.active?.phase == .paused { _ = studio?.resume(id) } else { _ = studio?.pause(id) }
+    }
+    @objc private func menuFinish(_ item: NSMenuItem) {
+        guard let id = studio?.active?.id else { return }
+        _ = studio?.finish(id)
+    }
+    @objc private func menuPeek(_ item: NSMenuItem) { peek() }
+    @objc private func menuRest(_ item: NSMenuItem) {
+        guard let studio else { return }
+        CoffeeBreak.shared.start(minutes: item.tag, studio: studio)
+    }
+    @objc private func menuSkipRest(_ item: NSMenuItem) { CoffeeBreak.shared.skip() }
+    @objc private func menuPet(_ item: NSMenuItem) { pet() }
+    @objc private func menuThrough(_ item: NSMenuItem) { setMouseThrough(!mouseThrough) }
+    @objc private func menuHide(_ item: NSMenuItem) { setPetHidden(!petHidden) }
+    @objc private func menuScale(_ item: NSMenuItem) { setScale(Double(item.tag) / 100) }
+    @objc private func menuStudio(_ item: NSMenuItem) { openStudio() }
+    @objc private func menuQuit(_ item: NSMenuItem) { NSApp.terminate(nil) }
+}
+
+private extension CGSize {
+    func scaled(by factor: Double) -> CGSize { CGSize(width: width * factor, height: height * factor) }
+}
+private extension CGRect {
+    var petArea: CGFloat { isNull || isEmpty ? 0 : width * height }
+}
+#endif

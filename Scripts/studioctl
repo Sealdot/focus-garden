@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Lifecycle and data administration. Only processes started by this tool may be stopped."""
+import argparse
+import json
+import fcntl
+import os
+import signal
+import sqlite3
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+from contextlib import closing
+from urllib.request import urlopen
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from Server.config import load_config
+from Server.storage import identity
+
+
+def state_of(pid):
+    proc=subprocess.run(['ps','-p',str(pid),'-o','lstart=,args='],capture_output=True,text=True)
+    return proc.stdout.strip() if proc.returncode==0 else ''
+
+
+def main():
+    if len(sys.argv)>1 and sys.argv[1] not in ('start','stop','reset-demo','-h','--help'):
+        os.execv(sys.executable,[sys.executable,str(ROOT/'Server/manage.py'),*sys.argv[1:]])
+    ap=argparse.ArgumentParser(description=__doc__,epilog='Other commands (pair-code, backup, restore, migrate …) forward to Server/manage.py.')
+    ap.add_argument('action',choices=['start','stop','reset-demo'])
+    ap.add_argument('--config',type=Path,default=ROOT/'Config/local.json')
+    args=ap.parse_args()
+    cfg=load_config(args.config)
+    folder=cfg['DATA_DIR']
+    folder.parent.mkdir(parents=True,exist_ok=True)
+    lock=open(folder.parent/('.'+folder.name+'.control.lock'),'a')
+    fcntl.flock(lock,fcntl.LOCK_EX)
+    pidfile=folder/'.studio-process.json'
+    marker=folder/'.studio-demo'
+    def known():
+        if not pidfile.is_file():
+            return 0
+        stored=json.loads(pidfile.read_text())
+        return stored['pid'] if state_of(stored['pid'])==stored['identity'] else 0
+    pid=known()
+    if args.action=='stop':
+        if pid:
+            os.kill(pid,signal.SIGTERM)
+            for _ in range(100):
+                if not known(): break
+                time.sleep(.05)
+            else: raise ValueError('server has not stopped')
+        pidfile.unlink(missing_ok=True)
+        return
+    if args.action=='reset-demo':
+        if cfg['APP_ENV']!='mock' or not marker.is_file() or marker.read_text().strip()!=str(folder) or pid:
+            raise ValueError('reset requires a stopped, marked mock directory created by studioctl')
+        target=folder.with_name(folder.name+'.saved-'+uuid.uuid4().hex[:10])
+        folder.rename(target)
+        print('Previous demo preserved at',target)
+        return
+    if pid:
+        print('Running',pid)
+        return
+    pidfile.unlink(missing_ok=True)
+    fresh=not folder.exists()
+    folder.mkdir(parents=True,exist_ok=True,mode=0o700)
+    if fresh and cfg['APP_ENV']=='mock':
+        marker.write_text(str(folder))
+    with (folder/'server.log').open('ab') as log:
+        proc=subprocess.Popen([sys.executable,str(ROOT/'Server/server.py'),'--config',str(args.config.resolve())],
+                              stdout=log,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,start_new_session=True)
+    try:
+        for _ in range(80):
+            if proc.poll() is not None:
+                raise ValueError('start failed; inspect '+str(folder/'server.log'))
+            try:
+                origin=cfg['PUBLIC_BASE_URL'].rstrip('/')
+                with urlopen(origin+'/health/ready',timeout=.5) as response:
+                    ready=json.load(response).get('ready')
+                if ready:
+                    path=folder/'studio.sqlite3'
+                    with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as db:
+                        expected=identity(db)
+                    with urlopen(origin+'/v1/identity',timeout=.5) as response:
+                        actual=json.load(response).get('identity')
+                    cmd=state_of(proc.pid)
+                    if actual==expected and str(ROOT/'Server/server.py') in cmd and proc.poll() is None:
+                        pidfile.write_text(json.dumps(dict(pid=proc.pid,identity=cmd)))
+                        print('Ready',cfg['PUBLIC_BASE_URL'])
+                        return
+            except (OSError,sqlite3.Error,KeyError):
+                pass
+            time.sleep(.1)
+        raise ValueError('readiness timeout')
+    finally:
+        if not pidfile.exists() and proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
+if __name__=='__main__':
+    try:
+        main()
+    except (OSError,ValueError) as error:
+        sys.exit(str(error))

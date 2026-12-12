@@ -1,0 +1,256 @@
+import SwiftUI
+import Network
+@testable import FocusGarden
+
+// Native controls, including the segmented pickers and text field, need an
+// AppKit host. This panel never appears on screen or takes keyboard focus.
+@main @MainActor enum MenuRender {
+    static func main() throws {
+        let args = CommandLine.arguments
+        guard args.count == 5, args[1] == "--profile", args[3] == "--library",
+              let name = LibraryProfile.name, name.hasPrefix("qa-") else {
+            throw Failure("Use --profile DIR and --library qa-UNIQUE")
+        }
+        let root = URL(fileURLWithPath: args[2], isDirectory: true)
+        guard !FileManager.default.fileExists(atPath: root.path) else {
+            throw Failure("Expected a fresh output directory")
+        }
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        app.finishLaunching()
+        var clock = ClockSample(wall: 1_800_000_000, uptime: 60, boot: "menu-render")
+        let studio = Studio(directory: root.appendingPathComponent("store"), clock: { clock })
+        studio.networkUp = false
+        let rest = CoffeeBreak.shared
+        rest.attach(studio)
+        defer {
+            rest.skip()
+            LibraryProfile.defaults.removePersistentDomain(forName: "studio.profile." + name)
+        }
+
+        var frames = Set<Data>()
+        func render(_ state: String, dressing: Bool = false, dark: Bool = false) throws {
+            let menu = dressing ? MenuContent(dressing: true) : MenuContent()
+            let content = menu.environmentObject(studio)
+                .environment(\.locale, Locale(identifier: "zh_CN"))
+                .environment(\.colorScheme, dark ? .dark : .light)
+                .frame(width: 348)
+                .fixedSize(horizontal: false, vertical: true)
+            let host = NSHostingView(rootView: content)
+            let panel = CompanionWindow(contentRect: NSRect(x: 0, y: 0, width: 348, height: 500),
+                                        styleMask: [.borderless, .nonactivatingPanel],
+                                        backing: .buffered, defer: false)
+            panel.isReleasedWhenClosed = false
+            defer { panel.close() }
+            panel.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            panel.contentView = host
+            host.layoutSubtreeIfNeeded()
+            let size = host.fittingSize
+            guard size.width == 348, (220...700).contains(size.height) else {
+                throw Failure("Unexpected menu size for \(state): \(size)")
+            }
+            panel.setContentSize(NSSize(width: size.width, height: ceil(size.height)))
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+            host.layoutSubtreeIfNeeded()
+            guard !panel.isVisible, !panel.isKeyWindow,
+                  let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                throw Failure("Missing offscreen surface for \(state)")
+            }
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            guard let png = bitmap.representation(using: .png, properties: [:]),
+                  png.count > 4_096, frames.insert(png).inserted else {
+                throw Failure("Empty or duplicate menu image for \(state)")
+            }
+            try png.write(to: root.appendingPathComponent(state + ".png"))
+            print("PASS offscreen menu", state, bitmap.pixelsWide, "x", bitmap.pixelsHigh)
+        }
+
+        try render("idle")
+        let style = BrewStyle.shared
+        style.nickname = "Maple"
+        style.cup = .mint
+        style.coat = .calico
+        guard studio.quickStart(seconds: 1500), let session = studio.active else {
+            throw Failure("Could not start the fixture")
+        }
+        clock.wall += 810
+        clock.uptime += 810
+        try render("active")
+        guard studio.pause(session.id) else { throw Failure("Could not pause") }
+        try render("paused")
+        let paused = try Data(contentsOf: studio.file)
+        let pet = DesktopCompanion.shared
+        pet.peek()
+        pet.peek()
+        guard pet.peeking, pet.window == nil else { throw Failure("Expected an in-place time peek") }
+        try render("peek")
+        let limit = Date(timeIntervalSinceNow: 5)
+        while pet.peeking && Date() < limit {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        guard !pet.peeking, studio.active?.remaining(at: studio.now) == 690,
+              try Data(contentsOf: studio.file) == paused else {
+            throw Failure("Peek did not expire or changed the paused focus")
+        }
+        print("PASS repeated peeks expire without changing the paused session")
+        guard studio.resume(session.id) else { throw Failure("Could not resume") }
+        clock.wall += 690
+        clock.uptime += 690
+        guard studio.settleDueSessions() == 1, studio.growth.investedSeconds == 1500 else {
+            throw Failure("Could not save exactly one completed session")
+        }
+        let before = try Data(contentsOf: studio.file)
+        try render("done")
+        rest.start(minutes: 5, studio: studio)
+        guard rest.isRunning else { throw Failure("Break did not start") }
+        try render("break")
+        rest.skip()
+        style.charm = .flower
+        try render("dress", dressing: true)
+        style.nickname = "LongName1234"
+        try render("dress-dark", dressing: true, dark: true)
+        pet.pet()
+        guard try Data(contentsOf: studio.file) == before, !rest.isRunning else {
+            throw Failure("Break or wardrobe changed the saved session")
+        }
+        print("PASS offscreen menu preserves the saved session")
+        try failedWriteTrial(at: root.appendingPathComponent("offline", isDirectory: true))
+        try realTimeTrial(at: root.appendingPathComponent("trial", isDirectory: true))
+    }
+
+    /// Force an actual atomic-write failure after the timer reaches zero.
+    /// Only the new fixture's JSON is moved, never a live library.
+    private static func failedWriteTrial(at directory: URL) throws {
+        let files = FileManager.default
+        guard !files.fileExists(atPath: directory.path) else { throw Failure("Expected a new offline fixture") }
+        var clock = ClockSample(wall: 1_800_200_000, uptime: 60, boot: "offline-retry")
+        let store = Studio(directory: directory, clock: { clock })
+        store.networkUp = false
+        store.data.endpoint = ""
+        store.transport.invalidateAndCancel()
+        guard store.data.identity == nil,
+              store.create(name: "B", cat: "Maple", coat: .smoke), let b = store.selected,
+              store.create(name: "A", cat: "Toast", coat: .honey), let a = store.selected,
+              store.start(projectID: a.id, task: "Outline", tags: ["draft"], duration: 60),
+              let first = store.active, store.appendProgress(first.id, text: "Page one") else {
+            throw Failure("Could not prepare project A")
+        }
+        func blockWrite(_ attempt: () -> Bool) throws {
+            let backup = directory.appendingPathComponent("before-write.json")
+            let original = try Data(contentsOf: store.file)
+            try files.moveItem(at: store.file, to: backup)
+            try files.createDirectory(at: store.file, withIntermediateDirectories: false)
+            let succeeded = attempt()
+            guard try files.contentsOfDirectory(atPath: store.file.path).isEmpty else {
+                throw Failure("The write blocker should be empty")
+            }
+            try files.removeItem(at: store.file)
+            try files.moveItem(at: backup, to: store.file)
+            guard !succeeded, store.storageError != nil, store.saveStatus.kind == .writeFailed,
+                  try Data(contentsOf: store.file) == original else {
+                throw Failure("A failed commit must report the error and preserve the previous file")
+            }
+        }
+
+        let queued = store.data.pending
+        clock.uptime += 60
+        clock.wall += 60
+        try blockWrite { store.settleDueSessions() != 0 }
+        let cup = BrewProgress.read(store, breakLeft: 0, at: Date())
+        guard store.active?.id == first.id, store.active?.remaining(at: store.now) == 0,
+              store.response == nil, cup.level == 3, cup.caption == "等待保存",
+              store.growth == Studio.GrowthStats(), store.data.snapshot.rewards.isEmpty,
+              store.data.pending == queued else {
+            throw Failure("A failed settlement must stay pending with no growth or reward")
+        }
+        guard store.settleDueSessions() == 1, store.settleDueSessions() == 0,
+              store.storageError == nil, store.active == nil, store.records.count == 1,
+              let done = store.records.first, done.id == first.id, done.phase == .completed,
+              done.task == "Outline", done.note == "Page one", done.tags == ["draft"],
+              let photo = done.scenePhoto, let file = store.fileURL(for: photo),
+              try digest(Data(contentsOf: file)) == photo,
+              store.growth.investedSeconds == 60, store.data.pending.count == queued.count + 1,
+              store.data.snapshot.rewards.map(\.id) == [first.id],
+              BrewProgress.read(store, breakLeft: 0, at: Date()).level == 4 else {
+            throw Failure("Retry should settle the original session exactly once")
+        }
+        print("PASS offline settlement: atomic write failed, cup stayed at 3/4, retry saved one session and reward")
+
+        store.select(b.id)
+        let suite = "studio.offline.qa." + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: suite) else { throw Failure("Missing offline suite") }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let rest = CoffeeBreak(defaults: defaults, now: { Date(timeIntervalSince1970: clock.wall) })
+        rest.start(minutes: 5, studio: store)
+        let beforeStart = store.data.pending
+        try blockWrite { store.quickStart(seconds: done.duration) }
+        clock.uptime += 5
+        clock.wall += 5
+        rest.refresh()
+        guard store.active == nil, rest.remaining == 295, store.data.pending == beforeStart else {
+            throw Failure("Failed start should preserve the original break deadline")
+        }
+        guard store.quickStart(seconds: done.duration), !rest.isRunning, let next = store.active,
+              next.projectID == b.id, next.id != done.id, next.duration == done.duration,
+              next.task.isEmpty, next.note.isEmpty, next.tags.isEmpty, next.scenePhoto == nil,
+              store.records == [done], try digest(Data(contentsOf: file)) == photo else {
+            throw Failure("Repeating a duration should leave the original project and photo intact")
+        }
+        let disk = try JSONDecoder().decode(LocalState.self, from: Data(contentsOf: store.file))
+        guard disk.snapshot.sessions == [done, next], disk.snapshot.rewards.map(\.id) == [done.id],
+              disk.pending == store.data.pending, store.pause(next.id) else {
+            throw Failure("Persisted project switch or queued changes do not match")
+        }
+        print("PASS failed start kept break ticking, retry used B with only A's duration and preserved A's photo hash")
+    }
+
+    /// Exercise the production deadline task on a real clock, with no menu
+    /// or companion window attached. Only the scheduler may end this round.
+    private static func realTimeTrial(at directory: URL) throws {
+        guard !FileManager.default.fileExists(atPath: directory.path) else {
+            throw Failure("A trial requires a fresh local store")
+        }
+        let trial = Studio(directory: directory)
+        guard trial.data.identity == nil else { throw Failure("The trial must be unpaired") }
+        trial.data.endpoint = ""
+        trial.transport.invalidateAndCancel()
+        trial.activate()
+        trial.monitor.cancel()
+        trial.networkUp = false
+        guard trial.quickStart(seconds: 30), let session = trial.active else {
+            throw Failure("Could not start real-time trial")
+        }
+        var levels: [Int] = []
+        while true {
+            let elapsed = trial.now - session.started
+            let progress = BrewProgress.read(trial, breakLeft: 0, at: Date())
+            if levels.last != progress.level {
+                levels.append(progress.level)
+                print("Real-time trial", String(format: "%.2f s", elapsed), "cup", progress.level, "of 4")
+            }
+            if trial.active == nil { break }
+            guard elapsed < 50 else { throw Failure("Automatic settlement timed out") }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        guard levels == [0, 1, 2, 3, 4],
+              trial.records.count == 1, let done = trial.records.first,
+              done.id == session.id, done.phase == .completed, done.invested == 30,
+              trial.growth.investedSeconds == 30, trial.data.snapshot.rewards.map(\.id) == [session.id],
+              let photo = done.scenePhoto, let file = trial.fileURL(for: photo),
+              try digest(Data(contentsOf: file)) == photo,
+              !trial.menuClockTimerActive, trial.settleDueSessions() == 0 else {
+            throw Failure("Expected one automatically saved round, one intact photo and a full cup")
+        }
+        let disk = try JSONDecoder().decode(LocalState.self, from: Data(contentsOf: trial.file))
+        guard disk.snapshot.sessions == [done], disk.snapshot.rewards == trial.data.snapshot.rewards else {
+            throw Failure("Saved trial and in-memory results differ")
+        }
+        print("PASS real-time 30s: automatic settlement, one session, one verified photo, no second settlement")
+    }
+
+    struct Failure: LocalizedError {
+        let errorDescription: String?
+        init(_ message: String) { errorDescription = message }
+    }
+}

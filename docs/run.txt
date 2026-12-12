@@ -1,0 +1,60 @@
+Focus Garden 3.1.0 (5) | Mac acceptance and release | Selected output
+
+PASS Acceptance build
+PASS: system/personal/project/session precedence; preset revision; 2 projects; next step; finish; early; album/pin; independent original; reopen; editing merge; draft; independent progress IDs
+PASS clock same-boot rollback -8s and forward +3600s; running remote time ignored; 90000s pause across two reopenings; no-tick sleep past zero; terminal 60s capped
+PASS clock new boot ignores +24h wall change; 83→80 while uncalibrated; trusted calibration to 75; invalid time rejected and earlier server time clamped; early 16s; prior history preserved
+PASS break: 1/5/15, overlap, skip, expiry, restore, invalid clock and data, activity precedence, history
+PASS brew preferences: isolated restore, clear, unlock limits 1 / 1500 / 7200 seconds
+PASS brew progress: 30s trial, fractional quarters, pause, commit, expiry, break, early, peek, replay
+PASS brew art: 4 scales, pass-through gaps, dynamic mask, 5 levels, 4 charms, 3 cups
+PASS hidden Mac pet panel: non-activating, floating, transparent, 377x217 at 90,108, close and reopen
+PASS fresh Mac process retains 200 of 900 rest seconds after a 700-second gap
+PASS fresh Mac process retains pet geometry
+PASS offscreen menu idle 696 x 776
+PASS offscreen menu active 696 x 758
+PASS offscreen menu paused 696 x 758
+PASS offscreen menu peek 696 x 758
+PASS repeated peeks expire without changing the paused session
+PASS offscreen menu done 696 x 776
+PASS offscreen menu break 696 x 776
+PASS offscreen menu dress 696 x 876
+PASS offscreen menu dress-dark 696 x 876
+PASS offscreen menu preserves the saved session
+PASS offline settlement: atomic write failed, cup stayed at 3/4, retry saved one session and reward
+PASS failed start kept break ticking, retry used B with only A's duration and preserved A's photo hash
+Real-time trial 0.00 s cup 0 of 4
+Real-time trial 7.50 s cup 1 of 4
+Real-time trial 15.08 s cup 2 of 4
+Real-time trial 22.57 s cup 3 of 4
+Real-time trial 30.21 s cup 4 of 4
+PASS real-time 30s: automatic settlement, one session, one verified photo, no second settlement
+PASS Release build
+x86_64 arm64
+
+Server regression
+
+test_late_start_and_partial_write (test_server.SyncTests) ... ok
+test_reusing_an_operation_id_with_different_body (test_server.SyncTests) ... ok
+test_two_concurrent_finishes (test_server.SyncTests) ... ok
+test_ack_lost_on_wire_and_retry_after (test_server_v2.ServiceV2Tests) ... ok
+test_client_archive_preserves_business_files_and_excludes_credentials (test_server_v2.ServiceV2Tests) ... ok
+test_client_backup_refuses_symlinks (test_server_v2.ServiceV2Tests) ... ok
+test_config_rejects_unconfigured_production (test_server_v2.ServiceV2Tests) ... ok
+test_conflict_reasons_and_lost_receipt (test_server_v2.ServiceV2Tests) ... ok
+test_etag_honors_workspace_and_revocation (test_server_v2.ServiceV2Tests) ... ok
+test_file_gc_and_foreign_reference_rejection (test_server_v2.ServiceV2Tests) ... ok
+test_file_restore_replay_and_fenced_cutover (test_server_v2.ServiceV2Tests) ... ok
+test_legacy_db_and_receipt_preserved (test_server_v2.ServiceV2Tests) ... ok
+test_only_latest_link_of_a_cutover_chain_can_roll_back (test_server_v2.ServiceV2Tests) ... ok
+test_pair_readiness_revocation_and_wrong_instance (test_server_v2.ServiceV2Tests) ... ok
+test_pause_prefix_expiry_and_terminal_evidence (test_server_v2.ServiceV2Tests) ... ok
+test_production_tls_profile_with_disposable_local_certificate (test_server_v2.ServiceV2Tests) ... ok
+test_progress_entry_id_and_text_are_immutable (test_server_v2.ServiceV2Tests) ... ok
+test_restored_copy_requires_fencing_current_writer (test_server_v2.ServiceV2Tests) ... ok
+test_rollback_refuses_to_discard_new_writes (test_server_v2.ServiceV2Tests) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 1.033s
+
+OK

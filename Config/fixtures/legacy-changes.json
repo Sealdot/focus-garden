@@ -1,0 +1,5 @@
+[
+  {"id":"old-project-01","project":{"id":"p","name":"旧工作室","cat":"栗子","coat":"honey","version":1}},
+  {"id":"old-start-01","session":{"id":"s","version":1,"projectID":"p","task":"校对","tags":["样例"],"note":"","started":100,"duration":10,"pauses":[],"phase":"running"}},
+  {"id":"old-finish-01","session":{"id":"s","version":2,"projectID":"p","task":"校对","tags":["样例"],"note":"首轮样例","started":100,"duration":10,"pauses":[],"phase":"completed","ended":110}}
+]

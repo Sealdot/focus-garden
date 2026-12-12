@@ -1,0 +1,1042 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		00D2298E4B095E963C1A8352 /* LibraryProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = E39F2D518E2B8EA8B38A6AFA /* LibraryProfile.swift */; };
+		102370231ABD27BF7FE44F56 /* SystemProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 478B3C3D4E8FB49D11929CDF /* SystemProjection.swift */; };
+		1200FA5FF5B1B910A122AAF3 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = B16BFF0B869BE249AB015ECB /* Model.swift */; };
+		177EF9F31CB0EF5F54F247FF /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = B16BFF0B869BE249AB015ECB /* Model.swift */; };
+		1CA37029A669E8FFB21BF610 /* StudioSystemEntries.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F7FEBD9B1AC2E931D3A5625 /* StudioSystemEntries.swift */; };
+		1CF6DD197E09143EE78E1A92 /* feature_acceptance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AE6FA743FED65B95E218C1E /* feature_acceptance.swift */; };
+		25C8BB591D965F2AC1CAE81F /* ProjectSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C73DE16D1E534242EE8A509 /* ProjectSettings.swift */; };
+		29A1851AAD59455F9F8C95EF /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C05461F4885B643DDEEB049 /* Design.swift */; };
+		29AB0EF3E2FF8EB217426185 /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A3D7C12AA4EDFC0582ED52 /* SyncEngine.swift */; };
+		2C7B482472C875620616FBB9 /* ProjectSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C73DE16D1E534242EE8A509 /* ProjectSettings.swift */; };
+		2E5223D4609FB2A6E5115184 /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C05461F4885B643DDEEB049 /* Design.swift */; };
+		3420333D13BCBCCED564DA68 /* DesktopCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2904E02D1147809045A41B37 /* DesktopCompanion.swift */; };
+		34AB1B5C4FC387654361E821 /* GardenSystemUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4861A2558FAC9EADB1E016B0 /* GardenSystemUITests.swift */; };
+		38557188F046436BA536AE3C /* CompanionScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B5C8520797A6C4814662AC4 /* CompanionScene.swift */; };
+		3C373447D44185EC0F1DEF6C /* Journal.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D04865FE7C177646A53559 /* Journal.swift */; };
+		3E9A4E1848D42355F6881EA6 /* CoffeeBreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D0BE6EA70B9756E005B1D1 /* CoffeeBreak.swift */; };
+		43DE2DC83D412174F234D4B2 /* AcceptanceBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8905313A9B49D7CF6C65CA0 /* AcceptanceBridge.swift */; };
+		49B3D958512315D252626AB6 /* SystemProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 478B3C3D4E8FB49D11929CDF /* SystemProjection.swift */; };
+		49DF346BD54E0B26256CB16C /* companion30_acceptance.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1207377148556747DD65832 /* companion30_acceptance.swift */; };
+		4F47C9E0E0653E55B546663D /* LibraryProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = E39F2D518E2B8EA8B38A6AFA /* LibraryProfile.swift */; };
+		51BFF4EF1D3B0A68461ABAC1 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A988C8A886B124023D01F17 /* WorkspaceView.swift */; };
+		57368B3D4EB29B47EB702BC8 /* FocusFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3BB39479D50F1EA9BD2102E /* FocusFilter.swift */; };
+		584D604CE5166C18F2AC19BD /* feature_acceptance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AE6FA743FED65B95E218C1E /* feature_acceptance.swift */; };
+		599BBEDCB217AF544204B980 /* StudioArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = C56696999A26CB9234CED676 /* StudioArt.swift */; };
+		5A15F8A5F2834D5287F73C3F /* break_acceptance.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCB27ABDFC2FBB70ED28BF21 /* break_acceptance.swift */; };
+		6204997FA8CC4AEB9E52557F /* brew_acceptance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 523F9FA40BFFDD346808702E /* brew_acceptance.swift */; };
+		63AC4DB8BA39D9712DFFFF8C /* companion30_acceptance.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1207377148556747DD65832 /* companion30_acceptance.swift */; };
+		7145BD935A57C71734524078 /* Journal.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D04865FE7C177646A53559 /* Journal.swift */; };
+		79FEBD02F258A283E0949845 /* clock_acceptance.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1CB3625E5ACDB93A9E9943B /* clock_acceptance.swift */; };
+		7B52121FF0AD8B47A06C7723 /* Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384DD3743E906BB9F08C6894 /* Appearance.swift */; };
+		7CDD830894971FC26C9C6DC9 /* SyncTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BB8397343BA7D19DB509516 /* SyncTypes.swift */; };
+		8634FFF06C4C89B33BB05A53 /* BrewStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D791FAFBBBB5BDAD73FF0D20 /* BrewStyle.swift */; };
+		865FCCB00726D49F6DD37B94 /* Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384DD3743E906BB9F08C6894 /* Appearance.swift */; };
+		888368DAE85043C6037413DA /* SyncSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1AA4CEB4AF4FCA6D671181C /* SyncSettings.swift */; };
+		88EBDA03ED0EB0985DC9A69B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BFAA44C149639CC7EA8B45E7 /* Assets.xcassets */; };
+		89BAFBDC016168E276D98D23 /* GardenWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E3C44001029B184268CD9A9B /* GardenWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		8B8C838782DCF828E77A76D7 /* AcceptanceBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8905313A9B49D7CF6C65CA0 /* AcceptanceBridge.swift */; };
+		8BD9C5E7C62B1DC72A70E4C9 /* StudioSystemEntries.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F7FEBD9B1AC2E931D3A5625 /* StudioSystemEntries.swift */; };
+		9CD2F908B21E7C03A61C22B8 /* StudioArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = C56696999A26CB9234CED676 /* StudioArt.swift */; };
+		9DB00B3905815F65E07A8A22 /* SyncSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1AA4CEB4AF4FCA6D671181C /* SyncSettings.swift */; };
+		9FB90F8F1B0012180F4B0664 /* CompanionScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B5C8520797A6C4814662AC4 /* CompanionScene.swift */; };
+		A1000231AC9DEF423F050155 /* BrewStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D791FAFBBBB5BDAD73FF0D20 /* BrewStyle.swift */; };
+		A3758EC4F67B3A59823A745A /* Photos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ED76D0701CFB0DE7D5EFBBD /* Photos.swift */; };
+		A86CDDF6135A96331B3F8B46 /* BrewMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACA8AA7F60C345A27FFBF96A /* BrewMenu.swift */; };
+		A9D1F5111B967B5362D3800B /* clock_acceptance.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1CB3625E5ACDB93A9E9943B /* clock_acceptance.swift */; };
+		AC26E3CCC7DC354EC48587AC /* Clock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0672A94A3DC955C5229A68EB /* Clock.swift */; };
+		B156AD85B669C2A8F9C7DC4F /* ConflictResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D7D7458E493D3A6D0538878 /* ConflictResolution.swift */; };
+		B30CE9BD2CC65208231CF61B /* Studio.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA876846A697E490ECEFE7B6 /* Studio.swift */; };
+		BCDC59B989FCF2D7E65468FF /* Chime.wav in Resources */ = {isa = PBXBuildFile; fileRef = F7A43F82A174D849DC897605 /* Chime.wav */; };
+		BF9A5B4AE799D029B84D9F8E /* GardenWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A13EBA74588CE3A211834F3 /* GardenWidget.swift */; };
+		C1DE94FC10FFAEE8F06FF6E4 /* StudioFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = C57E79BB2A50A03009AB5730 /* StudioFeatures.swift */; };
+		C41239157765B888DB05C4FA /* FocusFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3BB39479D50F1EA9BD2102E /* FocusFilter.swift */; };
+		C65515E7748C7F4973844D30 /* SyncTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BB8397343BA7D19DB509516 /* SyncTypes.swift */; };
+		C7F0D54B5EF848118B0CB77A /* Chime.wav in Resources */ = {isa = PBXBuildFile; fileRef = F7A43F82A174D849DC897605 /* Chime.wav */; };
+		CEDAABCC93B2BB9998234005 /* CoffeeBreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D0BE6EA70B9756E005B1D1 /* CoffeeBreak.swift */; };
+		CFEE29CCA07DACDEBDE02905 /* LibraryConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 725083217CDF6030A7F7B903 /* LibraryConnection.swift */; };
+		D83C60A7C03F0A7FFE9DDDF2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BFAA44C149639CC7EA8B45E7 /* Assets.xcassets */; };
+		D86AF13A0BB90F2F842D98D2 /* StudioFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = C57E79BB2A50A03009AB5730 /* StudioFeatures.swift */; };
+		DA4DD454874337F20C7C48F5 /* Photos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ED76D0701CFB0DE7D5EFBBD /* Photos.swift */; };
+		DAF6389DBE54BE863AF2B600 /* ConflictResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D7D7458E493D3A6D0538878 /* ConflictResolution.swift */; };
+		E0B00A7672DA6DB8D4F858D2 /* SystemProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 478B3C3D4E8FB49D11929CDF /* SystemProjection.swift */; };
+		E317A5C8BBD44759D3A6F43E /* RecordForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = A09BF3AA100392A1EE39D4A7 /* RecordForm.swift */; };
+		E3D8AAAA7713ABDAB3B02BF5 /* DesktopCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2904E02D1147809045A41B37 /* DesktopCompanion.swift */; };
+		E3F450E0AA2C9BB9176AD12F /* BrewMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACA8AA7F60C345A27FFBF96A /* BrewMenu.swift */; };
+		E481E836841B77A8D96800C3 /* GardenApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B5196EA18FF84A3EC8D7C98 /* GardenApp.swift */; };
+		E9EA8AEAEE0BAA3BA2F4A246 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A988C8A886B124023D01F17 /* WorkspaceView.swift */; };
+		ECAB65D0861117B21651FE8D /* GardenApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B5196EA18FF84A3EC8D7C98 /* GardenApp.swift */; };
+		F8100CA4EEF0D943A2CA0FAA /* Clock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0672A94A3DC955C5229A68EB /* Clock.swift */; };
+		F9D1C0808565AD4F182FA453 /* Studio.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA876846A697E490ECEFE7B6 /* Studio.swift */; };
+		F9F76C3174C8E4383A995E93 /* LibraryConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 725083217CDF6030A7F7B903 /* LibraryConnection.swift */; };
+		FA0FC70550B9DFDBD061A51A /* RecordForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = A09BF3AA100392A1EE39D4A7 /* RecordForm.swift */; };
+		FD2A5C1364391CF784A2980D /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A3D7C12AA4EDFC0582ED52 /* SyncEngine.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		2BE4FA639553E8AF535C841E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 30EC72C5F32B6E230F399E98 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D023DC3386DBD50DBF68605F;
+			remoteInfo = GardenWidget;
+		};
+		59B216AB53F599440C7741F5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 30EC72C5F32B6E230F399E98 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6C9002EBDC71460AE97F3D61;
+			remoteInfo = GardenPhone;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		159DB221B124C84A202F27F9 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				89BAFBDC016168E276D98D23 /* GardenWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0672A94A3DC955C5229A68EB /* Clock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Clock.swift; sourceTree = "<group>"; };
+		1A988C8A886B124023D01F17 /* WorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceView.swift; sourceTree = "<group>"; };
+		1D7D7458E493D3A6D0538878 /* ConflictResolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConflictResolution.swift; sourceTree = "<group>"; };
+		1F7FEBD9B1AC2E931D3A5625 /* StudioSystemEntries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioSystemEntries.swift; sourceTree = "<group>"; };
+		2904E02D1147809045A41B37 /* DesktopCompanion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopCompanion.swift; sourceTree = "<group>"; };
+		2AE6FA743FED65B95E218C1E /* feature_acceptance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = feature_acceptance.swift; sourceTree = "<group>"; };
+		2B5196EA18FF84A3EC8D7C98 /* GardenApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GardenApp.swift; sourceTree = "<group>"; };
+		2C05461F4885B643DDEEB049 /* Design.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Design.swift; sourceTree = "<group>"; };
+		384DD3743E906BB9F08C6894 /* Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appearance.swift; sourceTree = "<group>"; };
+		478B3C3D4E8FB49D11929CDF /* SystemProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemProjection.swift; sourceTree = "<group>"; };
+		4861A2558FAC9EADB1E016B0 /* GardenSystemUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GardenSystemUITests.swift; sourceTree = "<group>"; };
+		4C73DE16D1E534242EE8A509 /* ProjectSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectSettings.swift; sourceTree = "<group>"; };
+		4ED76D0701CFB0DE7D5EFBBD /* Photos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Photos.swift; sourceTree = "<group>"; };
+		523F9FA40BFFDD346808702E /* brew_acceptance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = brew_acceptance.swift; sourceTree = "<group>"; };
+		709B7016177D41A3C901908C /* GardenSystemUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = GardenSystemUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		725083217CDF6030A7F7B903 /* LibraryConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryConnection.swift; sourceTree = "<group>"; };
+		7A13EBA74588CE3A211834F3 /* GardenWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GardenWidget.swift; sourceTree = "<group>"; };
+		8B5C8520797A6C4814662AC4 /* CompanionScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionScene.swift; sourceTree = "<group>"; };
+		8BB8397343BA7D19DB509516 /* SyncTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncTypes.swift; sourceTree = "<group>"; };
+		A09BF3AA100392A1EE39D4A7 /* RecordForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordForm.swift; sourceTree = "<group>"; };
+		AA876846A697E490ECEFE7B6 /* Studio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
+		ACA8AA7F60C345A27FFBF96A /* BrewMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrewMenu.swift; sourceTree = "<group>"; };
+		B16BFF0B869BE249AB015ECB /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
+		B1D04865FE7C177646A53559 /* Journal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Journal.swift; sourceTree = "<group>"; };
+		B8905313A9B49D7CF6C65CA0 /* AcceptanceBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcceptanceBridge.swift; sourceTree = "<group>"; };
+		BFAA44C149639CC7EA8B45E7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C0A3D7C12AA4EDFC0582ED52 /* SyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngine.swift; sourceTree = "<group>"; };
+		C2D0BE6EA70B9756E005B1D1 /* CoffeeBreak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoffeeBreak.swift; sourceTree = "<group>"; };
+		C56696999A26CB9234CED676 /* StudioArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioArt.swift; sourceTree = "<group>"; };
+		C57E79BB2A50A03009AB5730 /* StudioFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioFeatures.swift; sourceTree = "<group>"; };
+		D3BB39479D50F1EA9BD2102E /* FocusFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusFilter.swift; sourceTree = "<group>"; };
+		D6239829390ABC76B9F6C142 /* GardenPhone.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = GardenPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D791FAFBBBB5BDAD73FF0D20 /* BrewStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrewStyle.swift; sourceTree = "<group>"; };
+		E1AA4CEB4AF4FCA6D671181C /* SyncSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncSettings.swift; sourceTree = "<group>"; };
+		E1CB3625E5ACDB93A9E9943B /* clock_acceptance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = clock_acceptance.swift; sourceTree = "<group>"; };
+		E39F2D518E2B8EA8B38A6AFA /* LibraryProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryProfile.swift; sourceTree = "<group>"; };
+		E3C44001029B184268CD9A9B /* GardenWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = GardenWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F1207377148556747DD65832 /* companion30_acceptance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = companion30_acceptance.swift; sourceTree = "<group>"; };
+		F7A43F82A174D849DC897605 /* Chime.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = Chime.wav; sourceTree = "<group>"; };
+		FCB27ABDFC2FBB70ED28BF21 /* break_acceptance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = break_acceptance.swift; sourceTree = "<group>"; };
+		FCF9CB728DF838BEDA491165 /* GardenMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GardenMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		0361A7060185DF89F0B90224 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				D3BB39479D50F1EA9BD2102E /* FocusFilter.swift */,
+				1F7FEBD9B1AC2E931D3A5625 /* StudioSystemEntries.swift */,
+			);
+			name = App;
+			path = System/App;
+			sourceTree = "<group>";
+		};
+		189D4055CA37EA47690BAA28 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FCF9CB728DF838BEDA491165 /* GardenMac.app */,
+				D6239829390ABC76B9F6C142 /* GardenPhone.app */,
+				709B7016177D41A3C901908C /* GardenSystemUITests.xctest */,
+				E3C44001029B184268CD9A9B /* GardenWidget.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		2FC36532E3D4ECEC869AD10A /* App */ = {
+			isa = PBXGroup;
+			children = (
+				BFAA44C149639CC7EA8B45E7 /* Assets.xcassets */,
+				ACA8AA7F60C345A27FFBF96A /* BrewMenu.swift */,
+				D791FAFBBBB5BDAD73FF0D20 /* BrewStyle.swift */,
+				F7A43F82A174D849DC897605 /* Chime.wav */,
+				C2D0BE6EA70B9756E005B1D1 /* CoffeeBreak.swift */,
+				8B5C8520797A6C4814662AC4 /* CompanionScene.swift */,
+				2C05461F4885B643DDEEB049 /* Design.swift */,
+				2904E02D1147809045A41B37 /* DesktopCompanion.swift */,
+				2B5196EA18FF84A3EC8D7C98 /* GardenApp.swift */,
+				B1D04865FE7C177646A53559 /* Journal.swift */,
+				4ED76D0701CFB0DE7D5EFBBD /* Photos.swift */,
+				4C73DE16D1E534242EE8A509 /* ProjectSettings.swift */,
+				A09BF3AA100392A1EE39D4A7 /* RecordForm.swift */,
+				C56696999A26CB9234CED676 /* StudioArt.swift */,
+				E1AA4CEB4AF4FCA6D671181C /* SyncSettings.swift */,
+				1A988C8A886B124023D01F17 /* WorkspaceView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		83590C6720B8DA1B53B9C77B = {
+			isa = PBXGroup;
+			children = (
+				2FC36532E3D4ECEC869AD10A /* App */,
+				0361A7060185DF89F0B90224 /* App */,
+				D5A2751F7FEC6BBDDD0362A1 /* Shared */,
+				8E7C9201A44878393E34E78B /* Shared */,
+				A8639BD6B7FEFB764FE0C079 /* SystemUI */,
+				B4AFB0D08E0FB1EBFB27FA36 /* Tests */,
+				F52F55682AC23F10563C017F /* Widget */,
+				189D4055CA37EA47690BAA28 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		8E7C9201A44878393E34E78B /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				478B3C3D4E8FB49D11929CDF /* SystemProjection.swift */,
+			);
+			name = Shared;
+			path = System/Shared;
+			sourceTree = "<group>";
+		};
+		A8639BD6B7FEFB764FE0C079 /* SystemUI */ = {
+			isa = PBXGroup;
+			children = (
+				4861A2558FAC9EADB1E016B0 /* GardenSystemUITests.swift */,
+			);
+			name = SystemUI;
+			path = Tests/SystemUI;
+			sourceTree = "<group>";
+		};
+		B4AFB0D08E0FB1EBFB27FA36 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				B8905313A9B49D7CF6C65CA0 /* AcceptanceBridge.swift */,
+				FCB27ABDFC2FBB70ED28BF21 /* break_acceptance.swift */,
+				523F9FA40BFFDD346808702E /* brew_acceptance.swift */,
+				E1CB3625E5ACDB93A9E9943B /* clock_acceptance.swift */,
+				F1207377148556747DD65832 /* companion30_acceptance.swift */,
+				2AE6FA743FED65B95E218C1E /* feature_acceptance.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		D5A2751F7FEC6BBDDD0362A1 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				384DD3743E906BB9F08C6894 /* Appearance.swift */,
+				0672A94A3DC955C5229A68EB /* Clock.swift */,
+				1D7D7458E493D3A6D0538878 /* ConflictResolution.swift */,
+				725083217CDF6030A7F7B903 /* LibraryConnection.swift */,
+				E39F2D518E2B8EA8B38A6AFA /* LibraryProfile.swift */,
+				B16BFF0B869BE249AB015ECB /* Model.swift */,
+				AA876846A697E490ECEFE7B6 /* Studio.swift */,
+				C57E79BB2A50A03009AB5730 /* StudioFeatures.swift */,
+				C0A3D7C12AA4EDFC0582ED52 /* SyncEngine.swift */,
+				8BB8397343BA7D19DB509516 /* SyncTypes.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		F52F55682AC23F10563C017F /* Widget */ = {
+			isa = PBXGroup;
+			children = (
+				7A13EBA74588CE3A211834F3 /* GardenWidget.swift */,
+			);
+			path = Widget;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		47F0FFDF52E4DD9391A47514 /* GardenSystemUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 13EFD4D281D7913C40282B2F /* Build configuration list for PBXNativeTarget "GardenSystemUITests" */;
+			buildPhases = (
+				24095A484D21DF54D0C9AFAD /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ABF706210751F1788AEA7D39 /* PBXTargetDependency */,
+			);
+			name = GardenSystemUITests;
+			packageProductDependencies = (
+			);
+			productName = GardenSystemUITests;
+			productReference = 709B7016177D41A3C901908C /* GardenSystemUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		6C9002EBDC71460AE97F3D61 /* GardenPhone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CDDB7393C8695CF49FB00CA3 /* Build configuration list for PBXNativeTarget "GardenPhone" */;
+			buildPhases = (
+				D1FD89C534B7D4BBDD6CE15E /* Sources */,
+				5A6CD9AC42926498029299A8 /* Resources */,
+				159DB221B124C84A202F27F9 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				11186FFF3C81B93B66D0D035 /* PBXTargetDependency */,
+			);
+			name = GardenPhone;
+			packageProductDependencies = (
+			);
+			productName = GardenPhone;
+			productReference = D6239829390ABC76B9F6C142 /* GardenPhone.app */;
+			productType = "com.apple.product-type.application";
+		};
+		AE490A059E4C74231C8AE5FD /* GardenMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 335B21F0632F7C8B19FD9A2B /* Build configuration list for PBXNativeTarget "GardenMac" */;
+			buildPhases = (
+				A1603B3EE3FC21A47F8C54AE /* Sources */,
+				59F3310BB91D726CFF72264E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GardenMac;
+			packageProductDependencies = (
+			);
+			productName = GardenMac;
+			productReference = FCF9CB728DF838BEDA491165 /* GardenMac.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D023DC3386DBD50DBF68605F /* GardenWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EF514AE35065185C1AF7809A /* Build configuration list for PBXNativeTarget "GardenWidget" */;
+			buildPhases = (
+				18F6943850F1142A32114448 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GardenWidget;
+			packageProductDependencies = (
+			);
+			productName = GardenWidget;
+			productReference = E3C44001029B184268CD9A9B /* GardenWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		30EC72C5F32B6E230F399E98 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					47F0FFDF52E4DD9391A47514 = {
+						TestTargetID = 6C9002EBDC71460AE97F3D61;
+					};
+					6C9002EBDC71460AE97F3D61 = {
+						ProvisioningStyle = Automatic;
+					};
+					D023DC3386DBD50DBF68605F = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = DD01FA0C5BB2D6BACF250D9C /* Build configuration list for PBXProject "FocusGarden" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 83590C6720B8DA1B53B9C77B;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 189D4055CA37EA47690BAA28 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AE490A059E4C74231C8AE5FD /* GardenMac */,
+				6C9002EBDC71460AE97F3D61 /* GardenPhone */,
+				47F0FFDF52E4DD9391A47514 /* GardenSystemUITests */,
+				D023DC3386DBD50DBF68605F /* GardenWidget */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		59F3310BB91D726CFF72264E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D83C60A7C03F0A7FFE9DDDF2 /* Assets.xcassets in Resources */,
+				C7F0D54B5EF848118B0CB77A /* Chime.wav in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A6CD9AC42926498029299A8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				88EBDA03ED0EB0985DC9A69B /* Assets.xcassets in Resources */,
+				BCDC59B989FCF2D7E65468FF /* Chime.wav in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		18F6943850F1142A32114448 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BF9A5B4AE799D029B84D9F8E /* GardenWidget.swift in Sources */,
+				E0B00A7672DA6DB8D4F858D2 /* SystemProjection.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		24095A484D21DF54D0C9AFAD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				34AB1B5C4FC387654361E821 /* GardenSystemUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1603B3EE3FC21A47F8C54AE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8B8C838782DCF828E77A76D7 /* AcceptanceBridge.swift in Sources */,
+				7B52121FF0AD8B47A06C7723 /* Appearance.swift in Sources */,
+				A86CDDF6135A96331B3F8B46 /* BrewMenu.swift in Sources */,
+				8634FFF06C4C89B33BB05A53 /* BrewStyle.swift in Sources */,
+				F8100CA4EEF0D943A2CA0FAA /* Clock.swift in Sources */,
+				CEDAABCC93B2BB9998234005 /* CoffeeBreak.swift in Sources */,
+				9FB90F8F1B0012180F4B0664 /* CompanionScene.swift in Sources */,
+				DAF6389DBE54BE863AF2B600 /* ConflictResolution.swift in Sources */,
+				2E5223D4609FB2A6E5115184 /* Design.swift in Sources */,
+				E3D8AAAA7713ABDAB3B02BF5 /* DesktopCompanion.swift in Sources */,
+				57368B3D4EB29B47EB702BC8 /* FocusFilter.swift in Sources */,
+				E481E836841B77A8D96800C3 /* GardenApp.swift in Sources */,
+				3C373447D44185EC0F1DEF6C /* Journal.swift in Sources */,
+				CFEE29CCA07DACDEBDE02905 /* LibraryConnection.swift in Sources */,
+				00D2298E4B095E963C1A8352 /* LibraryProfile.swift in Sources */,
+				177EF9F31CB0EF5F54F247FF /* Model.swift in Sources */,
+				A3758EC4F67B3A59823A745A /* Photos.swift in Sources */,
+				25C8BB591D965F2AC1CAE81F /* ProjectSettings.swift in Sources */,
+				E317A5C8BBD44759D3A6F43E /* RecordForm.swift in Sources */,
+				B30CE9BD2CC65208231CF61B /* Studio.swift in Sources */,
+				9CD2F908B21E7C03A61C22B8 /* StudioArt.swift in Sources */,
+				D86AF13A0BB90F2F842D98D2 /* StudioFeatures.swift in Sources */,
+				1CA37029A669E8FFB21BF610 /* StudioSystemEntries.swift in Sources */,
+				FD2A5C1364391CF784A2980D /* SyncEngine.swift in Sources */,
+				888368DAE85043C6037413DA /* SyncSettings.swift in Sources */,
+				7CDD830894971FC26C9C6DC9 /* SyncTypes.swift in Sources */,
+				102370231ABD27BF7FE44F56 /* SystemProjection.swift in Sources */,
+				51BFF4EF1D3B0A68461ABAC1 /* WorkspaceView.swift in Sources */,
+				5A15F8A5F2834D5287F73C3F /* break_acceptance.swift in Sources */,
+				6204997FA8CC4AEB9E52557F /* brew_acceptance.swift in Sources */,
+				79FEBD02F258A283E0949845 /* clock_acceptance.swift in Sources */,
+				49DF346BD54E0B26256CB16C /* companion30_acceptance.swift in Sources */,
+				1CF6DD197E09143EE78E1A92 /* feature_acceptance.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D1FD89C534B7D4BBDD6CE15E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				43DE2DC83D412174F234D4B2 /* AcceptanceBridge.swift in Sources */,
+				865FCCB00726D49F6DD37B94 /* Appearance.swift in Sources */,
+				E3F450E0AA2C9BB9176AD12F /* BrewMenu.swift in Sources */,
+				A1000231AC9DEF423F050155 /* BrewStyle.swift in Sources */,
+				AC26E3CCC7DC354EC48587AC /* Clock.swift in Sources */,
+				3E9A4E1848D42355F6881EA6 /* CoffeeBreak.swift in Sources */,
+				38557188F046436BA536AE3C /* CompanionScene.swift in Sources */,
+				B156AD85B669C2A8F9C7DC4F /* ConflictResolution.swift in Sources */,
+				29A1851AAD59455F9F8C95EF /* Design.swift in Sources */,
+				3420333D13BCBCCED564DA68 /* DesktopCompanion.swift in Sources */,
+				C41239157765B888DB05C4FA /* FocusFilter.swift in Sources */,
+				ECAB65D0861117B21651FE8D /* GardenApp.swift in Sources */,
+				7145BD935A57C71734524078 /* Journal.swift in Sources */,
+				F9F76C3174C8E4383A995E93 /* LibraryConnection.swift in Sources */,
+				4F47C9E0E0653E55B546663D /* LibraryProfile.swift in Sources */,
+				1200FA5FF5B1B910A122AAF3 /* Model.swift in Sources */,
+				DA4DD454874337F20C7C48F5 /* Photos.swift in Sources */,
+				2C7B482472C875620616FBB9 /* ProjectSettings.swift in Sources */,
+				FA0FC70550B9DFDBD061A51A /* RecordForm.swift in Sources */,
+				F9D1C0808565AD4F182FA453 /* Studio.swift in Sources */,
+				599BBEDCB217AF544204B980 /* StudioArt.swift in Sources */,
+				C1DE94FC10FFAEE8F06FF6E4 /* StudioFeatures.swift in Sources */,
+				8BD9C5E7C62B1DC72A70E4C9 /* StudioSystemEntries.swift in Sources */,
+				29AB0EF3E2FF8EB217426185 /* SyncEngine.swift in Sources */,
+				9DB00B3905815F65E07A8A22 /* SyncSettings.swift in Sources */,
+				C65515E7748C7F4973844D30 /* SyncTypes.swift in Sources */,
+				49B3D958512315D252626AB6 /* SystemProjection.swift in Sources */,
+				E9EA8AEAEE0BAA3BA2F4A246 /* WorkspaceView.swift in Sources */,
+				A9D1F5111B967B5362D3800B /* clock_acceptance.swift in Sources */,
+				63AC4DB8BA39D9712DFFFF8C /* companion30_acceptance.swift in Sources */,
+				584D604CE5166C18F2AC19BD /* feature_acceptance.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		11186FFF3C81B93B66D0D035 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D023DC3386DBD50DBF68605F /* GardenWidget */;
+			targetProxy = 2BE4FA639553E8AF535C841E /* PBXContainerItemProxy */;
+		};
+		ABF706210751F1788AEA7D39 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6C9002EBDC71460AE97F3D61 /* GardenPhone */;
+			targetProxy = 59B216AB53F599440C7741F5 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2F23B70317F8BECD60BFFDB3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 4;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GARDEN_APP_GROUP = "group.$(GARDEN_CLIENT_ID)";
+				GARDEN_BUNDLE_ID = studio.shijing.focusgarden;
+				GARDEN_CLIENT_ID = "$(GARDEN_BUNDLE_ID)";
+				GARDEN_URL_SCHEME = shijing;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 3.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GARDEN_CLIENT_ID)";
+				PRODUCT_NAME = FocusGarden;
+				SHIJING_ENDPOINT = "http://127.0.0.1:8743";
+				SHIJING_ENVIRONMENT = local;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		3970FA8A9BF2514240F75C34 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = System/GardenPhone.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		3AD0852DCE35721A084742F3 /* Acceptance */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 4;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GARDEN_APP_GROUP = "group.$(GARDEN_CLIENT_ID)";
+				GARDEN_BUNDLE_ID = studio.shijing.focusgarden;
+				GARDEN_CLIENT_ID = "$(GARDEN_BUNDLE_ID).acceptance";
+				GARDEN_URL_SCHEME = "shijing-acceptance";
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 3.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GARDEN_CLIENT_ID)";
+				PRODUCT_NAME = FocusGarden;
+				SHIJING_ENDPOINT = "http://127.0.0.1:8743";
+				SHIJING_ENVIRONMENT = local;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ACCEPTANCE";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Acceptance;
+		};
+		3C3648CB3A3F9281B11CB78D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = System/GardenPhone.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		6022D7794FD9609F65CFDBAB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = studio.shijing.focusgarden.systemuitests;
+				PRODUCT_NAME = GardenSystemUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = GardenPhone;
+			};
+			name = Release;
+		};
+		6E45BFD1F929CE9DED520ACA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 5;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 3.1.0;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		82CF2D52516B5EEEF72CE786 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = studio.shijing.focusgarden.systemuitests;
+				PRODUCT_NAME = GardenSystemUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = GardenPhone;
+			};
+			name = Debug;
+		};
+		8AD6FDAFB08219D5908E63B4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 5;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 3.1.0;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		A45EA685BB91C33880597317 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = System/GardenPhone.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = Widget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GARDEN_CLIENT_ID).widget";
+				PRODUCT_NAME = GardenWidget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B4320645A89E10EF69F5BB44 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 4;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GARDEN_APP_GROUP = "group.$(GARDEN_CLIENT_ID)";
+				GARDEN_BUNDLE_ID = studio.shijing.focusgarden;
+				GARDEN_CLIENT_ID = "$(GARDEN_BUNDLE_ID)";
+				GARDEN_URL_SCHEME = shijing;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 3.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GARDEN_CLIENT_ID)";
+				PRODUCT_NAME = FocusGarden;
+				SHIJING_ENDPOINT = "http://127.0.0.1:8743";
+				SHIJING_ENVIRONMENT = local;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		DB776BCF45EC033C0410A805 /* Acceptance */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = System/GardenPhone.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Acceptance;
+		};
+		E160030493E4B73210C1E8EF /* Acceptance */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 5;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 3.1.0;
+				SDKROOT = macosx;
+			};
+			name = Acceptance;
+		};
+		EC20C728149D4214885DADB0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = System/GardenPhone.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = Widget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GARDEN_CLIENT_ID).widget";
+				PRODUCT_NAME = GardenWidget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		EFA0B42B1C26F8822B220941 /* Acceptance */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = System/GardenPhone.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = Widget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(GARDEN_CLIENT_ID).widget";
+				PRODUCT_NAME = GardenWidget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Acceptance;
+		};
+		F794097B9F3F037C7DB10DF4 /* Acceptance */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = studio.shijing.focusgarden.systemuitests;
+				PRODUCT_NAME = GardenSystemUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = GardenPhone;
+			};
+			name = Acceptance;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		13EFD4D281D7913C40282B2F /* Build configuration list for PBXNativeTarget "GardenSystemUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F794097B9F3F037C7DB10DF4 /* Acceptance */,
+				82CF2D52516B5EEEF72CE786 /* Debug */,
+				6022D7794FD9609F65CFDBAB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Acceptance;
+		};
+		335B21F0632F7C8B19FD9A2B /* Build configuration list for PBXNativeTarget "GardenMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E160030493E4B73210C1E8EF /* Acceptance */,
+				8AD6FDAFB08219D5908E63B4 /* Debug */,
+				6E45BFD1F929CE9DED520ACA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Acceptance;
+		};
+		CDDB7393C8695CF49FB00CA3 /* Build configuration list for PBXNativeTarget "GardenPhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DB776BCF45EC033C0410A805 /* Acceptance */,
+				3C3648CB3A3F9281B11CB78D /* Debug */,
+				3970FA8A9BF2514240F75C34 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Acceptance;
+		};
+		DD01FA0C5BB2D6BACF250D9C /* Build configuration list for PBXProject "FocusGarden" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3AD0852DCE35721A084742F3 /* Acceptance */,
+				B4320645A89E10EF69F5BB44 /* Debug */,
+				2F23B70317F8BECD60BFFDB3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Acceptance;
+		};
+		EF514AE35065185C1AF7809A /* Build configuration list for PBXNativeTarget "GardenWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EFA0B42B1C26F8822B220941 /* Acceptance */,
+				A45EA685BB91C33880597317 /* Debug */,
+				EC20C728149D4214885DADB0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Acceptance;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 30EC72C5F32B6E230F399E98 /* Project object */;
+}

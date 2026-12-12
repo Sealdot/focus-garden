@@ -1,0 +1,493 @@
+import SwiftUI
+
+enum PreferenceSaveResult: Equatable { case saved, conflicts, failed }
+
+struct PreferenceConflict: Codable, Equatable {
+    var field: PreferenceField
+    var original: String?
+    var local: String?
+    var remote: String?
+    var remoteVersion: Int
+    var choice: PreferenceChoice?
+}
+
+private struct PreferenceReview: Codable, Equatable {
+    var id = UUID().uuidString
+    var local: Project
+    var remote: Project
+    var fields: [PreferenceConflict]
+}
+
+struct PreferenceDraft: Codable, Equatable {
+    var name: String
+    var cat: String
+    var coat: Coat
+    var preset: StudioPreset
+    // The existing storage/bridge field remains seconds, including for drafts from older builds.
+    var seconds: String {
+        didSet {
+            typedDuration = nil
+            preset.seconds = Int(seconds.trimmed)
+        }
+    }
+    var base: Project?
+    // Optional additions keep persisted pre-2.1 editor drafts readable.
+    private var reviews: [PreferenceReview]?
+    private var scopeKey: String?
+    private var typedDuration: String?
+
+    var conflicts: [PreferenceConflict] { reviews?.last?.fields ?? [] }
+
+    var durationText: String {
+        get {
+            if let typedDuration { return typedDuration }
+            guard let n = Int(seconds), (1...86400).contains(n) else { return seconds }
+            return n % 60 == 0 ? String(n / 60) : String(format: "%d:%02d", n / 60, n % 60)
+        }
+        set {
+            if let parsed = Self.durationSeconds(newValue) {
+                seconds = parsed
+                if newValue == durationText { return }
+            }
+            // Preserve partial input such as "1:" while the keyboard is open or the draft is reopened.
+            typedDuration = newValue
+        }
+    }
+
+    var durationIsValid: Bool {
+        if let typedDuration { return Self.durationSeconds(typedDuration) != nil }
+        return seconds.trimmed.isEmpty || (1...86400).contains(Int(seconds.trimmed) ?? 0)
+    }
+
+    private static func durationSeconds(_ entry: String) -> String? {
+        let text = entry.trimmed.replacingOccurrences(of: "：", with: ":")
+        if text.isEmpty { return "" }
+        let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+        guard (1...2).contains(parts.count),
+              parts.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }),
+              let minutes = Int(parts[0]), (0...1440).contains(minutes) else { return nil }
+        var total = minutes * 60
+        if parts.count == 2 {
+            guard parts[1].count == 2, let remainder = Int(parts[1]), remainder < 60 else { return nil }
+            total += remainder
+        }
+        return (1...86400).contains(total) ? String(total) : nil
+    }
+
+    init(_ entry: Project?) {
+        name = entry?.name ?? ""
+        cat = entry?.cat ?? "栗子"
+        coat = entry?.coat ?? .honey
+        preset = entry?.preset ?? StudioPreset()
+        seconds = preset.seconds.map(String.init) ?? ""
+        base = entry
+    }
+
+    @MainActor static func storageKey(in studio: Studio, projectID: String?) -> String {
+        "studio.draft.settings.\(studio.data.spaceID ?? studio.systemLibraryID).\(projectID ?? Studio.personalID)"
+    }
+
+    @MainActor static func restore(in studio: Studio, projectID: String?) -> Self {
+        let key = storageKey(in: studio, projectID: projectID)
+        if var stored = DraftStorage.read(Self.self, key: key) {
+            stored.scopeKey = key
+            return stored
+        }
+        let id = projectID ?? Studio.personalID
+        var draft = Self(studio.data.snapshot.projects.first { $0.id == id })
+        draft.scopeKey = key
+        return draft
+    }
+
+    @MainActor func persist(in studio: Studio, projectID: String?) {
+        let key = Self.storageKey(in: studio, projectID: projectID)
+        guard scopeKey == nil || scopeKey == key else { return }
+        var edited = self
+        edited.scopeKey = nil
+        if edited == Self(base) { DraftStorage.remove(key) }
+        else { DraftStorage.write(self, key: key) }
+    }
+
+    mutating func choose(_ choice: PreferenceChoice, for field: PreferenceField) {
+        guard let last = reviews?.indices.last,
+              let index = reviews?[last].fields.firstIndex(where: { $0.field == field }) else { return }
+        reviews?[last].fields[index].choice = choice
+        if let scopeKey { DraftStorage.write(self, key: scopeKey) }
+    }
+
+    private func editedProject(from initial: Project, personal: Bool) -> Project? {
+        guard durationIsValid else { return nil }
+        var local = initial
+        if !personal { local.name = name.trimmed }
+        local.cat = cat.trimmed
+        local.coat = coat
+        var values = preset
+        let raw = seconds.trimmed
+        let originalSeconds = initial.preset?.seconds
+        // The text field also represents an explicit reset to inherited duration.
+        if raw != (originalSeconds.map(String.init) ?? "") || values.seconds == originalSeconds {
+            if !raw.isEmpty && Int(raw) == nil { return nil }
+            values.seconds = Int(raw)
+        }
+        if let n = values.seconds, !(1...86400).contains(n) { return nil }
+        guard !local.cat.isEmpty, !local.name.isEmpty else { return nil }
+        local.preset = values == StudioPreset() ? nil : values
+        return local
+    }
+
+    func hasUnsavedChanges(personal: Bool) -> Bool {
+        let initial = base ?? Project(name: "个人默认", cat: "栗子", coat: .honey)
+        guard let edited = editedProject(from: initial, personal: personal) else { return true }
+        return !conflicts.isEmpty || PreferenceField.allCases.contains { $0.value(in: edited) != $0.value(in: initial) }
+    }
+
+    @MainActor mutating func save(in studio: Studio, projectID: String?) -> PreferenceSaveResult {
+        let key = Self.storageKey(in: studio, projectID: projectID)
+        let id = projectID ?? Studio.personalID
+        let current = studio.data.snapshot.projects.first { $0.id == id }
+        guard base?.id == nil || base?.id == id, scopeKey == nil || scopeKey == key,
+              (current != nil || (id == Studio.personalID && base == nil)) else { return .failed }
+        let initial = base ?? Project(id: id, version: 0, name: "个人默认", cat: "栗子", coat: .honey)
+        let remote = current ?? initial
+        guard let local = editedProject(from: initial, personal: id == Studio.personalID) else {
+            persist(in: studio, projectID: projectID)
+            return .failed
+        }
+        var result = remote
+        var fields: [PreferenceConflict] = []
+        for field in PreferenceField.allCases {
+            let previous = conflicts.first { $0.field == field }
+            let automatic = field.automaticChoice(base: initial, local: local, remote: remote)
+            // An earlier disputed field cannot become an implicit local overwrite when
+            // another device restores its original value before the user's confirmation.
+            let previouslyDisputed = previous != nil && automatic == .local
+            if let automatic, !previouslyDisputed {
+                if automatic == .local { field.copy(from: local, into: &result) }
+                continue
+            }
+            var conflict = PreferenceConflict(field: field, original: field.value(in: initial), local: field.value(in: local),
+                                              remote: field.value(in: remote), remoteVersion: remote.version)
+            if let previous, previous.remote == conflict.remote && previous.local == conflict.local {
+                conflict.choice = previous.choice
+            }
+            if conflict.choice == .local { field.copy(from: local, into: &result) }
+            fields.append(conflict)
+        }
+        if !fields.isEmpty {
+            scopeKey = key
+            var seen = reviews ?? []
+            if let last = seen.indices.last, seen[last].remote == remote && seen[last].local == local {
+                seen[last].fields = fields
+            } else {
+                seen.append(PreferenceReview(local: local, remote: remote, fields: fields))
+            }
+            reviews = seen
+            if fields.contains(where: { $0.choice == nil }) {
+                persist(in: studio, projectID: projectID)
+                return .conflicts
+            }
+        }
+        let history = (reviews ?? []).map { review in
+            let summary = review.fields.map { item in
+                let chosen = item.choice.map { $0 == .local ? "本机" : "另一端" } ?? "已被后续编辑替代"
+                return item.field.title + " · " + chosen
+            }.joined(separator: "；")
+            return SyncIssue(id: review.id, key: id, reason: "设置编辑期间两端修改了同一项", created: studio.now,
+                             operations: [Change(project: review.local, baseProject: base)], remoteProject: review.remote,
+                             resolved: studio.now, decision: summary)
+        }
+        guard studio.savePreferenceProject(result, replacing: current, archiving: history) else {
+            persist(in: studio, projectID: projectID)
+            return .failed
+        }
+        self = Self(studio.data.snapshot.projects.first { $0.id == id })
+        DraftStorage.remove(key)
+        return .saved
+    }
+}
+
+struct ProjectSettings: View {
+    @EnvironmentObject private var studio: Studio
+    @Environment(\.dismiss) private var dismiss
+    let project: Project
+    @State private var personal = false
+    @State private var draft = PreferenceDraft(nil)
+    @State private var loaded = false
+    @State private var message = ""
+    @AppStorage("studio.audio.level") private var level = 0.35
+
+    private var inherited: StudioPreset { personal ? .standard : studio.personalPreset }
+    private var applied: StudioPreset { inherited.overlay(draft.preset) }
+    private var projectID: String? { personal ? nil : project.id }
+    private var inheritance: String { personal ? "系统默认" : "跟随个人" }
+
+    @State private var appearanceExpanded = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var dirty: Bool { draft.hasUnsavedChanges(personal: personal) }
+    private var valid: Bool { !draft.cat.trimmed.isEmpty && (personal || !draft.name.trimmed.isEmpty) && draft.durationIsValid }
+    private var scopeText: String { personal ? "个人默认" : "项目 · " + project.name }
+    private var combination: String {
+        [draft.cat.trimmed.isEmpty ? "伙伴未命名" : draft.cat, draft.coat.title,
+         (applied.theme ?? .daylight).title].joined(separator: " · ")
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("工作室设置").font(.title2.weight(.semibold))
+                    Spacer()
+                    Button {
+                        draft.persist(in: studio, projectID: projectID)
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").font(.title3)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }.buttonStyle(.plain).foregroundStyle(Color.muted).accessibilityLabel("关闭")
+                }
+                HStack(spacing: 5) {
+                    scopeButton(false, title: "这个项目")
+                    scopeButton(true, title: "个人默认")
+                }
+                Text(personal ? "应用于新项目及仍沿用个人默认的设置。" : "\(scopeText) · 应用于之后开始的专注。")
+                    .font(.caption).foregroundStyle(Color.muted)
+            }.padding(.horizontal, 18).padding(.bottom, 10)
+            Separator()
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 15) {
+                        Text("专注习惯").font(.headline)
+                        durationControl
+                        policy("收工音效", $draft.preset.sound, inherited: inherited.sound ?? false)
+                        if applied.sound == true {
+                            HStack {
+                                Text("本机音量").font(.caption)
+                                Slider(value: $level, in: 0...1).accessibilityLabel("本机收工音量")
+                            }
+                        }
+                        policy("动态效果", $draft.preset.motion, inherited: inherited.motion ?? true)
+                        Separator()
+                        Button {
+                            appearanceExpanded.toggle()
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("伙伴与房间").font(.headline)
+                                    Text(combination).font(.callout).foregroundStyle(Color.muted)
+                                }
+                                Spacer()
+                                Image(systemName: appearanceExpanded ? "chevron.up" : "chevron.down")
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                            .accessibilityLabel(appearanceExpanded ? "收起伙伴与房间" : "展开伙伴与房间")
+                            .accessibilityValue(combination)
+                        if appearanceExpanded { appearance }
+                        Separator()
+                        secondaryActions
+                        if !draft.conflicts.isEmpty {
+                            Text("核对两端修改").font(.headline).id("settings.conflicts")
+                            ForEach(draft.conflicts, id: \.field) { conflict in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(conflict.field.title).font(.headline)
+                                    Text("编辑前 · " + conflict.field.display(conflict.original)).font(.caption).foregroundStyle(Color.muted)
+                                    Text("本机 · " + conflict.field.display(conflict.local)).textSelection(.enabled)
+                                    Text("另一端 v\(conflict.remoteVersion) · " + conflict.field.display(conflict.remote)).textSelection(.enabled)
+                                    HStack {
+                                        choiceButton(.local, label: "采用本机", conflict: conflict)
+                                        choiceButton(.remote, label: "采用另一端", conflict: conflict)
+                                    }
+                                }
+                            }
+                        }
+                    }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                }.onChange(of: message) { _, _ in
+                    if !draft.conflicts.isEmpty { reader.scrollTo("settings.conflicts", anchor: .top) }
+                }
+            }
+            Separator()
+            VStack(alignment: .leading, spacing: 5) {
+                if !message.isEmpty {
+                    Text(message).font(.caption).foregroundStyle(Color.terra)
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack { status; Spacer(minLength: 15); saveButton }
+                    VStack(alignment: .leading, spacing: 4) { status; saveButton }
+                }
+            }.padding(.horizontal, 18).padding(.vertical, 8)
+        }
+        .background(Color.paper).foregroundStyle(Color.ink)
+        #if os(macOS)
+        .frame(minWidth: 365, idealWidth: 480, maxWidth: 610, minHeight: 420, idealHeight: 620, maxHeight: 810)
+        #else
+        .presentationDetents([.large]).presentationDragIndicator(.visible)
+        #endif
+        .onAppear { load() }
+        .onChange(of: draft) { _, new in
+            guard loaded else { return }
+            new.persist(in: studio, projectID: projectID)
+        }
+    }
+
+    private func scopeButton(_ value: Bool, title: String) -> some View {
+        let selected = value == personal
+        return Button {
+            guard !selected else { return }
+            draft.persist(in: studio, projectID: projectID)
+            personal = value
+            load()
+        } label: {
+            Text(title).font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 34)
+                .foregroundStyle(selected ? Color.white : Color.ink)
+                .background(selected ? Color.moss : Color.white, in: Capsule())
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var appearance: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !personal { StudioField(label: "项目名", prompt: "输入项目名", value: $draft.name) }
+            StudioField(label: "伙伴名字", prompt: "伙伴名字", value: $draft.cat)
+            Text("伙伴花色").font(.caption.weight(.medium))
+            optionGrid {
+                ForEach(Coat.allCases) { item in
+                    optionButton(item.title, selected: draft.coat == item) { draft.coat = item }
+                }
+            }
+            Text("场景主题").font(.caption.weight(.medium))
+            optionGrid {
+                optionButton(inheritance + " · " + (inherited.theme ?? .daylight).title, selected: draft.preset.theme == nil) {
+                    draft.preset.theme = nil
+                }
+                ForEach(RoomTheme.allCases) { theme in
+                    optionButton(theme.title, selected: draft.preset.theme == theme) { draft.preset.theme = theme }
+                }
+            }
+            StudioArt(coat: draft.coat, theme: applied.theme ?? .daylight, motion: applied.motion ?? true)
+                .frame(maxHeight: 165)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .accessibilityLabel("外观预览 · " + combination)
+        }
+    }
+
+    private func optionGrid<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 145 : 86), spacing: 6)],
+                  alignment: .leading, spacing: 6) { content() }
+    }
+
+    private func optionButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.callout).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 30).padding(.horizontal, 3)
+                .background(selected ? Color.moss : Color.white, in: RoundedRectangle(cornerRadius: 6))
+                .foregroundStyle(selected ? Color.white : Color.ink)
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var secondaryActions: some View {
+        HStack {
+            if !personal {
+                Menu("复制其他项目预设") {
+                    ForEach(studio.projects.filter { $0.id != project.id }) { other in
+                        Button(other.name) {
+                            draft.preset = studio.effectivePreset(for: other)
+                            draft.seconds = String(draft.preset.seconds ?? 1500)
+                            draft.cat = other.cat
+                            draft.coat = other.coat
+                        }
+                    }
+                }.disabled(studio.projects.count < 2)
+            }
+            Button("恢复默认值") {
+                draft.preset = StudioPreset()
+                draft.seconds = ""
+                draft.cat = personal ? "栗子" : (studio.personalProject?.cat ?? "栗子")
+                draft.coat = personal ? .honey : (studio.personalProject?.coat ?? .honey)
+            }
+        }.font(.callout)
+    }
+
+    private var status: some View {
+        Text(dirty ? "有未保存更改" : "无未保存更改").font(.callout).foregroundStyle(Color.muted)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var saveButton: some View {
+        Button(personal ? "保存为个人默认" : "保存到本项目") { save() }
+            .buttonStyle(.borderedProminent).tint(Color.moss).controlSize(.large)
+            .disabled(!loaded || !dirty || !valid).fixedSize(horizontal: true, vertical: false)
+    }
+    private var durationControl: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .bottom) {
+                StudioField(label: "默认时长（分钟）", prompt: inheritance + " · " + investedText(inherited.seconds ?? 1500),
+                            value: $draft.durationText)
+                    #if os(iOS)
+                    .keyboardType(.numbersAndPunctuation)
+                    #endif
+                Menu("时长预设") {
+                    Button(inheritance + " · " + investedText(inherited.seconds ?? 1500)) { draft.seconds = "" }
+                    Button("5 分钟") { draft.seconds = "300" }
+                    Button("30 秒") { draft.seconds = "30" }
+                }.fixedSize().padding(.bottom, 5)
+            }
+            optionGrid {
+                ForEach([15, 25, 50], id: \.self) { minutes in
+                    optionButton("\(minutes) 分钟", selected: draft.seconds == String(minutes * 60)) {
+                        draft.seconds = String(minutes * 60)
+                    }
+                }
+            }
+            Text(draft.durationIsValid ? "留空沿用默认；精确到秒可填 1:30。" : "请输入 1 秒至 1440 分钟，可填 17 或 1:30。")
+                .font(.caption).foregroundStyle(draft.durationIsValid ? Color.muted : Color.terra)
+        }
+    }
+
+    private func policy(_ label: String, _ binding: Binding<Bool?>, inherited: Bool) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            Picker(label, selection: binding) {
+                Text(inheritance + (inherited ? " · 开启" : " · 关闭")).tag(nil as Bool?)
+                Text("开启").tag(Optional(true))
+                Text("关闭").tag(Optional(false))
+            }.labelsHidden().pickerStyle(.menu).accessibilityLabel(label)
+        }
+    }
+    private func choiceButton(_ choice: PreferenceChoice, label: String, conflict: PreferenceConflict) -> some View {
+        Button {
+            draft.choose(choice, for: conflict.field)
+        } label: {
+            Label(label, systemImage: conflict.choice == choice ? "checkmark.circle.fill" : "circle")
+        }.buttonStyle(.bordered)
+    }
+    private func load() {
+        draft = PreferenceDraft.restore(in: studio, projectID: projectID)
+        loaded = true
+        message = draft.conflicts.isEmpty ? "" : "请核对两端的值，逐项选择后保存。"
+    }
+    private func save() {
+        switch draft.save(in: studio, projectID: projectID) {
+        case .saved: dismiss()
+        case .conflicts: message = "两端修改了同一项。请核对上方的值并逐项选择，草稿已保留。"
+        case .failed: message = "本机未能保存，预览和输入已保留，可重试。"
+        }
+    }
+}
+
+struct StartDraft: Codable, Equatable {
+    var task: String?
+    var tags: String?
+    var seconds: Int?
+}
+
+/// Drafts and window choices belong to the device. Content keys also include the current library.
+enum DraftStorage {
+    static func read<T: Decodable>(_ type: T.Type, key: String) -> T? {
+        guard let bytes = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: bytes)
+    }
+    static func write<T: Encodable>(_ value: T, key: String) {
+        if let bytes = try? JSONEncoder().encode(value) { UserDefaults.standard.set(bytes, forKey: key) }
+    }
+    static func remove(_ key: String) { UserDefaults.standard.removeObject(forKey: key) }
+}
