@@ -29,7 +29,7 @@ import AppKit
         try require(store.projects.isEmpty && store.data.identity == nil, "新库无项目未配对")
         try require(store.quickStart(seconds: 1500), "菜单栏 25 分钟快速开工")
         guard let session = store.active else { throw Failure(reason: "开工场次缺失") }
-        try require(session.duration == 1500 && store.selected?.name == "日常", "自动日常项目与默认时长")
+        try require(session.duration == 1500 && store.selected?.name == (uiEnglish ? "Everyday" : "日常"), "自动日常项目与默认时长")
         try require(!store.quickStart(seconds: 300), "已有场次时拒绝再开工")
 
         // Pauses are excluded from invested time.
@@ -247,7 +247,7 @@ import AppKit
         try require(DesktopPetView.pose(studio: running, petAt: .distantPast, inputIdle: 5, at: Date()) == .due,
                     "到时姿态")
 
-        print("PASS companion30: quickStart 25min + 日常项目; pause excluded; settle at true due;")
+        print("PASS companion30: quickStart 25min + default project; pause excluded; settle at true due;")
         print("  idempotent replay; unique-session growth with stage-1 keepsake; early keeps real invested;")
         print("  honest write failure; legacy 2.x read-back + archive; named-profile subdir;")
         print("  non-activating pet window; hit regions at 2.3x; accompany/waiting/pet/finished/growth/working/paused/due poses")

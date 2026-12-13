@@ -6,9 +6,9 @@ enum BrewCup: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .clay: return "陶土"
-        case .mint: return "薄荷"
-        case .midnight: return "夜蓝"
+        case .clay: return tr("陶土", "Clay")
+        case .mint: return tr("薄荷", "Mint")
+        case .midnight: return tr("夜蓝", "Midnight")
         }
     }
 }
@@ -18,10 +18,10 @@ enum BrewCharm: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .none: return "无"
-        case .scarf: return "领巾"
-        case .flower: return "小花"
-        case .star: return "星星"
+        case .none: return tr("无", "None")
+        case .scarf: return tr("领巾", "Scarf")
+        case .flower: return tr("小花", "Flower")
+        case .star: return tr("星星", "Star")
         }
     }
     var seconds: Int {
@@ -59,7 +59,7 @@ enum BrewCharm: String, CaseIterable, Identifiable {
 
     func name(fallback: String?) -> String {
         let display = String(nickname.prefix(12)).trimmingCharacters(in: .whitespacesAndNewlines)
-        return display.isEmpty ? (fallback ?? "伙伴") : display
+        return display.isEmpty ? (fallback ?? tr("伙伴", "Buddy")) : display
     }
 
     // Re-evaluate against this library's unique, saved focus time even after a switch.
@@ -80,17 +80,17 @@ struct BrewProgress: Equatable {
             let now = studio.now
             let remaining = session.remaining(at: now)
             let level = min(3, Int(session.elapsed(at: now) * 4 / Double(max(1, session.duration))))
-            let prefix = session.phase == .paused ? "暂停 " : "专注 "
-            return Self(level: level, caption: remaining == 0 ? "等待保存" : prefix + clockText(remaining))
+            let prefix = session.phase == .paused ? tr("暂停 ", "Paused ") : tr("专注 ", "Focus ")
+            return Self(level: level, caption: remaining == 0 ? tr("等待保存", "Saving…") : prefix + clockText(remaining))
         }
-        if breakLeft > 0 { return Self(level: 4, caption: "休息 " + clockText(breakLeft)) }
+        if breakLeft > 0 { return Self(level: 4, caption: tr("休息 ", "Break ") + clockText(breakLeft)) }
         if let response = studio.response, (0..<responseDuration).contains(date.timeIntervalSince(response.date)),
            let session = studio.data.snapshot.sessions.first(where: { $0.id == response.session && !$0.active }) {
             return session.phase == .completed
-                ? Self(level: 4, caption: "冲好了")
-                : Self(level: 0, caption: "已收工")
+                ? Self(level: 4, caption: tr("冲好了", "Ready!"))
+                : Self(level: 0, caption: tr("已结束", "Finished"))
         }
-        return Self(level: 0, caption: "等你开工")
+        return Self(level: 0, caption: tr("等你开始专注", "Ready to focus"))
     }
 }
 

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CompanionScene: View {
     @EnvironmentObject private var studio: Studio
+    @ObservedObject var language = AppLanguage.shared
     let project: Project?
     var fallbackCoat: Coat = .honey
     var closeUp: Bool
@@ -32,14 +33,14 @@ struct CompanionScene: View {
                                     .buttonStyle(.plain)
                                     .frame(width: g.size.width * 0.21, height: max(30,g.size.height * 0.17))
                                     .position(x: g.size.width * 0.79, y: g.size.height * 0.18)
-                                    .accessibilityLabel("打开书架相框，" + record.task)
+                                    .accessibilityLabel(tr("打开书架相框，", "Open framed photo, ") + record.task)
                             }
                         }
                     }
                 if !closeUp {
                     Text(pose.caption).font(.caption).foregroundStyle(Color.muted).padding(.horizontal, 12).padding(.top, 6)
                 }
-            }.accessibilityElement(children: .contain)
+            }.accessibilityElement(children: .contain).environment(\.locale, language.locale)
         }
     }
 

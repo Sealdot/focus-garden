@@ -64,7 +64,7 @@ struct FormPanel<Content: View>: View {
                     Heading(title: title)
                     Spacer()
                     Button { if let onClose { onClose() } else { dismiss() } } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
-                        .buttonStyle(.plain).foregroundStyle(Color.muted).accessibilityLabel("关闭")
+                        .buttonStyle(.plain).foregroundStyle(Color.muted).accessibilityLabel(tr("关闭", "Close"))
                 }
                 content
             }.padding(24)
@@ -83,7 +83,7 @@ struct Brand: View {
             Image(systemName: "sun.and.horizon.fill").font(.system(size: 16, weight: .medium))
                 .foregroundStyle(Color(hex: 0xF3DCAC)).frame(width: 30, height: 30)
                 .background(Color.moss, in: RoundedRectangle(cornerRadius: 8))
-            Text("时景").font(.system(size: 22, weight: .semibold, design: .serif)).tracking(2)
+            Text(tr("时景", "Focus Garden")).font(.system(size: 22, weight: .semibold, design: .serif)).tracking(2)
         }
     }
 }
@@ -91,22 +91,22 @@ struct Brand: View {
 struct ProjectForm: View {
     @EnvironmentObject var studio: Studio
     @State private var name = ""
-    @State private var cat = "栗子"
+    @State private var cat = tr("栗子", "Chestnut")
     @Binding var coat: Coat
     var saved: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            StudioField(label: "项目名", prompt: "例如，开发见想", value: $name)
-            StudioField(label: "猫咪名字", prompt: "给伙伴起个名字", value: $cat)
+            StudioField(label: tr("项目名", "Project name"), prompt: tr("例如，开发见想", "For example, Reading"), value: $name)
+            StudioField(label: tr("猫咪名字", "Cat name"), prompt: tr("给伙伴起个名字", "Name your cat"), value: $cat)
             VStack(alignment: .leading, spacing: 7) {
-                Text("花色").font(.caption.weight(.medium)).foregroundStyle(Color.muted)
+                Text(tr("花色", "Coat")).font(.caption.weight(.medium)).foregroundStyle(Color.muted)
                 HStack(spacing: 7) {
                     ForEach(Coat.allCases) { item in
                         Button { coat = item } label: {
                             HStack(spacing: 5) {
                                 Circle().fill(item == .honey ? Color(hex: 0xD4A16A) : item == .smoke ? Color(hex: 0x879A9D) : Color(hex: 0xAC886C))
                                     .frame(width: 10,height: 10)
-                                Text(item.title).font(.callout)
+                                Text(uiCoat(item)).font(.callout)
                             }.padding(.horizontal, 9).padding(.vertical, 7)
                                 .background(coat == item ? Color(hex: 0xDFE7D8) : Color.clear, in: Capsule())
                                 .overlay(Capsule().stroke(coat == item ? Color.moss : Color.rule))
@@ -115,12 +115,12 @@ struct ProjectForm: View {
                 }
             }
             Button { if studio.create(name: name, cat: cat, coat: coat) { saved() } }
-            label: { Label("进入工作室", systemImage: "arrow.right") }
+            label: { Label(tr("进入工作室", "Create project"), systemImage: "arrow.right") }
                 .buttonStyle(ActionStyle()).disabled(name.trimmed.isEmpty || cat.trimmed.isEmpty)
                 .opacity(name.trimmed.isEmpty || cat.trimmed.isEmpty ? 0.55 : 1)
         }
         .onAppear {
-            cat = studio.personalProject?.cat ?? "栗子"
+            cat = studio.personalProject?.cat ?? tr("栗子", "Chestnut")
             coat = studio.personalProject?.coat ?? .honey
         }
     }

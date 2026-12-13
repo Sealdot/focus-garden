@@ -159,7 +159,7 @@ import Network
         try blockWrite { store.settleDueSessions() != 0 }
         let cup = BrewProgress.read(store, breakLeft: 0, at: Date())
         guard store.active?.id == first.id, store.active?.remaining(at: store.now) == 0,
-              store.response == nil, cup.level == 3, cup.caption == "等待保存",
+              store.response == nil, cup.level == 3, cup.caption == (uiEnglish ? "Saving…" : "等待保存"),
               store.growth == Studio.GrowthStats(), store.data.snapshot.rewards.isEmpty,
               store.data.pending == queued else {
             throw Failure("A failed settlement must stay pending with no growth or reward")

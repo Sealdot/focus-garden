@@ -289,15 +289,15 @@ enum CatPose: Equatable {
     case waiting, accompany, working, focus, paused, due, finished, pet, growth
     var caption: String {
         switch self {
-        case .waiting: return "在窗边等你"
-        case .accompany: return "泡了杯热茶陪你办公"
-        case .working: return "趴在地毯上陪你专注"
-        case .focus: return "坐直了盯着你冲刺"
-        case .paused: return "抬起头，等你回来"
-        case .due: return "已到时，准备收工"
-        case .finished: return "轻轻蹭了蹭你的手"
-        case .pet: return "被轻轻摸了摸"
-        case .growth: return "又长大了一点"
+        case .waiting: return tr("在窗边等你", "Waiting by the window")
+        case .accompany: return tr("泡了杯热茶陪你办公", "Keeping you company over tea")
+        case .working: return tr("趴在地毯上陪你专注", "Settling in while you focus")
+        case .focus: return tr("坐直了盯着你冲刺", "Sitting up for the final stretch")
+        case .paused: return tr("抬起头，等你回来", "Waiting for you to return")
+        case .due: return tr("已到时，准备收工", "Time is up")
+        case .finished: return tr("轻轻蹭了蹭你的手", "Nuzzling your hand")
+        case .pet: return tr("被轻轻摸了摸", "Enjoying a pat")
+        case .growth: return tr("又长大了一点", "Growing a little more")
         }
     }
 }
@@ -441,7 +441,8 @@ struct StudioArt: View {
         #if os(macOS)
         .background(VisibilityProbe(visible: $visible))
         #endif
-        .accessibilityLabel("猫咪" + pose.caption + "，已留下 \(growth) 张相片")
+        .accessibilityLabel(tr("猫咪" + pose.caption + "，已留下 \(growth) 张相片",
+                               "Cat · " + pose.caption + (growth == 1 ? " · 1 photo" : " · \(growth) photos")))
     }
 }
 

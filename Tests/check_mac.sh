@@ -40,7 +40,7 @@ build_client Acceptance -destination "platform=macOS,arch=$arch" \
 "$client" --verify-companion --profile "$run/companion" --library "$profile" | tee "$run/companion.log"
 "$client" --verify-brew --profile "$run/brew" --library "$profile" | tee "$run/brew.log"
 
-# Link the two offscreen tools against this build's object list. Drop the app's
+# Link the offscreen tools against this build's object list. Drop the app's
 # entry point. Using the link file avoids stale objects from incremental builds.
 obj="$derived/Build/Intermediates.noindex/FocusGarden.build/Acceptance/GardenMac.build/Objects-normal/$arch"
 objects=()
@@ -50,13 +50,14 @@ while IFS= read -r object; do
         *.o) objects+=("$object") ;;
     esac
 done < "$obj/FocusGarden.LinkFileList"
-for test in companion_window menu_render; do
+for test in companion_window menu_render workspace_render; do
     xcrun swiftc -parse-as-library -O -target "$arch-apple-macos14.0" \
         -I "$products/Acceptance" "Tests/$test.swift" "${objects[@]}" -o "$run/$test"
 done
 for stage in seed reopen; do
     "$run/companion_window" "$stage" --profile "$run/window" --library "$profile" | tee "$run/$stage.log"
 done
+"$run/workspace_render" --profile "$run/workspace" --library "qa-$(uuidgen)" | tee "$run/workspace.log"
 "$run/menu_render" --profile "$run/menu" --library "$profile" | tee "$run/menu.log"
 
 build_client Release -destination "generic/platform=macOS" "ARCHS=arm64 x86_64" ONLY_ACTIVE_ARCH=NO

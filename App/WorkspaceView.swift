@@ -2,8 +2,14 @@ import SwiftUI
 
 enum WorkspacePanel: Identifiable {
     case newProject, sync, settings(Project), album(String), edit(String), finish(String)
+    #if os(macOS)
+    case room(Project)
+    #endif
     var id: String {
         switch self {
+        #if os(macOS)
+        case .room(let project): return "room-" + project.id
+        #endif
         case .newProject: return "project"
         case .sync: return "sync"
         case .settings(let project): return "settings-" + project.id
@@ -16,8 +22,10 @@ enum WorkspacePanel: Identifiable {
 
 @MainActor final class WorkspaceNavigation: ObservableObject {
     @Published var panel: WorkspacePanel?
+    @Published var showingHistory = false
 }
 
+#if os(iOS)
 struct WorkspaceView: View {
     @EnvironmentObject private var studio: Studio
     @Environment(\.scenePhase) private var scenePhase
@@ -132,7 +140,7 @@ struct WorkspaceView: View {
         HStack(spacing: 2) {
             ForEach([false,true], id: \.self) { isJournal in
                 Button { journal = isJournal } label: {
-                    Text(isJournal ? "专注手记" : "工作室")
+                    Text(isJournal ? "专注记录" : "工作室")
                         .font(scalable ? .body.weight(.medium) : .system(size: 13, weight: .medium))
                         .padding(.horizontal, wide ? 14 : 8).padding(.vertical, 8)
                         .foregroundStyle(journal == isJournal ? Color.white : Color.muted)
@@ -189,7 +197,7 @@ struct WorkspaceView: View {
             if let source {
                 Button { navigation.panel = .edit(source.id) } label: {
                     Text("下一步  ").font(.caption.weight(.semibold)).foregroundStyle(Color.muted) +
-                    Text((source.nextStep?.isEmpty == false ? source.nextStep : nil) ?? "去手记补写").font(.callout)
+                    Text((source.nextStep?.isEmpty == false ? source.nextStep : nil) ?? "去记录补写").font(.callout)
                 }.buttonStyle(.plain)
                     .lineLimit(expandedNextID == source.id ? nil : 3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -297,12 +305,12 @@ struct WorkspaceView: View {
                                 MediaPhoto(hash: hash, small: true).frame(maxHeight: 84)
                                     .onTapGesture { navigation.panel = .edit(item.id) }
                             } else {
-                                Image(systemName: "book.closed").frame(height: 50).accessibilityLabel("旧版手记")
+                                Image(systemName: "book.closed").frame(height: 50).accessibilityLabel("旧版记录")
                             }
                             Button { navigation.panel = .edit(item.id) } label: {
                                 Text(item.note.isEmpty ? (item.task.isEmpty ? "自由专注" : item.task) : item.note)
                                     .font(.caption).lineLimit(2)
-                            }.buttonStyle(.plain).accessibilityLabel("打开手记，" + item.task)
+                            }.buttonStyle(.plain).accessibilityLabel("打开记录，" + item.task)
                             Text(Date(timeIntervalSince1970: item.ended ?? item.started), format: .dateTime.month().day())
                                 .font(.caption2).foregroundStyle(Color.muted)
                         }.padding(7).frame(maxWidth: 175, alignment: .leading).background(Color.white, in: RoundedRectangle(cornerRadius: 6))
@@ -417,3 +425,4 @@ struct LiveControls: View {
         }
     }
 }
+#endif

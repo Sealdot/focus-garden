@@ -1,16 +1,50 @@
 <p align="center">
-  <img src="docs/art/smoke.png" width="264" alt="A gray pixel cat wearing a flower, beside a mint coffee cup and a sprout">
+  <img src="docs/art/smoke.png" width="180" alt="A gray pixel cat with a flower by a mint cup and a sprout">
 </p>
 
-# Focus Garden
+<h1 align="center">Focus Garden</h1>
 
-A quiet Pomodoro companion for macOS. A pixel cat settles next to your work, a cup fills as you focus, and a plant grows from the time you actually spent.
+<p align="center">
+  A Pomodoro timer for Mac with a pixel cat that keeps you company.<br>
+  Watch the cup fill as you focus. Click it to check the time without leaving your work.
+</p>
 
-**Mac 3.1.0 · Brew Together** &nbsp; | &nbsp; macOS 14+ &nbsp; | &nbsp; Apple silicon & Intel &nbsp; | &nbsp; SwiftUI + AppKit
+<p align="center">
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.2.0/FocusGarden-3.2.0-Mac.zip">Download for Mac</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.2.0">Release notes</a>
+  · <a href="#install-on-mac">Install</a>
+  · <a href="#build-locally">Build from source</a>
+</p>
 
-[Try the preview](https://github.com/Sealdot/focus-garden/releases/tag/v3.1.0-preview.1) · [Build locally](#build-locally) · [Design notes](#design-and-validation) · [What was tested](docs/verification.md)
+<p align="center">3.2.0 · macOS 14 or later · Apple silicon and Intel · English and Simplified Chinese</p>
 
-> The app interface is in Simplified Chinese. This guide, the product documents and the release notes are in English. This is a source preview with a locally signed Mac build. Hardware and live desktop checks are still open.
+<p align="center">
+  <img src="docs/screenshots/menu.png" width="314" alt="Paw menu with 11 minutes and 39 seconds left, a half-full cup and a calico cat">
+  &nbsp;
+  <img src="docs/screenshots/focusing.png" width="354" alt="Studio showing the same active session with a larger timer and progress bar">
+</p>
+
+## Install on Mac
+
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.2.0/FocusGarden-3.2.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
+3. Choose **Start focus** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
+
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.2.0/SHA256SUMS.txt).
+
+## What changed in 3.2
+
+**One click from the menu to Studio.** Choosing **Open Studio** closes the menu and brings back the same window, including when it was minimized. The menu opens again on the next click.
+
+**Two simple views.** Studio opens on **Focus**. Click the digits to change the timer and add a task if you like. **History** automatically records time spent, excluding pauses. End early and those minutes still count. Open any session to write a note or plan your next step.
+
+| Focus | History |
+| :---: | :---: |
+| ![The compact Studio with a 25-minute timer and an optional task](docs/screenshots/focus.png) | ![Three sessions totaling 62 minutes, including an early stop](docs/screenshots/history.png) |
+
+**Switch language as you work.** Select the globe in the menu or Studio for English, Simplified Chinese or the system language. Your timer keeps running and your own text stays as written. Use **More** in Studio for projects, the room, photos and sync.
+
+[Read the workflow and verification notes](docs/studio-3.2.md)
 
 ## A focus block at a glance
 
@@ -19,20 +53,23 @@ A quiet Pomodoro companion for macOS. A pixel cat settles next to your work, a c
 | ![Start](docs/art/idle.png) | ![Half full](docs/art/half.png) | ![Pause mark](docs/art/paused.png) | ![Hot drink](docs/art/done.png) |
 | Choose a duration | Tap the cup for time | Keep your place | Rest or start again |
 
-1. **Start from the paw.** Use the green button for 25 minutes or its adjacent menu for 50, 5 or 1 minute, or a 30-second trial. No account, project setup or server is required.
-2. **Stay in your editor.** Each quarter of active time adds a mark. Click the cup to reveal the remaining time for three seconds. Click the cat for a heart. Drag to move, pinch to resize or right-click for controls.
-3. **Take a break on your terms.** A saved completion makes a hot drink and a project scene. Choose 1, 5 or 15 minutes of rest. Skip it or start working again directly. Rest adds no focus credit and never starts work automatically.
-4. **Come back to your work.** Early stops keep real effort and existing notes. Open the studio from the bottom of the menu to revisit projects, notes and photos.
+Each quarter of active time fills another part of the cup. Finishing a full session saves a picture of the room. Choose a 1, 5 or 15 minute break when you are ready. Breaks never start another focus session automatically.
 
 ### Make the cat yours
 
-Use the shirt button to change the desktop nickname, coat, cup and accessory. These choices stay in the local profile. A saved project photo keeps its original look.
+<img src="docs/screenshots/style.png" align="right" width="252" alt="Style panel with the calico coat, mint cup, flower and a locked star">
 
-| Scarf · first saved second | Flower · 25 minutes | Star · 2 hours |
-| :---: | :---: | :---: |
-| ![Honey cat with a red scarf](docs/art/scarf.png) | ![Smoke cat with a flower](docs/art/smoke.png) | ![Calico cat with a star](docs/art/calico.png) |
+Choose **Style** in the paw menu to change your cat’s name, coat, cup or charm. These choices stay on your Mac. Saved photos keep their original look.
 
-Work carries over across days, including early finishes. There is no streak to protect. You can read quietly and earn the same progress as someone typing.
+Your plant grows and charms unlock as you accumulate focus time, even on days you finish early. Reading counts just as much as typing.
+
+| Charm | Total focus time |
+| --- | --- |
+| Scarf | First saved second |
+| Flower | 25 minutes |
+| Star | 2 hours |
+
+<br clear="right">
 
 ### Controls
 
@@ -44,7 +81,7 @@ Work carries over across days, including early finishes. There is no streak to p
 | Drag the artwork or pinch to scale | Choose a size between 50% and 200% |
 | Work or rest with the menu closed | Pause, resume, stop early, skip rest or repeat a duration |
 
-The keyboard commands belong to the home panel. The app reads elapsed time since input for its idle pose. It does not need the contents of your keystrokes. There is no requirement to install a keyboard monitor.
+The shortcuts work while the paw menu is open. The app reads elapsed time since input for its idle pose. It does not need the contents of your keystrokes. There is no requirement to install a keyboard monitor.
 
 ## Build locally
 
@@ -69,7 +106,7 @@ Tests/check_mac.sh
 python3 -m unittest discover -s Tests -p 'test_server*.py' -v
 ```
 
-The Mac suite builds an isolated Acceptance client, runs the clock and companion checks, renders the native menus offscreen, exercises a real 30-second session and builds a universal Release. See the [test matrix](docs/tests.md) for manual scenarios and [run report](docs/verification.md) for coverage.
+The Mac suite runs an isolated client, checks the clock and companion, drives native controls in both languages, times a real 30-second session and builds a universal release. See the [3.2 test results](docs/studio-3.2.md#release-verification).
 
 ### Data and optional sync
 
@@ -83,9 +120,11 @@ Scripts/studioctl pair-code --config Config/mock.json
 Scripts/studioctl stop --config Config/mock.json
 ```
 
-Open the studio's sync settings and use the loopback address `http://127.0.0.1:8743` and the one-time code. Keep the service local. Keep pairing codes, data folders and backups private. The break and desktop appearance are local preferences. The existing iPhone and widget targets are included for continuity and are outside this Mac preview's validation scope.
+Open **Studio → More → Sync and library** and use the loopback address `http://127.0.0.1:8743` and the one-time code. Keep the service local. Keep pairing codes, data folders and backups private. The break and desktop appearance are local preferences. The existing iPhone and widget targets are included for continuity and are outside this Mac release’s validation scope.
 
 ## Design and validation
+
+The [3.2 notes](docs/studio-3.2.md) update the Mac workflow. The following documents capture the earlier 3.1 research, design and verification baseline.
 
 | Document | What to look for |
 | --- | --- |

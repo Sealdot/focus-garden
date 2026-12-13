@@ -443,12 +443,12 @@ final class Studio: ObservableObject {
     }
 
     /// Quick start for an ordinary user with no pairing, project or task text. The first
-    /// quick start creates the "日常" project so journal, photos and sync keep working.
+    /// quick start creates the localized default project so journal, photos and sync keep working.
     @discardableResult func quickStart(seconds: Int = 1500, task: String = "") -> Bool {
         guard active == nil, (1...86400).contains(seconds) else { return false }
         if selected == nil {
-            let cat = (personalProject?.cat ?? "").isEmpty ? "栗子" : personalProject!.cat
-            guard create(name: "日常", cat: cat, coat: personalProject?.coat ?? .honey) else { return false }
+            let cat = (personalProject?.cat ?? "").isEmpty ? tr("栗子", "Chestnut") : personalProject!.cat
+            guard create(name: tr("日常", "Everyday"), cat: cat, coat: personalProject?.coat ?? .honey) else { return false }
         }
         guard let project = selected else { return false }
         return start(projectID: project.id, task: task, tags: [], duration: seconds)

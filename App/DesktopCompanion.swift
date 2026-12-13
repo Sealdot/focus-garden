@@ -1,6 +1,7 @@
 #if os(macOS)
 import SwiftUI
 import AppKit
+import Combine
 
 /// Design grid shared by the pet artwork and its pointer-hit regions (y grows downward).
 enum PetMetrics {
@@ -154,6 +155,7 @@ private struct CompanionVisibilityProbe: NSViewRepresentable {
 
 struct DesktopPetView: View {
     var isPreview = false
+    @ObservedObject private var language = AppLanguage.shared
     @ObservedObject private var style = BrewStyle.shared
     @ObservedObject private var rest = CoffeeBreak.shared
     @State private var expiredResponse: Date?
@@ -195,6 +197,8 @@ struct DesktopPetView: View {
                                 pose: pose, frame: StudioArt.frame(at: tick.date, animated: animated),
                                 growth: growth.stage, cup: style.cup,
                                 charm: style.equipped(invested: growth.investedSeconds), level: progress.level)
+            let cup = style.cup.title + tr("杯，", " cup, ")
+            let detail = art.charm.title + tr("，", ", ") + String(art.level * 25) + "%"
             Canvas { context, size in
                 context.withCGContext { cg in
                     StudioPicture.PetPicture.draw(cg, size: size, art: art)
@@ -215,11 +219,12 @@ struct DesktopPetView: View {
                 }
             }
             .accessibilityElement()
-            .accessibilityLabel(style.name(fallback: studio.personalProject?.cat) + "，" + progress.caption)
-            .accessibilityValue(style.cup.title + "杯，" + art.charm.title + "，" + String(art.level * 25) + "%")
+            .accessibilityLabel(style.name(fallback: studio.personalProject?.cat) + tr("，", ", ") + progress.caption)
+            .accessibilityValue(cup + detail)
         }
         .aspectRatio(PetMetrics.grid.width / PetMetrics.grid.height, contentMode: .fit)
         .background(CompanionVisibilityProbe(visible: $visible))
+        .environment(\.locale, language.locale)
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
@@ -244,6 +249,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     private(set) var studio: Studio?
     private(set) var window: CompanionWindow?
     private var studioWindow: NSWindow?
+    private var studioTitle: AnyCancellable?
     private var observers: [NSObjectProtocol] = []
     private var passTimer: Timer?
 
@@ -266,7 +272,9 @@ final class DesktopCompanion: NSObject, ObservableObject {
     static let frameName = "shijing.pet.frame" + LibraryProfile.suffix
     /// Pet content at scale 1. The default scale keeps the pixel art chunky on Retina panels.
     static let baseSize = CGSize(width: PetMetrics.grid.width, height: PetMetrics.grid.height)
-    static let durations: [(String, Int)] = [("25 分钟", 1500), ("50 分钟", 3000), ("5 分钟", 300), ("1 分钟", 60), ("30 秒", 30)]
+    static var durations: [(String, Int)] {
+        [1500, 3000, 300, 60, 30].map { (uiDuration($0), $0) }
+    }
 
     /// Passive console idle counter — seconds since the last input event system-wide.
     /// It carries no keystroke content, so the accompany posture never fabricates invested time.
@@ -489,20 +497,30 @@ final class DesktopCompanion: NSObject, ObservableObject {
 
     /// Studio remains reachable as the history and settings surface; it never opens by itself.
     func openStudio() {
+        MenuPresentation.shared.openStudio { [weak self] in self?.showStudio() }
+    }
+
+    private func showStudio() {
         guard let studio else { return }
         if studioWindow == nil {
             let w = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 980, height: 720),
+                contentRect: NSRect(x: 0, y: 0, width: 640, height: 540),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered, defer: false)
-            w.title = "时景工作室"
-            w.minSize = NSSize(width: 640, height: 510)
-            w.contentView = NSHostingView(rootView: WorkspaceView().environmentObject(studio))
+            studioTitle = AppLanguage.shared.$choice.sink { [weak w] choice in
+                w?.title = choice.usesEnglish ? "Focus Garden Studio" : "时景工作室"
+            }
+            let host = NSHostingView(rootView: WorkspaceView().environmentObject(studio))
+            host.sizingOptions = []
+            w.contentView = host
+            w.contentMinSize = NSSize(width: 540, height: 470)
             w.center()
             w.isReleasedWhenClosed = false
             studioWindow = w
         }
-        studioWindow?.makeKeyAndOrderFront(nil)
+        guard let studioWindow else { return }
+        if studioWindow.isMiniaturized { studioWindow.deminiaturize(nil) }
+        studioWindow.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -518,23 +536,23 @@ final class DesktopCompanion: NSObject, ObservableObject {
         let menu = NSMenu()
         guard let studio else { return menu }
         let growth = studio.growth
-        let header = NSMenuItem(title: "\(catName) · 已累计 \(investedText(growth.investedSeconds)) · \(growth.completedSessions) 张相片",
+        let header = NSMenuItem(title: catName + " · " + uiDuration(growth.investedSeconds),
                                 action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         if let session = studio.active {
             let remaining = session.remaining(at: studio.now)
-            let state = NSMenuItem(title: (session.phase == .paused ? "已暂停 · " : "专注中 · ") + clockText(remaining),
+            let state = NSMenuItem(title: (session.phase == .paused ? tr("已暂停 · ", "Paused · ") : tr("专注中 · ", "Focusing · ")) + clockText(remaining),
                                    action: nil, keyEquivalent: "")
             state.isEnabled = false
             menu.addItem(state)
             if remaining > 0 {
-                menu.addItem(item(session.phase == .paused ? "继续" : "暂停", #selector(menuTogglePause)))
+                menu.addItem(item(session.phase == .paused ? tr("继续", "Resume") : tr("暂停", "Pause"), #selector(menuTogglePause)))
             }
-            menu.addItem(item(remaining > 0 ? "提前收工" : "收工", #selector(menuFinish)))
+            menu.addItem(item(remaining > 0 ? tr("提前结束", "End early") : tr("保存记录", "Save session"), #selector(menuFinish)))
         } else {
-            menu.addItem(item("开工 · 25 分钟", #selector(menuStart), tag: 1500))
-            let more = NSMenuItem(title: "开工 · 其他时长", action: nil, keyEquivalent: "")
+            menu.addItem(item(tr("开始专注 · 25 分钟", "Start focus · 25 min"), #selector(menuStart), tag: 1500))
+            let more = NSMenuItem(title: tr("专注 · 其他时长", "Other durations"), action: nil, keyEquivalent: "")
             let sub = NSMenu()
             for (title, seconds) in Self.durations where seconds != 1500 {
                 sub.addItem(item(title, #selector(menuStart), tag: seconds))
@@ -543,23 +561,23 @@ final class DesktopCompanion: NSObject, ObservableObject {
             menu.addItem(more)
             let rest = CoffeeBreak.shared
             if rest.isRunning {
-                menu.addItem(item("跳过休息 · " + clockText(rest.remaining), #selector(menuSkipRest)))
+                menu.addItem(item(tr("结束休息 · ", "End break · ") + clockText(rest.remaining), #selector(menuSkipRest)))
             } else {
-                let breaks = NSMenuItem(title: "休息一会儿", action: nil, keyEquivalent: "")
+                let breaks = NSMenuItem(title: tr("休息一下", "Take a break"), action: nil, keyEquivalent: "")
                 let options = NSMenu()
                 for minutes in [1, 5, 15] {
-                    options.addItem(item("\(minutes) 分钟", #selector(menuRest), tag: minutes))
+                    options.addItem(item(uiDuration(minutes * 60), #selector(menuRest), tag: minutes))
                 }
                 breaks.submenu = options
                 menu.addItem(breaks)
             }
         }
         menu.addItem(.separator())
-        menu.addItem(item("查看杯子", #selector(menuPeek)))
-        menu.addItem(item("抚摸 " + catName, #selector(menuPet)))
-        menu.addItem(item(mouseThrough ? "关闭鼠标穿透" : "整宠鼠标穿透", #selector(menuThrough), checked: mouseThrough))
-        menu.addItem(item(petHidden ? "显示桌面伙伴" : "隐藏桌面伙伴", #selector(menuHide)))
-        let sizeItem = NSMenuItem(title: "伙伴大小", action: nil, keyEquivalent: "")
+        menu.addItem(item(tr("查看杯子", "Check cup"), #selector(menuPeek)))
+        menu.addItem(item(tr("抚摸 ", "Pet ") + catName, #selector(menuPet)))
+        menu.addItem(item(mouseThrough ? tr("关闭鼠标穿透", "Disable click-through") : tr("整宠鼠标穿透", "Enable click-through"), #selector(menuThrough), checked: mouseThrough))
+        menu.addItem(item(petHidden ? tr("显示桌面伙伴", "Show companion") : tr("隐藏桌面伙伴", "Hide companion"), #selector(menuHide)))
+        let sizeItem = NSMenuItem(title: tr("伙伴大小", "Companion size"), action: nil, keyEquivalent: "")
         let sizes = NSMenu()
         for percent in [50, 75, 100, 150, 200] {
             sizes.addItem(item("\(percent)%", #selector(menuScale), tag: percent,
@@ -568,8 +586,8 @@ final class DesktopCompanion: NSObject, ObservableObject {
         sizeItem.submenu = sizes
         menu.addItem(sizeItem)
         menu.addItem(.separator())
-        menu.addItem(item("打开工作室", #selector(menuStudio)))
-        menu.addItem(item("退出时景", #selector(menuQuit)))
+        menu.addItem(item(tr("打开工作室", "Open Studio"), #selector(menuStudio)))
+        menu.addItem(item(tr("退出时景", "Quit Focus Garden"), #selector(menuQuit)))
         return menu
     }
 

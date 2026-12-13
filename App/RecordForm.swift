@@ -39,6 +39,7 @@ private struct RecordDraft: Codable {
 
 struct RecordForm: View {
     @EnvironmentObject private var studio: Studio
+    @ObservedObject private var language = AppLanguage.shared
     let id: String
     @State private var editing: Bool
     @State private var base: RecordFields?
@@ -63,6 +64,7 @@ struct RecordForm: View {
     var body: some View {
         // Keep the underlying scroll views mounted so returning restores the same place.
         reader
+            .environment(\.locale, language.locale)
             .opacity(editing || openedPhoto != nil ? 0 : 1)
             .accessibilityHidden(editing || openedPhoto != nil)
             .allowsHitTesting(!editing && openedPhoto == nil)
@@ -74,126 +76,132 @@ struct RecordForm: View {
             }
             .overlay {
                 if let openedPhoto {
-                    RecordPhotoViewer(photo: openedPhoto, task: record?.task ?? "", backTitle: editing ? "返回补写" : "返回手记") { self.openedPhoto = nil }
+                    RecordPhotoViewer(photo: openedPhoto, task: record?.task ?? "", backTitle: editing ? tr("返回编辑", "Back to editor") : tr("返回记录", "Back to record")) { self.openedPhoto = nil }
                 }
             }
     }
 
     private var reader: some View {
-        FormPanel(title: "专注手记") {
+        FormPanel(title: tr("记录详情", "Session details")) {
             if let record {
                 let project = studio.projects.first { $0.id == record.projectID }
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(record.scene?.projectName ?? project?.name ?? "历史项目").font(.callout).foregroundStyle(Color.muted)
-                    Text(record.task.isEmpty ? "自由专注" : record.task)
+                    Text(record.scene?.projectName ?? project?.name ?? tr("历史项目", "Past project")).font(.callout).foregroundStyle(Color.muted)
+                    Text(record.task.isEmpty ? tr("自由专注", "Free focus") : record.task)
                         .font(.system(.title2, design: .serif).weight(.semibold))
                         .accessibilityIdentifier("journal.read.task")
-                    Text("\(record.phase == .completed ? "已完成" : "提前收工") · 实际 \(investedText(record.invested)) · \(Date(timeIntervalSince1970: record.ended ?? record.started).formatted(date: .numeric,time: .shortened))")
+                    let phase = record.phase == .completed ? tr("已完成", "Completed") : tr("提前收工", "Ended early")
+                    let ended = Date(timeIntervalSince1970: record.ended ?? record.started)
+                    Text(phase + " · " + uiDuration(record.invested) + " · " +
+                         ended.formatted(.dateTime.year().month().day().hour().minute().locale(language.locale)))
                         .font(.caption).foregroundStyle(Color.muted)
                 }
                 Separator()
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("本次进展").font(.headline)
+                        Text(tr("做了什么", "What you did")).font(.headline)
                         Spacer()
-                        Button("补写进展") { editing = true }.buttonStyle(.bordered)
+                        Button(tr("补写进展", "Edit record")) { editing = true }.buttonStyle(.bordered)
                     }
-                    Text(record.note.isEmpty ? "尚未写下本次进展。" : record.note).textSelection(.enabled)
+                    Text(record.note.isEmpty ? tr("可选，随时补写。", "Optional. Add a note anytime.") : record.note).textSelection(.enabled)
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("下一步").font(.headline)
-                    Text((record.nextStep ?? "").trimmed.isEmpty ? "尚未留下下一步。" : (record.nextStep ?? "")).textSelection(.enabled)
+                    Text(tr("下一步", "Next step")).font(.headline)
+                    Text((record.nextStep ?? "").trimmed.isEmpty ? tr("可选，留空也能继续专注。", "Optional. Add a reminder for next time.") : (record.nextStep ?? "")).textSelection(.enabled)
                 }
+                #if os(macOS)
+                if studio.saveStatus.kind != .unpaired { SaveStatusControl() }
+                #else
                 SaveStatusControl()
+                #endif
                 Separator()
-                Text("附件").font(.headline)
-                attachment("场景相片", hash: record.scenePhoto, empty: record.phase == .early ? "提前收工，本场没有生成场景相片。" : "当时未保存场景相片。")
-                attachment("成果截图", hash: record.attachment, empty: "本场尚未添加成果截图。")
+                if let photo = record.scenePhoto { attachment(scene: true, hash: photo) }
+                else if record.phase == .early {
+                    Text(tr("提前收工只记录实际投入，不生成相片。", "Early finishes keep your time without a photo."))
+                        .font(.caption).foregroundStyle(Color.muted)
+                }
+                if let hash = record.attachment { attachment(scene: false, hash: hash) }
                 if !record.tags.isEmpty { Text(record.tags.map { "#" + $0 }.joined(separator: "  ")).font(.caption).foregroundStyle(Color.moss) }
                 if let entries = record.entries, !entries.isEmpty {
-                    DisclosureGroup("进展记录（\(entries.count)）") { entriesView(entries) }
+                    DisclosureGroup(tr("进展记录（\(entries.count)）", "Updates (\(entries.count))")) { entriesView(entries) }
                 }
                 if let project {
-                    DisclosureGroup("相框与接续") {
+                    DisclosureGroup(tr("相框与接续", "Frame and resume options")) {
                         VStack(alignment: .leading, spacing: 10) {
                             if record.phase == .completed {
-                                Button(project.pinnedSessionID == id ? "取消置顶相框" : "设为工作室置顶相框") {
+                                Button(project.pinnedSessionID == id ? tr("取消置顶相框", "Unpin photo") : tr("设为工作室置顶相框", "Pin photo in studio")) {
                                     message = studio.pinPhoto(record) ? "" : "相框设置未保存，请重试。"
                                 }
                             }
-                            Button(project.continuationSessionID == id ? "接续改为跟随最近一场" : "指定这场作为项目接续") {
+                            Button(project.continuationSessionID == id ? tr("接续改为跟随最近一场", "Resume from latest session") : tr("指定这场作为项目接续", "Resume project from here")) {
                                 message = studio.setContinuation(record, pinned: project.continuationSessionID != id) ? "" : "项目接续未保存，请重试。"
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
                     }
                 }
-                if !message.isEmpty { Text(message).font(.caption).foregroundStyle(Color.terra) }
-            } else { Text("当前资料库中没有这条已结束的手记。") }
+                if !message.isEmpty { Text(uiMessage(message)).font(.caption).foregroundStyle(Color.terra) }
+            } else { Text(tr("当前资料库中没有这条专注记录。", "Record unavailable in this library.")) }
         }
     }
 
-    private func attachment(_ title: String, hash: String?, empty: String) -> some View {
-        HStack(spacing: 11) {
-            if let hash {
-                MediaPhoto(hash: hash, small: true).frame(width: 72, height: 50).clipShape(RoundedRectangle(cornerRadius: 5))
-                    .onTapGesture { openedPhoto = RecordPhoto(title: title, hash: hash) }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.callout.weight(.medium))
-                if hash == nil { Text(empty).font(.caption).foregroundStyle(Color.muted) }
-            }
+    private func attachment(scene: Bool, hash: String) -> some View {
+        let photo = RecordPhoto(scene: scene, hash: hash)
+        return HStack(spacing: 11) {
+            MediaPhoto(hash: hash, small: true).frame(width: 72, height: 50)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .onTapGesture { openedPhoto = photo }
+            Text(photo.title).font(.callout.weight(.medium))
             Spacer()
-            if let hash {
-                Button("查看原图") { openedPhoto = RecordPhoto(title: title, hash: hash) }
-                    .buttonStyle(.bordered).accessibilityLabel("查看" + title)
-            }
+            Button(tr("查看原图", "View")) { openedPhoto = photo }
+                .buttonStyle(.bordered).accessibilityLabel(tr("查看", "View ") + photo.title)
         }.padding(9).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var editor: some View {
-        FormPanel(title: "补写进展", onClose: { if !busy { endEditing() } }) {
+        FormPanel(title: tr("编辑记录", "Edit record"), onClose: { if !busy { endEditing() } }) {
             if let record {
-                multiline("本次进展", "这次推进了什么？", $fields.note)
-                multiline("下一步", "下次想从哪里继续？", $fields.nextStep)
-                StudioField(label: "任务", prompt: "可后补", value: $fields.task)
-                StudioField(label: "标签", prompt: "多个用逗号分开", value: $fields.tags)
-                DisclosureGroup("追加进展记录", isExpanded: $historyOpen) {
+                multiline(tr("做了什么（可选）", "What you did (optional)"), tr("写下本次进展", "Add a brief note"), $fields.note)
+                multiline(tr("下一步（可选）", "Next step (optional)"), tr("下次从哪里继续？", "Where will you pick up?"), $fields.nextStep)
+                StudioField(label: tr("任务", "Task"), prompt: tr("可后补", "Optional"), value: $fields.task)
+                StudioField(label: tr("标签", "Tags"), prompt: tr("多个用逗号分开", "Separate tags with commas"), value: $fields.tags)
+                DisclosureGroup(tr("追加进展记录", "More updates"), isExpanded: $historyOpen) {
                     VStack(alignment: .leading, spacing: 8) {
                         entriesView(record.entries ?? [])
                         ForEach(additions.indices, id: \.self) { index in
-                            Text("待保存 · " + additions[index]).font(.callout)
+                            Text(tr("待保存 · ", "Draft · ") + additions[index]).font(.callout)
                         }
-                        multiline("追加进展", "补充一条独立记录", $progressText)
-                        Button("加入待保存的进展") {
+                        multiline(tr("追加进展", "Add an update"), tr("补充一条独立记录", "Write a separate update"), $progressText)
+                        Button(tr("加入待保存的进展", "Add to draft")) {
                             additions.append(progressText.trimmed)
                             progressText = ""
                         }.buttonStyle(.bordered).disabled(progressText.trimmed.isEmpty)
                     }.padding(.top, 5)
                 }
-                if let hash = fields.attachment { attachment("成果截图", hash: hash, empty: "") }
+                if let hash = fields.attachment { attachment(scene: false, hash: hash) }
                 HStack {
-                    Button(fields.attachment == nil ? "添加成果截图" : "替换成果截图") { importing = true }
-                    if fields.attachment != nil { Button("移除截图") { fields.attachment = nil } }
+                    Button(fields.attachment == nil ? tr("添加成果截图", "Add screenshot") : tr("替换成果截图", "Replace screenshot")) { importing = true }
+                    if fields.attachment != nil { Button(tr("移除截图", "Remove")) { fields.attachment = nil } }
                 }
                 if let remoteConflict {
-                    Text("另一端也修改了这些内容。当前草稿已保留，可以先对照再保存。").font(.callout).foregroundStyle(Color.terra)
+                    Text(tr("另一端也修改了这些内容。当前草稿已保留，可以先对照再保存。", "Another device edited this record. Compare its changes with your draft before saving.")).font(.callout).foregroundStyle(Color.terra)
                     Text([remoteConflict.task, remoteConflict.tags, remoteConflict.note, remoteConflict.nextStep].filter { !$0.isEmpty }.joined(separator: "\n"))
                         .font(.callout).textSelection(.enabled)
                     if let hash = remoteConflict.attachment { MediaPhoto(hash: hash, small: true) }
                     HStack {
-                        Button("采用另一端") { base = remoteConflict; fields = remoteConflict; self.remoteConflict = nil }
-                        Button("以当前草稿继续编辑") { base = remoteConflict; self.remoteConflict = nil }
+                        Button(tr("采用另一端", "Use other version")) { base = remoteConflict; fields = remoteConflict; self.remoteConflict = nil }
+                        Button(tr("以当前草稿继续编辑", "Keep editing my draft")) { base = remoteConflict; self.remoteConflict = nil }
                     }
                 }
-                if !message.isEmpty { Text(message).font(.callout).foregroundStyle(Color.terra) }
+                if !message.isEmpty { Text(uiMessage(message)).font(.callout).foregroundStyle(Color.terra) }
                 HStack {
-                    Button("取消补写") { endEditing() }.buttonStyle(.bordered).disabled(busy)
-                    Button("保存手记") { save() }.buttonStyle(ActionStyle())
+                    Button(tr("取消", "Cancel")) { endEditing() }.buttonStyle(.bordered).disabled(busy)
+                    Button(tr("保存记录", "Save record")) { save() }.buttonStyle(ActionStyle())
                         .disabled(busy || remoteConflict != nil || base == nil)
                 }
             }
         }
+        .environment(\.locale, language.locale)
         .onAppear { loadDraft() }
         .onChange(of: fields) { _, _ in persistFields() }
         .onChange(of: base) { _, _ in persistFields() }

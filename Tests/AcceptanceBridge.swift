@@ -173,7 +173,7 @@ import Foundation
     }
     static func pressSaveStatus(_ studio: Studio) -> String? {
         guard let window, !window.isVisible, let root = window.contentView else { return nil }
-        let label = studio.saveStatus.title
+        let label = studio.saveStatus.uiTitle
         var visited = Set<ObjectIdentifier>()
         func locate(_ node: AnyObject) -> AnyObject? {
             guard visited.insert(ObjectIdentifier(node)).inserted else { return nil }
