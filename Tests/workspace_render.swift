@@ -334,6 +334,7 @@ import SwiftUI
         lang.choice = .zhHans
         for (i, task) in ["整理读书笔记", "读完第三章", "写一段总结"].enumerated() {
             fixtures[i].task = task
+            fixtures[i].outcome = FocusOutcome.allCases[i]
         }
         shelf.data.snapshot.sessions = fixtures
         try shot(calendar, "calendar-zh")
@@ -350,5 +351,160 @@ import SwiftUI
         try check(status.title.isEmpty && status.image != nil, "Status should clear at midnight")
         print("PASS AppKit status button, focus and break priority, icon-only mode, desktop selections and midnight")
         print("PASS first greeting, two early rounds, preference persistence, native calendar navigation, record detail, read-only browsing and rollover")
+        lang.choice = .zhHans
+        try check(FocusSession.presets == [300, 600, 900, 1200, 1500, 1800, 3000], "Quick durations")
+        try check(studio.savePersonalTime(1200) && studio.defaultTime == 1200, "Personal 20 min default")
+        try check(studio.quickStart(seconds: 900, task: "补完周报"), "15-minute quick start")
+        func advance(_ seconds: Double) { clock.wall += seconds; clock.uptime += seconds }
+        advance(900)
+        try check(studio.settleDueSessions() == 1 && studio.repeatTime == 900 && studio.defaultTime == 1200,
+                  "Last selection must not replace default")
+        let prev = studio.records.first!
+        try check(studio.changeSession(prev.id) { $0.nextStep = "补上渠道分析"; return true }, "Add next step")
+        let plan = menu()
+        try shot(plan, "34-menu")
+        try press("outcome.progress", in: plan)
+        try check(studio.records.first?.outcome == .progress, "Missing optional progress")
+        try press("menu.continue", in: plan)
+        try shot(plan, "34-continue")
+        try press("menu.countUp", in: plan)
+        guard let up = studio.active, up.stopwatch, up.task == "补上渠道分析", up.duration == 86400 else {
+            throw Failure("Explicit continuation/count up")
+        }
+        try check(studio.menuClockCaption == "↑ 00:00", "Count up caption")
+        advance(420)
+        try check(studio.pause(up.id), "Count up pause")
+        advance(82)
+        try check(studio.active?.displaySeconds(at: studio.now) == 420, "Count up should freeze")
+        try check(studio.resume(up.id), "Count up resume")
+        advance(33)
+        let timerView = menu()
+        try shot(timerView, "34-timer")
+        timerView.close()
+        plan.close()
+        try check(studio.finish(up.id) && studio.records.first?.invested == 453 && studio.repeatTime == nil,
+                  "Count up should record elapsed only")
+        let again = menu()
+        try press("menu.start", in: again)
+        try check(studio.active?.duration == 1200 && studio.active?.task == "" && studio.active?.stopwatch == false,
+                  "One click with no goal")
+        again.close()
+        advance(15)
+        try check(studio.finish(studio.active!.id), "Finish untitled")
+        let prefs = menu()
+        try press("menu.preferences", in: prefs)
+        if let root = prefs.contentView { prefs.setContentSize(root.fittingSize) }
+        try shot(prefs, "34-settings")
+        try press("guide.back", in: prefs)
+        prefs.close()
+        let firstProject = studio.selected!
+        try check(studio.create(name: "旅行", cat: "栗子", coat: .honey) && studio.taskChoices.isEmpty, "Task leakage")
+        try check(studio.updateProject(studio.selected!.id) {
+            var preset = StudioPreset()
+            preset.seconds = 1800
+            $0.preset = preset
+        } && studio.defaultTime == 1800 && studio.personalPreset.seconds == 1200, "Project override")
+        for tiny in [30, 60] {
+            try check(studio.quickStart(seconds: tiny), "Legacy custom")
+            advance(Double(tiny))
+            try check(studio.settleDueSessions() == 1 && studio.repeatTime == nil, "No short repeat")
+        }
+        studio.select(firstProject.id)
+        let loaded = Studio(directory: dir.appendingPathComponent("store"), clock: { clock })
+        loaded.networkUp = false
+        try check(loaded.defaultTime == 1200 && loaded.records.contains { $0.id == up.id && $0.stopwatch && $0.invested == 453 } &&
+                  loaded.records.contains { $0.id == prev.id && $0.outcome == .progress }, "Reopen 3.4 library")
+        print("PASS 3.4 presets, personal/project default, last, task continuation, blank start, count up, pause and reopen")
+
+        var options = GuideOptions()
+        try check(!options.enabled && !options.sites && !options.localMatching, "Privacy defaults")
+        options.reminders = true
+        options.applications = ["d": "Demo"]
+        var watch = GuideRound()
+        var goal = FocusSession(projectID: "p", task: "周报", tags: [], duration: 900, started: 0)
+        for t in 0...200 {
+            watch.sample(goal, at: Double(t), idle: 0, locked: false, marked: t == 75 ? nil : "d", options: options)
+            if t < 166 { try check(watch.prompt == nil, "Do not accumulate non-contiguous time") }
+            if t == 166 {
+                try check(watch.prompt?.reason == .detour("d"), "Missing 90s nudge")
+                watch.dismiss(allow: true)
+            }
+        }
+        try check(watch.prompt == nil, "Session allowance")
+        options.away = true
+        watch.sample(goal, at: 210, idle: 0, locked: false, marked: nil, options: options)
+        watch.sample(goal, at: 545, idle: 335, locked: true, marked: nil, options: options)
+        try check(watch.prompt == nil && goal.exclusions == nil, "No automatic deduction or lock prompt")
+        watch.sample(goal, at: 570, idle: 0, locked: false, marked: nil, options: options)
+        try check(watch.prompt?.reason == .returned(210, 570), "Ask after return")
+        try check(goal.finish(at: 960, note: nil) && goal.invested == 900 && goal.outcome == nil, "Default keep")
+        try check(goal.exclude(from: 210, until: 570) && !goal.exclude(from: 210, until: 580) && goal.invested == 540,
+                  "Exclude only once")
+        let credited = PawBook([goal], at: Date(timeIntervalSince1970: 960), zone: TimeZone(secondsFromGMT: 0)!)
+        try check(credited.current.seconds == 540 && credited.current.entries.first?.seconds == 540, "Paw accounting")
+        print("PASS 3.4 fake foreground dwell, interruption reset, per-round allowance, away confirmation and paw accounting")
+
+        let domains = ["example.com": "财报", "work.example.com": "写周报"]
+        try check(SiteRules.domain(" Example.com ") == "example.com" &&
+                  SiteRules.domain("https://example.com/key") == nil &&
+                  SiteRules.domain("user@example.com") == nil && SiteRules.domain("foo..com") == nil,
+                  "Keep credentials and paths out of the rules")
+        try check(SiteRules.match("https://foo.work.example.com/abc?x=1", rules: domains) == "work.example.com" &&
+                  SiteRules.match("https://example.com.bad.org/", rules: domains) == nil &&
+                  SiteRules.match("https://example.com@other.org", rules: domains) == nil &&
+                  SiteRules.match("https://fakeexample.com", rules: domains) == nil &&
+                  SiteRules.match("file:///example.com", rules: domains) == nil,
+                  "Exact domain boundaries and most specific rule")
+        try check(SiteRules.related("整理财报数据", to: "财报") && !SiteRules.related("", to: "财报") &&
+                  !SiteRules.related("计划一次徒步", to: "汇总季度财务报表"), "Local topic decision")
+        for browser in [SiteRules.chrome, SiteRules.safari] {
+            let query = SiteRules.request(for: browser, pid: 12345)
+            try check(query?.paramDescriptor(forKeyword: 0x2d2d2d2d) != nil, "Cannot construct browser URL request")
+        }
+        try check(SiteRules.request(for: "other", pid: 12345) == nil, "Unexpected browser")
+        print("PASS 3.4 host, URL and topic rules, two Apple event descriptors built without sending")
+        var base = goal
+        base.exclusions = nil
+        var remote = base
+        remote.note = "来自另一台设备"
+        remote.version += 1
+        goal.outcome = .progress
+        let issue = SyncIssue(key: goal.id, reason: "test", created: 1, operations: [Change(session: goal, baseSession: base)])
+        let merge = issue.rebased(project: nil, session: remote)?.session
+        try check(merge?.note == remote.note && merge?.invested == 540 && merge?.outcome == .progress,
+                  "Outcome or correction lost in merge")
+        try check(remote.exclude(from: 220, until: 290) &&
+                  issue.rebased(project: nil, session: remote, preferLocal: true) == nil, "Double correction")
+        print("PASS 3.4 merge retains the other note and checks conflicting time corrections")
+        let guide = FocusGuide.shared
+        try check(studio.quickStart(seconds: 1500, task: "补完周报"), "Guide start")
+        let guided = studio.active!
+        advance(390)
+        let checkin = NSButton(frame: .zero)
+        let subscription = bindPawStatus(checkin, studio: studio)
+        defer { subscription.cancel() }
+        guide.preview(.init(id: guided.id, reason: .detour("Demo"), raised: studio.now))
+        try check(checkin.title.hasPrefix("• ") && checkin.toolTip != nil, "Hidden pet status fallback")
+        let detour = menu()
+        try shot(detour, "34-detour")
+        try press("guide.allow", in: detour)
+        try check(guide.notice == nil && !checkin.title.hasPrefix("• ") && studio.active?.id == guided.id, "Allow for round")
+        detour.close()
+        guide.preview(.init(id: guided.id, reason: .returned(guided.started + 30, guided.started + 390), raised: studio.now))
+        let away = menu()
+        try shot(away, "34-return")
+        try press("guide.exclude", in: away)
+        try check(guide.notice == nil && studio.active?.remaining(at: studio.now) == 1110, "Deadline moved")
+        try check(studio.finish(guided.id) && studio.records.first?.invested == 30, "Confirmed correction")
+        away.close()
+        guide.options.sites = true
+        guide.options.domains = domains
+        guide.options.localMatching = true
+        let site = mounted(WebsitePreferences(close: {}).padding(16).frame(width: 348)
+            .fixedSize(horizontal: false, vertical: true), studio: studio, width: 348)
+        try shot(site, "34-websites")
+        site.close()
+        guide.options = GuideOptions()
+        print("PASS 3.4 status dot, allow and exclude actions, original deadline and exact credited time")
     }
 }

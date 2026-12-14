@@ -154,6 +154,7 @@ private struct CompanionVisibilityProbe: NSViewRepresentable {
 }
 
 struct DesktopPetView: View {
+    @ObservedObject private var guide = FocusGuide.shared
     var isPreview = false
     @ObservedObject private var language = AppLanguage.shared
     @ObservedObject private var style = BrewStyle.shared
@@ -223,7 +224,9 @@ struct DesktopPetView: View {
                 if !isPreview { companion.displayedArt = current }
             }
             .overlay(alignment: .top) {
-                if let label = companion.peeking ? progress.caption : message {
+                let goal = guide.options.showGoal ? (studio.active?.task.trimmed ?? "") : ""
+                let peek = progress.caption + (goal.isEmpty ? "" : " · " + String(goal.prefix(18)))
+                if let label = companion.peeking ? peek : (isPreview ? message : (guide.bubble ?? message)) {
                     Text(label)
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
@@ -289,7 +292,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     /// Pet content at scale 1. The default scale keeps the pixel art chunky on Retina panels.
     static let baseSize = CGSize(width: PetMetrics.grid.width, height: PetMetrics.grid.height)
     static var durations: [(String, Int)] {
-        [1500, 3000, 300, 60, 30].map { (uiDuration($0), $0) }
+        FocusSession.presets.map { (uiDuration($0), $0) }
     }
 
     /// Passive console idle counter — seconds since the last input event system-wide.
@@ -336,7 +339,8 @@ final class DesktopCompanion: NSObject, ObservableObject {
         panel.ignoresMouseEvents = mouseThrough
         let host = PetHost(rootView: DesktopPetView().environmentObject(studio))
         host.onTap = { [weak self] cup in
-            if cup { self?.peek() } else { self?.pet() }
+            if cup && FocusGuide.shared.notice != nil { MenuPresentation.shared.showGuide?() }
+            else if cup { self?.peek() } else { self?.pet() }
         }
         host.onMoved = { [weak self] in if let frame = self?.window?.frame { Self.persistFrame(frame) } }
         host.onMenu = { [weak self] event in
@@ -567,21 +571,28 @@ final class DesktopCompanion: NSObject, ObservableObject {
         menu.addItem(header)
         if let session = studio.active {
             let remaining = session.remaining(at: studio.now)
-            let state = NSMenuItem(title: (session.phase == .paused ? tr("已暂停 · ", "Paused · ") : tr("专注中 · ", "Focusing · ")) + clockText(remaining),
+            let state = NSMenuItem(title: (session.phase == .paused ? tr("已暂停 · ", "Paused · ") : tr("专注中 · ", "Focusing · ")) + (session.stopwatch ? "↑ " : "") + clockText(session.displaySeconds(at: studio.now)),
                                    action: nil, keyEquivalent: "")
             state.isEnabled = false
             menu.addItem(state)
             if remaining > 0 {
                 menu.addItem(item(session.phase == .paused ? tr("继续", "Resume") : tr("暂停", "Pause"), #selector(menuTogglePause)))
             }
-            menu.addItem(item(remaining > 0 ? tr("提前结束", "End early") : tr("保存记录", "Save session"), #selector(menuFinish)))
+            menu.addItem(item(remaining > 0 && !session.stopwatch ? tr("提前结束", "End early") : tr("保存记录", "Save session"), #selector(menuFinish)))
         } else {
-            menu.addItem(item(tr("开始专注 · 25 分钟", "Start focus · 25 min"), #selector(menuStart), tag: 1500))
+            let defaultTime = studio.defaultTime
+            menu.addItem(item(tr("开始专注 · ", "Start focus · ") + uiDuration(defaultTime), #selector(menuStart), tag: defaultTime))
             let more = NSMenuItem(title: tr("专注 · 其他时长", "Other durations"), action: nil, keyEquivalent: "")
             let sub = NSMenu()
-            for (title, seconds) in Self.durations where seconds != 1500 {
+            for (title, seconds) in Self.durations where seconds != defaultTime {
                 sub.addItem(item(title, #selector(menuStart), tag: seconds))
             }
+            sub.addItem(.separator())
+            if let last = studio.repeatTime, last != defaultTime {
+                sub.addItem(item(tr("上次 · ", "Last · ") + uiDuration(last), #selector(menuStart), tag: last))
+            }
+            sub.addItem(item(tr("正计时", "Count up"), #selector(menuStart), tag: 0))
+            sub.addItem(item(tr("自定义…", "Custom…"), #selector(customTime)))
             more.submenu = sub
             menu.addItem(more)
             let rest = CoffeeBreak.shared
@@ -616,7 +627,10 @@ final class DesktopCompanion: NSObject, ObservableObject {
         return menu
     }
 
-    @objc private func menuStart(_ item: NSMenuItem) { _ = studio?.quickStart(seconds: item.tag) }
+    @objc private func customTime() { MenuPresentation.shared.customTime?() }
+    @objc private func menuStart(_ item: NSMenuItem) {
+        _ = studio?.quickStart(seconds: item.tag == 0 ? 1500 : item.tag, countUp: item.tag == 0)
+    }
     @objc private func menuTogglePause(_ item: NSMenuItem) {
         guard let id = studio?.active?.id else { return }
         if studio?.active?.phase == .paused { _ = studio?.resume(id) } else { _ = studio?.pause(id) }

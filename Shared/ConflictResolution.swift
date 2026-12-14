@@ -26,7 +26,17 @@ extension SyncIssue {
                         || (first.baseSession.map { local.phase == $0.phase && local.ended == $0.ended && local.pauses == $0.pauses } == true)
                 else { return nil }
                 var s: FocusSession = try Self.merge(base: first.baseSession, local: local, remote: remote,
-                    keys: ["note","task","tags","nextStep","attachment"], preferLocal: preferLocal)
+                    keys: ["note","task","tags","nextStep","attachment","outcome","exclusions"], preferLocal: preferLocal)
+                // Corrections must extend the accepted intervals and remain valid
+                // on the server's timer. Do not silently drop or double-count one.
+                let accepted = remote.exclusions ?? []
+                let corrections = s.exclusions ?? []
+                guard corrections.starts(with: accepted), !(s.active && s.outcome != nil) else { return nil }
+                s.exclusions = remote.exclusions
+                for interval in corrections.dropFirst(accepted.count) {
+                    guard let end = interval.end, end <= (s.ended ?? end),
+                          s.exclude(from: interval.start, until: end) else { return nil }
+                }
                 var entries = remote.entries ?? []
                 for entry in operations.flatMap({ $0.session?.entries ?? [] }) {
                     if let previous = entries.first(where: { $0.id == entry.id }) {

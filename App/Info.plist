@@ -12,6 +12,7 @@
 <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 <key>LSUIElement</key><true/>
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+<key>NSAppleEventsUsageDescription</key><string>仅当你开启网站提醒时，时景读取前台浏览器当前标签页地址，在本机匹配你指定的域名，不保存浏览记录。</string>
 <key>NSLocalNetworkUsageDescription</key><string>时景需要连接你 Mac 上的同步服务，让 iPhone 和 Mac 接续同一场专注。</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>ShijingEnvironment</key><string>$(SHIJING_ENVIRONMENT)</string>

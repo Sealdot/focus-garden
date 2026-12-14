@@ -74,6 +74,10 @@ def validate_session(item, old):
             1 <= item["duration"] <= 86400, "invalid phase or duration")
     require(isinstance(item["task"], str) and isinstance(item["note"], str)
             and isinstance(item["tags"], list) and all(isinstance(t, str) for t in item["tags"]), "invalid metadata")
+    require(item.get("countUp") is None or (item["countUp"] is True and item["duration"] == 86400),
+            "invalid count-up limit")
+    require(item.get("outcome") is None or (phase in TERMINAL and
+            item["outcome"] in ("done", "progress", "interrupted")), "invalid task outcome")
     require(item.get("nextStep") is None or isinstance(item["nextStep"],str), "invalid next step")
     entries = item.get("entries")
     require(entries is None or isinstance(entries,list), "invalid progress entries")
@@ -117,6 +121,21 @@ def validate_session(item, old):
             require(abs(work - item["duration"]) < 0.0001, "timer has not expired")
         else:
             require(work < item["duration"], "timer already expired")
+    exclusions = item.get("exclusions", [])
+    require(isinstance(exclusions, list), "invalid credited intervals")
+    cursor = start
+    for interval in exclusions:
+        require(isinstance(interval, dict), "invalid exclusion")
+        left, right = interval.get("start"), interval.get("end")
+        require(timestamp(left) and timestamp(right) and cursor <= left < right and
+                right <= (ended if ended is not None else start + item["duration"] + idle),
+                "invalid excluded interval")
+        require(all(p["start"] >= right or (p.get("end") is not None and p["end"] <= left)
+                    for p in item["pauses"]), "exclusion overlaps pause")
+        cursor = right
+    if old:
+        confirmed = old.get("exclusions", [])
+        require(exclusions[:len(confirmed)] == confirmed, "confirmed exclusion changed")
     photo = item.get("scenePhoto")
     require(not photo or phase == "completed", "scene photo requires completion")
     if old and old.get("scenePhoto") is not None:
@@ -124,7 +143,7 @@ def validate_session(item, old):
     if old is None:
         require(phase == "running" and not item["pauses"], "start first")
         return
-    for key in ("started", "duration", "projectID", "scene", "presetVersion"):
+    for key in ("started", "duration", "projectID", "scene", "presetVersion", "countUp"):
         require(item.get(key) == old.get(key), "immutable session field")
     previous = old["pauses"]
     pauses = item["pauses"]

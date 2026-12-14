@@ -183,14 +183,17 @@ struct WorkspaceView: View {
         let paused = session.phase == .paused
         let left = session.remaining(at: studio.now)
         let state = left == 0 ? tr("等待保存", "Waiting to save") :
-            paused ? tr("已暂停", "Paused") : tr("专注中", "Focusing")
+            paused ? tr("已暂停", "Paused") : session.stopwatch ? tr("正计时", "Count up") : tr("专注中", "Focusing")
         return VStack(spacing: 14) {
-            FocusDigits(seconds: left)
+            FocusDigits(seconds: session.displaySeconds(at: studio.now))
             Text(session.task.isEmpty ? state : state + " · " + session.task)
                 .font(.body.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
                 .help(session.task)
-            ProgressView(value: Double(session.duration - left), total: Double(max(1, session.duration)))
-                .progressViewStyle(.linear).tint(Color.moss).frame(maxWidth: 280)
+            if !session.stopwatch {
+                ProgressView(value: Double(session.duration - left), total: Double(max(1, session.duration)))
+                    .progressViewStyle(.linear).tint(Color.moss).frame(maxWidth: 280)
+            }
+            GuidePrompt().frame(maxWidth: 304)
             HStack(spacing: 10) {
                 if left > 0 {
                     Button {
@@ -201,7 +204,7 @@ struct WorkspaceView: View {
                     }
                     .buttonStyle(ActionStyle()).accessibilityIdentifier("focus.pause")
                 }
-                Button(left > 0 ? tr("提前结束", "End early") : tr("保存记录", "Save session")) {
+                Button(left > 0 && !session.stopwatch ? tr("提前结束", "End early") : tr("保存记录", "Save session")) {
                     studio.finish(session.id)
                 }
                 .buttonStyle(ActionStyle(secondary: left > 0))
@@ -282,7 +285,7 @@ private struct FocusComposer: View {
     }
 
     private var seconds: Int {
-        draft.seconds ?? project.flatMap { studio.effectivePreset(for: $0).seconds } ?? 1500
+        draft.seconds ?? studio.defaultTime
     }
 
     private var task: String {
@@ -316,7 +319,7 @@ private struct FocusComposer: View {
             DraftStorage.write(next, key: Self.draftKey(scope, project))
         }
         .sheet(isPresented: $customDuration) {
-            DurationForm(seconds: Binding(get: { seconds }, set: { draft.seconds = $0 }),
+            DurationForm(seconds: Binding(get: { seconds }, set: { draft.seconds = $0; draft.countUp = nil }),
                          saveDefault: project.map { project in
                 { value in
                     studio.updateProject(project.id) {
@@ -331,26 +334,33 @@ private struct FocusComposer: View {
 
     private var duration: some View {
         Menu {
-            ForEach([30, 300, 900, 1500, 3000], id: \.self) { n in
+            ForEach(FocusSession.presets, id: \.self) { n in
                 Button {
+                    draft.countUp = nil
                     draft.seconds = n
                 } label: {
-                    if n == seconds { Label(uiDuration(n), systemImage: "checkmark") }
+                    if n == seconds && draft.countUp != true { Label(uiDuration(n), systemImage: "checkmark") }
                     else { Text(uiDuration(n)) }
                 }
             }
             Divider()
+            if let last = studio.repeatTime {
+                Button(tr("上次 · ", "Last · ") + uiDuration(last)) { draft.seconds = last; draft.countUp = nil }
+            }
+            Button(tr("正计时", "Count up")) { draft.countUp = true }
             Button(tr("自定义时长…", "Custom duration…")) { customDuration = true }
         } label: {
             HStack(spacing: 9) {
-                FocusDigits(seconds: seconds)
+                if draft.countUp == true {
+                    Label(tr("正计时", "Count up"), systemImage: "stopwatch").font(.title.bold())
+                } else { FocusDigits(seconds: seconds) }
                 Image(systemName: "chevron.down").font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color.muted)
             }.contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel(tr("调整本次时长", "Change focus duration"))
-        .accessibilityValue(uiDuration(seconds))
+        .accessibilityValue(draft.countUp == true ? tr("正计时", "Count up") : uiDuration(seconds))
         .accessibilityIdentifier("focus.duration")
     }
 
@@ -378,9 +388,9 @@ private struct FocusComposer: View {
         let tags = tagList(draft.tags ?? "")
         let started: Bool
         if let project, !tags.isEmpty {
-            started = studio.start(projectID: project.id, task: task, tags: tags, duration: seconds)
+            started = studio.start(projectID: project.id, task: task, tags: tags, duration: seconds, countUp: draft.countUp == true)
         } else {
-            started = studio.quickStart(seconds: seconds, task: task)
+            started = studio.quickStart(seconds: seconds, task: task, countUp: draft.countUp == true)
         }
         if started {
             DraftStorage.remove(key)

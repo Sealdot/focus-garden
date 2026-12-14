@@ -2,37 +2,57 @@
   <img src="docs/art/smoke.png" width="180" alt="A gray pixel cat with a flower by a mint cup and a sprout">
 </p>
 
-<h1 align="center">Focus Garden</h1>
+<h1 align="center">Focus Garden · 时景</h1>
 
 <p align="center">
-  A Pomodoro timer for Mac with a pixel cat that keeps you company.<br>
-  Watch the cup fill as you focus. Click it to check the time without leaving your work.
+  <strong>A pixel cat that remembers where you left off.</strong><br>
+  A Mac menu bar timer with a coffee cup that fills as you work and a paw print for every 25 minutes.<br>
+  <strong>让桌上的像素猫记住下一步。咖啡渐满，今天的专注也一枚枚留下爪印。</strong>
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.3.0/FocusGarden-3.3.0-Mac.zip">Download for Mac</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.3.0">Release notes</a>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.4.0/FocusGarden-3.4.0-Mac.zip">Download for Mac · 下载</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.4.0">What's new</a>
+  · <a href="docs/focus-companion.md">中文使用指南</a>
   · <a href="#install-on-mac">Install</a>
   · <a href="#build-locally">Build from source</a>
 </p>
 
-<p align="center">3.3.0 · macOS 14 or later · Apple silicon and Intel · English and Simplified Chinese</p>
+<p align="center">3.4.0 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
 
 <p align="center">
-  <img src="docs/screenshots/paws-27.png" width="265" alt="A first paw after 27 minutes, with 23 minutes to the next print">
+  <img src="docs/screenshots/companion/continue.png" width="246" alt="Continue brings back the last paragraph. The personal default is 25 minutes and the previous session was 15 minutes.">
   &nbsp;
-  <img src="docs/screenshots/paw-calendar.png" width="413" alt="A month of paw prints, the selected day's tasks and its weekly report">
+  <img src="docs/screenshots/companion/calendar.png" width="442" alt="Four paw prints at 100 minutes. Fifteen minutes writing a summary and ten finishing the last paragraph contributed the fourth print.">
 </p>
+
+## Pick up the last paragraph
+
+You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself one line, “Write the last paragraph.” Next time, click **Continue** and **Count up**. Finish in ten minutes and those two short sessions earn a paw print together. The calendar keeps both the effort and the result.
+
+<img src="docs/screenshots/companion/check-in.png" width="232" align="right" alt="A single focus check-in offers Refocus, Allow here and Pause">
+
+**Start from the menu bar.** Leave the task blank for a one-click start. Choose 5, 10, 15, 20, 25, 30 or 50 minutes, set a custom duration, or count up from zero. The gear sets your personal default. Picking a shorter session once keeps that default intact.
+
+**Check the cup.** Click the desktop cup to recall the time and task. Hide task text in settings when sharing your screen.
+
+**Ask for a gentle nudge.** Pick an app and a delay. After 90 continuous seconds by default, the cat offers to bring you back, allow the app for this session or pause. At most one distraction nudge appears per session. A separate return check lets you keep or exclude time away. Reading quietly still counts unless you decide otherwise.
+
+**Save first, reflect later.** Optionally mark **Done**, **Progress** or **Interrupted**. Revisit the day in **Paw calendar**. You can change your answer there.
+
+<br clear="right">
+
+**Privacy by default.** No account is required. App reminders, idle check-ins, website rules and on-device topic matching are all off by default. The optional website beta requests the front tab URL from Safari or Chrome during focus, matches your domains locally and keeps no browsing log. The optional language model compares your task with a work topic you supply. See the [3.4 guide](docs/focus-companion.md) for permissions and sync details.
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.3.0/FocusGarden-3.3.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.4.0/FocusGarden-3.4.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
-3. Choose **Start focus** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
+3. Choose **Start** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.3.0/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.4.0/SHA256SUMS.txt).
 
-## New in 3.3 · Daily paw prints
+## Daily paw prints
 
 **See today’s progress.** The idle menu bar shows a paw and your saved time. A running timer takes priority. Choose **Desktop → Icon only when idle** to hide the total.
 
@@ -61,9 +81,9 @@ This build is locally signed and has no Apple notarization. macOS may block the 
 | Ready | In progress | Paused | Saved |
 | :---: | :---: | :---: | :---: |
 | ![Start](docs/art/idle.png) | ![Half full](docs/art/half.png) | ![Pause mark](docs/art/paused.png) | ![Hot drink](docs/art/done.png) |
-| Choose a duration | Tap the cup for time | Keep your place | Rest or start again |
+| Choose a duration | Tap the cup for your task | Keep your place | Rest or start again |
 
-Each quarter of active time fills another part of the cup. Finishing a full session saves a picture of the room. Choose a 1, 5 or 15 minute break when you are ready. Breaks never start another focus session automatically.
+During a countdown, each quarter of active time fills another part of the cup. Finishing a full session saves a picture of the room. Choose a 1, 5 or 15 minute break when you are ready. Breaks never start another focus session automatically.
 
 ### Make the cat yours
 
@@ -134,7 +154,7 @@ Open **Studio → More → Sync and library** and use the loopback address `http
 
 ## Design and validation
 
-Read about [daily paw prints in 3.3](docs/daily-paws.md) and the [Studio workflow in 3.2](docs/studio-3.2.md). The following documents capture the earlier 3.1 research, design and verification baseline.
+Read about the [3.4 focus companion](docs/focus-companion.md), [daily paw prints in 3.3](docs/daily-paws.md) and the [Studio workflow in 3.2](docs/studio-3.2.md). The following documents capture the earlier 3.1 research, design and verification baseline.
 
 | Document | What to look for |
 | --- | --- |

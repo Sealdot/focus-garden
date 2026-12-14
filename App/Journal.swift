@@ -6,8 +6,25 @@ struct DurationForm: View {
     @Binding var seconds: Int
     var saveDefault: ((Int) -> Bool)? = nil
     @State private var value = ""
+    private var parsed: Int? {
+        guard let n = Int(value.trimmed) else { return nil }
+        #if os(macOS)
+        return (1...1440).contains(n) ? n * 60 : nil
+        #else
+        return (1...86400).contains(n) ? n : nil
+        #endif
+    }
     var body: some View {
         FormPanel(title: tr("专注时长", "Focus duration")) {
+            #if os(macOS)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4)) {
+                ForEach(FocusSession.presets, id: \.self) { n in
+                    Button(uiDuration(n)) { value = String(n / 60) }.buttonStyle(.bordered)
+                }
+            }
+            StudioField(label: tr("自定义分钟数（1–1440）", "Duration in minutes (1–1,440)"),
+                        prompt: tr("输入分钟数", "Enter minutes"), value: $value)
+            #else
             HStack {
                 ForEach([30, 300, 1500, 3000], id: \.self) { n in
                     Button(uiDuration(n)) { value = String(n) }.buttonStyle(.bordered)
@@ -15,18 +32,23 @@ struct DurationForm: View {
             }
             StudioField(label: tr("自定义秒数（1–86400）", "Duration in seconds (1–86,400)"),
                         prompt: tr("输入秒数", "Enter seconds"), value: $value)
-                #if os(iOS)
                 .keyboardType(.numberPad)
-                #endif
+            #endif
             Button(tr("使用这个时长", "Use this duration")) {
-                if let n = Int(value), (1...86400).contains(n) { seconds = n; dismiss() }
-            }.buttonStyle(ActionStyle()).disabled(!(1...86400).contains(Int(value) ?? 0))
+                if let n = parsed { seconds = n; dismiss() }
+            }.buttonStyle(ActionStyle()).disabled(parsed == nil)
             if let saveDefault {
                 Button(tr("设为项目默认并用于本次", "Use and set as project default")) {
-                    if let n = Int(value), (1...86400).contains(n), saveDefault(n) { seconds = n; dismiss() }
-                }.buttonStyle(.bordered).disabled(!(1...86400).contains(Int(value) ?? 0))
+                    if let n = parsed, saveDefault(n) { seconds = n; dismiss() }
+                }.buttonStyle(.bordered).disabled(parsed == nil)
             }
-        }.onAppear { value = String(seconds) }
+        }.onAppear {
+            #if os(macOS)
+            value = seconds.isMultiple(of: 60) ? String(seconds / 60) : ""
+            #else
+            value = String(seconds)
+            #endif
+        }
     }
 }
 
@@ -37,15 +59,15 @@ struct RecordRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 13) {
             #if os(macOS)
-            Image(systemName: record.phase == .completed ? "checkmark" : "stop.fill")
+            Image(systemName: record.stopwatch ? "stopwatch" : record.phase == .completed ? "checkmark" : "stop.fill")
                 .font(.system(size: 12, weight: .semibold))
                 .frame(width: 30, height: 30)
-                .foregroundStyle(record.phase == .completed ? Color.moss : Color.terra)
-                .background(record.phase == .completed ? Color(hex: 0xE5ECD9) : Color(hex: 0xF4E5D9), in: Circle())
+                .foregroundStyle(record.stopwatch || record.phase == .completed ? Color.moss : Color.terra)
+                .background(record.stopwatch || record.phase == .completed ? Color(hex: 0xE5ECD9) : Color(hex: 0xF4E5D9), in: Circle())
             #else
-            Image(systemName: record.phase == .completed ? "photo" : "bookmark")
+            Image(systemName: record.stopwatch ? "stopwatch" : record.phase == .completed ? "photo" : "bookmark")
                 .frame(width: 36,height: 42)
-                .foregroundStyle(record.phase == .completed ? Color.moss : Color.terra)
+                .foregroundStyle(record.stopwatch || record.phase == .completed ? Color.moss : Color.terra)
                 .background(Color(hex: 0xE8EADD), in: RoundedRectangle(cornerRadius: 5))
             #endif
             VStack(alignment: .leading, spacing: 6) {
@@ -78,7 +100,7 @@ struct RecordRow: View {
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 5) {
                 Text(uiDuration(record.invested)).font(.callout.monospacedDigit())
-                Text(record.phase == .completed ? tr("已完成", "Completed") : tr("提前结束", "Ended early"))
+                Text(record.stopwatch ? tr("正计时", "Count up") : record.phase == .completed ? tr("已完成", "Completed") : tr("提前结束", "Ended early"))
                     .font(.caption).foregroundStyle(Color.muted)
             }.fixedSize()
             #if os(macOS)

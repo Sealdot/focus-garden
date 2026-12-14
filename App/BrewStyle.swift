@@ -88,9 +88,9 @@ struct BrewProgress: Equatable {
         if let session = studio.active {
             let now = studio.now
             let remaining = session.remaining(at: now)
-            let level = min(3, Int(session.elapsed(at: now) * 4 / Double(max(1, session.duration))))
+            let level = min(3, Int(session.elapsed(at: now) * 4 / Double(session.stopwatch ? 1500 : max(1, session.duration))))
             let prefix = session.phase == .paused ? tr("暂停 ", "Paused ") : tr("专注 ", "Focus ")
-            return Self(level: level, caption: remaining == 0 ? tr("等待保存", "Saving…") : prefix + clockText(remaining))
+            return Self(level: level, caption: remaining == 0 ? tr("等待保存", "Saving…") : prefix + (session.stopwatch ? "↑ " : "") + clockText(session.displaySeconds(at: now)))
         }
         if breakLeft > 0 { return Self(level: 4, caption: tr("休息 ", "Break ") + clockText(breakLeft)) }
         if let response = studio.response, (0..<responseDuration).contains(date.timeIntervalSince(response.date)),

@@ -62,3 +62,35 @@ class SyncTests(unittest.TestCase):
         changed["session"]["task"] = "另一个任务"
         self.assertEqual(self.put(changed), 409)
         self.assertEqual(self.read()["sessions"], [paused["session"]])
+
+    def test_companion_feedback_and_corrections(self):
+        for fields in [dict(outcome="done"), dict(countUp=True),
+                       dict(exclusions=[dict(start=104, end=112)])]:
+            with self.assertRaises(ValueError):
+                self.put(op(session=dict(self.start, version=2, **fields)))
+        done = dict(self.start, version=2, ended=110, phase="completed")
+        self.assertEqual(self.put(op(session=done)), 200)
+        changes = dict(done, version=3, outcome="progress", nextStep="补充数据",
+                       exclusions=[dict(start=101, end=105)])
+        self.assertEqual(self.put(op(session=changes)), 200)
+        for fields in [dict(outcome="unknown"), dict(exclusions=[]),
+                       dict(exclusions=changes["exclusions"] + [dict(start=104, end=106)])]:
+            with self.assertRaises(ValueError):
+                self.put(op(session=dict(changes, version=4, **fields)))
+        self.assertEqual(self.read()["sessions"], [changes])
+        self.assertEqual(len(self.read()["rewards"]), 1)
+
+    def test_count_up_can_stop_before_limit_and_keeps_pause_history(self):
+        self.put(op(session=dict(self.start, version=2, ended=105, phase="early")))
+        running = dict(self.start, id="up", duration=86400, countUp=True, started=200)
+        self.assertEqual(self.put(op(session=running)), 200)
+        paused = dict(running, version=2, phase="paused", pauses=[dict(start=210)])
+        self.assertEqual(self.put(op(session=paused)), 200)
+        resumed = dict(running, version=3, pauses=[dict(start=210, end=240)])
+        self.assertEqual(self.put(op(session=resumed)), 200)
+        done = dict(resumed, version=4, phase="early", ended=280)
+        for fields in [dict(exclusions=[dict(start=215, end=239)]), dict(countUp=None)]:
+            with self.assertRaises(ValueError):
+                self.put(op(session=dict(done, **fields)))
+        self.assertEqual(self.put(op(session=done)), 200)
+        self.assertEqual(self.read()["rewards"], [])

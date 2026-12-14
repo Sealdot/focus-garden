@@ -13,8 +13,8 @@ import Combine
     let clocks = Publishers.CombineLatest3(studio.$menuClockCaption,
                                         CoffeeBreak.shared.$remaining,
                                         AppLanguage.shared.$choice)
-    return Publishers.CombineLatest3(clocks, studio.$paws, BrewStyle.shared.$iconOnly)
-        .sink { [weak button] values, book, iconOnly in
+    return Publishers.CombineLatest4(clocks, studio.$paws, BrewStyle.shared.$iconOnly, FocusGuide.shared.$notice)
+        .sink { [weak button] values, book, iconOnly, prompt in
             let (caption, remaining, choice) = values
             guard let button else { return }
             let english = choice.usesEnglish
@@ -25,11 +25,12 @@ import Combine
             let result = (english ? "Today " : "今日专注 ") + day.compact
             let label = day.seconds == 0 ? name : name + " · " + result
             let title = clock.isEmpty ? (iconOnly ? "" : day.compact) : clock
-            button.title = title
+            let hint = english ? "Focus check-in" : "有一条专注提醒"
+            button.title = prompt == nil ? title : "• " + title
             button.image = clock.isEmpty ? paw : nil
             button.imagePosition = clock.isEmpty ? (title.isEmpty ? .imageOnly : .imageLeading) : .noImage
-            button.toolTip = clock.isEmpty ? label : nil
-            button.setAccessibilityLabel(clock.isEmpty ? label : name + " · " + clock)
+            button.toolTip = prompt == nil ? (clock.isEmpty ? label : nil) : hint
+            button.setAccessibilityLabel((clock.isEmpty ? label : name + " · " + clock) + (prompt == nil ? "" : " · " + hint))
         }
 }
 
@@ -37,6 +38,8 @@ import Combine
 /// the same controls without creating a status item.
 @MainActor final class MenuPresentation {
     static let shared = MenuPresentation()
+    var showGuide: (() -> Void)?
+    var customTime: (() -> Void)?
     weak var popover: NSPopover?
     weak var window: NSWindow?
 
@@ -73,6 +76,7 @@ struct MenuContent: View {
     @ObservedObject private var language = AppLanguage.shared
     @ObservedObject private var style = BrewStyle.shared
     @ObservedObject private var rest = CoffeeBreak.shared
+    @State private var settings = false
     @State private var dressing: Bool
 
     init(dressing: Bool = false) {
@@ -88,10 +92,13 @@ struct MenuContent: View {
     var body: some View {
         let growth = studio.growth
         VStack(alignment: .leading, spacing: 12) {
-            if dressing {
+            if settings {
+                CompanionPreferences { settings = false }
+            } else if dressing {
                 wardrobe(invested: growth.investedSeconds)
             } else {
                 header(growth)
+                GuidePrompt()
                 if let session = studio.active {
                     focus(session)
                 } else {
@@ -111,7 +118,11 @@ struct MenuContent: View {
         .tint(tint)
         .buttonStyle(.plain)
         .onAppear { rest.refresh() }
-        .onDisappear { dressing = false }
+        .onDisappear { dressing = false; settings = false }
+        .onReceive(NotificationCenter.default.publisher(for: .customFocus)) { _ in
+            dressing = false
+            settings = false
+        }
     }
 
     private func header(_ growth: Studio.GrowthStats) -> some View {
@@ -126,6 +137,9 @@ struct MenuContent: View {
                     .font(.caption).foregroundStyle(muted).lineLimit(1)
             }
             Spacer(minLength: 0)
+            Button { settings = true } label: {
+                Image(systemName: "gearshape").frame(width: 25, height: 25)
+            }.help(tr("专注陪伴设置", "Focus settings")).accessibilityIdentifier("menu.preferences")
             LanguagePicker()
             Button { dressing = true } label: {
                 Label(tr("装扮", "Style"), systemImage: "tshirt")
@@ -146,26 +160,25 @@ struct MenuContent: View {
         .background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
     }
 
-    private func timeLeft(_ seconds: Int) -> some View {
+    private func timeLeft(_ seconds: Int, up: Bool = false) -> some View {
         Text(verbatim: clockText(seconds))
             .font(.system(size: 32, weight: .medium, design: .rounded))
             .monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
-            .accessibilityLabel(tr("剩余 ", "Remaining ") + uiDuration(seconds))
+            .accessibilityLabel((up ? tr("已专注 ", "Elapsed ") : tr("剩余 ", "Remaining ")) + uiDuration(seconds))
     }
 
     @ViewBuilder private func focus(_ session: FocusSession) -> some View {
         let remaining = session.remaining(at: studio.now)
         let paused = session.phase == .paused
         let progress = BrewProgress.read(studio, breakLeft: rest.remaining, at: Date()).level
-        let task = session.task.isEmpty ? tr("自由专注", "Free focus") : session.task
         let caption = remaining == 0 ? tr("到时，等待保存", "Saving…")
-            : paused ? tr("已暂停", "Paused") : tr("专注中 · \(progress)/4 杯", "Focus · \(progress)/4 cup")
+            : paused ? tr("已暂停", "Paused") : session.stopwatch ? tr("正计时 ↑", "Count up ↑") : tr("专注中 · \(progress)/4 杯", "Focus · \(progress)/4 cup")
         scene {
             Text(caption)
                 .font(.callout.weight(.semibold)).foregroundStyle(tint)
-            timeLeft(remaining)
-            Text(task).lineLimit(1).help(task).font(.caption).foregroundStyle(muted)
+            timeLeft(session.displaySeconds(at: studio.now), up: session.stopwatch)
         }
+        RunningTask(session: session).id(session.id)
         HStack(spacing: 8) {
             if remaining > 0 {
                 Button {
@@ -174,7 +187,7 @@ struct MenuContent: View {
                     Label(paused ? tr("继续", "Resume") : tr("暂停", "Pause"), systemImage: paused ? "play.fill" : "pause.fill")
                 }.buttonStyle(BrewAction())
             }
-            Button(remaining > 0 ? tr("提前结束", "End early") : tr("保存记录", "Save session")) { studio.finish(session.id) }
+            Button(remaining > 0 && !session.stopwatch ? tr("提前结束", "End early") : tr("保存记录", "Save session")) { studio.finish(session.id) }
                 .buttonStyle(BrewAction(secondary: remaining > 0))
         }
         if remaining == 0, let message = studio.presentedNotice {
@@ -210,9 +223,10 @@ struct MenuContent: View {
                 Text(project).font(.callout.weight(.medium))
                     .accessibilityLabel(tr("专注项目 · ", "Project · ") + project)
                     .lineLimit(1).truncationMode(.middle).help(project)
-                if let previous, previous.invested > 0 {
+                if let previous, previous.projectID == studio.selected?.id, previous.invested > 0 {
                     let time = PawDay(seconds: previous.invested).duration
-                    Text(tr("上次专注了 \(time)", "Last focus · \(time)"))
+                    let label = previous.task.isEmpty ? tr("上次专注", "Last focus") : previous.task
+                    Text(label + " · " + time)
                         .font(.caption).foregroundStyle(muted).lineLimit(1)
                 }
             }
@@ -222,20 +236,9 @@ struct MenuContent: View {
                     .font(.callout.weight(.medium)).foregroundStyle(tint)
             }.fixedSize().accessibilityIdentifier("menu.paws")
         }
-        HStack(spacing: 8) {
-            Button { start(1500) } label: {
-                Label(studio.paws.current.seconds > 0 ? tr("再来一杯 · 25 分钟", "Another 25 min") : tr("开始专注 · 25 分钟", "Start focus · 25 min"),
-                      systemImage: "play.fill")
-            }.buttonStyle(BrewAction())
-            Menu(tr("其他时长", "Duration")) {
-                ForEach(DesktopCompanion.durations.indices, id: \.self) { index in
-                    let item = DesktopCompanion.durations[index]
-                    if item.1 != 1500 {
-                        Button(item.0) { start(item.1) }
-                    }
-                }
-            }.fixedSize().help(tr("选择后立即开始专注", "Select a duration to start"))
-        }
+        let scope = studio.data.spaceID ?? studio.systemLibraryID
+        QuickFocus(projectID: studio.selected?.id, scope: scope)
+            .id(scope + "/" + (studio.selected?.id ?? ""))
         HStack(spacing: 8) {
             if rest.isRunning {
                 Button(tr("结束休息", "End break")) { rest.skip() }
@@ -255,17 +258,10 @@ struct MenuContent: View {
                 .fixedSize().accessibilityLabel(tr("选择休息时长", "Break duration")).help(tr("选择休息时长", "Break duration"))
             }
             Spacer(minLength: 0)
-            if let previous, previous.phase == .completed, previous.duration != 1500 {
-                Button(tr("再来 ", "Repeat ") + uiDuration(previous.duration)) { start(previous.duration) }
-                    .lineLimit(1).help(tr("在「\(project)」开始同样时长的自由专注", "Repeat this duration in \(project)"))
-            }
         }.foregroundStyle(tint).font(.callout.weight(.medium)).frame(minHeight: 22)
-    }
-
-    private func start(_ seconds: Int) {
-        // A failed write leaves the current break intact. Never copy a task
-        // from an unrelated project when repeating the previous duration.
-        if studio.quickStart(seconds: seconds), rest.isRunning { rest.skip() }
+        if !rest.isRunning, let previous, previous.projectID == studio.selected?.id {
+            OutcomeButtons(record: previous).id(previous.id)
+        }
     }
 
     // Offer the highest threshold crossed by this save. Old history alone
@@ -303,7 +299,7 @@ struct MenuContent: View {
                     Spacer(minLength: 0)
                 } else {
                     Text(companion.petHidden || companion.mouseThrough
-                         ? tr("点「看杯子」看时间 ·", "Check cup for time ·") : tr("点桌面杯子看时间 ·", "Click the cup for time ·"))
+                         ? tr("点「看杯子」看时间 ·", "Check cup for time ·") : tr("点桌面杯子看进度 ·", "Click cup for progress ·"))
                 }
                 Text(tr("快捷键仅限本页", "Shortcuts only here"))
             }
@@ -491,7 +487,7 @@ private struct CharmAction: ButtonStyle {
     }
 }
 
-private struct BrewAction: ButtonStyle {
+struct BrewAction: ButtonStyle {
     var secondary = false
     @Environment(\.colorScheme) private var scheme
 

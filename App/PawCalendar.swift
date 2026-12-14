@@ -163,6 +163,10 @@ struct PawCalendar: View {
                             Text(entry.session.task.isEmpty ? tr("自由专注", "Free focus") : entry.session.task)
                                 .lineLimit(1).help(entry.session.task)
                             Spacer(minLength: 2)
+                            if let outcome = entry.session.outcome {
+                                Text(outcome.title).font(.caption.weight(.medium)).fixedSize()
+                                    .foregroundStyle(outcome == .interrupted ? Color.terra : Color.moss)
+                            }
                             Text(uiDuration(entry.seconds)).fixedSize().monospacedDigit().foregroundStyle(Color.muted)
                             Image(systemName: "chevron.right").font(.caption2)
                         }.font(.callout).padding(.vertical, 3).contentShape(Rectangle())

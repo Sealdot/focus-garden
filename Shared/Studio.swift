@@ -285,7 +285,7 @@ final class Studio: ObservableObject {
         #endif
         let session = active
         let caption = session.map {
-            ($0.phase == .paused ? "Ⅱ " : "") + clockText($0.remaining(at: now))
+            ($0.phase == .paused ? "Ⅱ " : "") + ($0.stopwatch ? "↑ " : "") + clockText($0.displaySeconds(at: now))
         } ?? ""
         if caption != menuClockCaption {
             menuClockCaption = caption
@@ -366,10 +366,11 @@ final class Studio: ObservableObject {
         next.recent = id
         save(next)
     }
-    @discardableResult func start(projectID: String, task: String, tags: [String], duration: Int) -> Bool {
+    @discardableResult func start(projectID: String, task: String, tags: [String], duration: Int, countUp: Bool = false) -> Bool {
         guard active == nil, (1...86400).contains(duration), projects.contains(where: { $0.id == projectID }) else { return false }
-        var session = FocusSession(projectID: projectID, task: task.trimmed, tags: tags, duration: duration,
-                                   started: now)
+        var session = FocusSession(projectID: projectID, task: task.trimmed, tags: tags,
+                                   duration: countUp ? FocusSession.limit : duration, started: now)
+        session.countUp = countUp ? true : nil
         if let p = projects.first(where: { $0.id == projectID }) { session.scene = captureScene(for: p) }
         let saved = commit(Change(session: session), recent: projectID)
         #if os(macOS)
@@ -474,14 +475,14 @@ final class Studio: ObservableObject {
 
     /// Quick start for an ordinary user with no pairing, project or task text. The first
     /// quick start creates the localized default project so journal, photos and sync keep working.
-    @discardableResult func quickStart(seconds: Int = 1500, task: String = "") -> Bool {
+    @discardableResult func quickStart(seconds: Int = 1500, task: String = "", countUp: Bool = false) -> Bool {
         guard active == nil, (1...86400).contains(seconds) else { return false }
         if selected == nil {
             let cat = (personalProject?.cat ?? "").isEmpty ? tr("栗子", "Chestnut") : personalProject!.cat
             guard create(name: tr("日常", "Everyday"), cat: cat, coat: personalProject?.coat ?? .honey) else { return false }
         }
         guard let project = selected else { return false }
-        return start(projectID: project.id, task: task, tags: [], duration: seconds)
+        return start(projectID: project.id, task: task, tags: [], duration: seconds, countUp: countUp)
     }
 
     /// Finish every session whose deadline already passed. `finish(at:)` ends the record at

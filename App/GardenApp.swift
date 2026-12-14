@@ -96,6 +96,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             studio.activate()
             CoffeeBreak.shared.attach(studio)
             DesktopCompanion.shared.attach(studio)
+            FocusGuide.shared.attach(studio)
             statusMenu = StatusMenu(studio: studio)
         }
     }
@@ -121,6 +122,15 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         button.action = #selector(toggle(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         captions = bindPawStatus(button, studio: studio)
+        MenuPresentation.shared.showGuide = { [weak self] in
+            guard let self, let button = self.item.button, !self.popover.isShown else { return }
+            self.show(button)
+        }
+        MenuPresentation.shared.customTime = { [weak self] in
+            guard let self, let button = self.item.button else { return }
+            if !self.popover.isShown { self.show(button) }
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .customFocus, object: nil) }
+        }
     }
 
     @objc private func toggle(_ button: NSStatusBarButton) {
@@ -134,6 +144,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             popover.close()
             return
         }
+        show(button)
+    }
+
+    private func show(_ button: NSStatusBarButton) {
         guard button.window != nil else { return }
         CoffeeBreak.shared.refresh()
         if popover.contentViewController == nil { prepareContent() }

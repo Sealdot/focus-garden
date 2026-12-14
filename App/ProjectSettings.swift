@@ -429,8 +429,9 @@ struct ProjectSettings: View {
                     #endif
                 Menu(tr("时长预设", "Presets")) {
                     Button(inheritance + " · " + uiDuration(inherited.seconds ?? 1500)) { draft.seconds = "" }
-                    Button(tr("5 分钟", "5 min")) { draft.seconds = "300" }
-                    Button(tr("30 秒", "30 sec")) { draft.seconds = "30" }
+                    ForEach(FocusSession.presets, id: \.self) { n in
+                        Button(uiDuration(n)) { draft.seconds = String(n) }
+                    }
                 }.fixedSize().padding(.bottom, 5)
             }
             optionGrid {
@@ -481,6 +482,7 @@ struct StartDraft: Codable, Equatable {
     var task: String?
     var tags: String?
     var seconds: Int?
+    var countUp: Bool?
 }
 
 /// Drafts and window choices belong to the device. Content keys also include the current library.

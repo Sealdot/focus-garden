@@ -104,7 +104,7 @@ struct PawBook {
                     cursor = stop
                 }
             }
-            for pause in s.pauses {
+            for pause in (s.pauses + (s.exclusions ?? [])).sorted(by: { $0.start < $1.start }) {
                 add(until: min(pause.start, end))
                 cursor = max(cursor, pause.end ?? end)
             }

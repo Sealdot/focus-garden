@@ -90,7 +90,7 @@ struct RecordForm: View {
                     Text(record.task.isEmpty ? tr("自由专注", "Free focus") : record.task)
                         .font(.system(.title2, design: .serif).weight(.semibold))
                         .accessibilityIdentifier("journal.read.task")
-                    let phase = record.phase == .completed ? tr("已完成", "Completed") : tr("提前收工", "Ended early")
+                    let phase = record.stopwatch ? tr("正计时", "Count up") : record.phase == .completed ? tr("已完成", "Completed") : tr("提前收工", "Ended early")
                     let ended = Date(timeIntervalSince1970: record.ended ?? record.started)
                     Text(phase + " · " + uiDuration(record.invested) + " · " +
                          ended.formatted(.dateTime.year().month().day().hour().minute().locale(language.locale)))
@@ -115,8 +115,15 @@ struct RecordForm: View {
                 SaveStatusControl()
                 #endif
                 Separator()
+                #if os(macOS)
+                OutcomeButtons(record: record, inDetail: true).id(record.id)
+                if let exclusions = record.exclusions {
+                    let seconds = Int(exclusions.reduce(0) { $0 + (($1.end ?? $1.start) - $1.start) })
+                    Text(tr("已扣除离开时间 ", "Time away excluded · ") + uiDuration(seconds)).font(.caption)
+                }
+                #endif
                 if let photo = record.scenePhoto { attachment(scene: true, hash: photo) }
-                else if record.phase == .early {
+                else if record.phase == .early && !record.stopwatch {
                     Text(tr("提前收工只记录实际投入，不生成相片。", "Early finishes keep your time without a photo."))
                         .font(.caption).foregroundStyle(Color.muted)
                 }

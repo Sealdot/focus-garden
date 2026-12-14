@@ -31,6 +31,10 @@ struct ProgressEntry: Codable, Equatable, Identifiable {
     var created: Double
 }
 
+enum FocusOutcome: String, Codable, CaseIterable {
+    case done, progress, interrupted
+}
+
 struct FocusSession: Codable, Identifiable, Equatable {
     var id = UUID().uuidString
     var version = 1
@@ -48,6 +52,36 @@ struct FocusSession: Codable, Identifiable, Equatable {
     var scenePhoto: String?
     var attachment: String?
     var entries: [ProgressEntry]?
+    // Optional additions keep old libraries decodable. The existing wire protocol
+    // uses a bounded duration for deadlines, including an open-ended timer.
+    static let limit = 86400
+    static let presets = [300, 600, 900, 1200, 1500, 1800, 3000]
+    var countUp: Bool?
+    var outcome: FocusOutcome?
+    var exclusions: [Pause]?
+    var stopwatch: Bool { countUp == true }
+
+    func displaySeconds(at time: Double) -> Int {
+        stopwatch ? credited(at: time) : remaining(at: time)
+    }
+
+    private func credited(at time: Double) -> Int {
+        let end = ended ?? time
+        let excluded = (exclusions ?? []).reduce(0.0) { sum, span in
+            sum + max(0, min(end, span.end ?? span.start) - max(started, span.start))
+        }
+        return Int(max(0, elapsed(at: time) - excluded).rounded(.down))
+    }
+
+    // User-approved corrections affect credit, never the original deadline.
+    mutating func exclude(from start: Double, until stop: Double) -> Bool {
+        let low = max(started, start)
+        let high = min(ended ?? stop, stop)
+        guard high > low, low >= (exclusions?.last?.end ?? started),
+              !pauses.contains(where: { $0.start < high && ($0.end ?? high) > low }) else { return false }
+        exclusions = (exclusions ?? []) + [Pause(start: low, end: high)]
+        return true
+    }
 
     var active: Bool { phase == .running || phase == .paused }
 
@@ -60,7 +94,7 @@ struct FocusSession: Codable, Identifiable, Equatable {
     func remaining(at time: Double) -> Int {
         Int(ceil(max(0, Double(duration) - elapsed(at: time))))
     }
-    var invested: Int { Int(elapsed(at: ended ?? Date().timeIntervalSince1970).rounded(.down)) }
+    var invested: Int { credited(at: ended ?? Date().timeIntervalSince1970) }
 
     mutating func pause(at now: Double) -> Bool {
         guard phase == .running, remaining(at: now) > 0 else { return false }
