@@ -186,8 +186,22 @@ struct DesktopPetView: View {
         let growth = studio.growth
         let animated = StudioArt.isAnimated(motion: studio.personalPreset.motion ?? true,
                                              reduceMotion: reduceMotion, visible: visible)
-        let flash = studio.response?.date
+        let day = studio.paws.current
+        let greeting = studio.firstFocus.flatMap { $0.id == studio.active?.id ? $0.date : nil }
+        let flash = studio.active == nil ? studio.response?.date : greeting
+        let decor = style.unlocked(growth.investedSeconds)
         let responseExpired = expiredResponse != nil && expiredResponse == flash
+        let message: String? = {
+            guard !isPreview, let flash, !responseExpired, rest.remaining == 0,
+                  (0..<BrewProgress.responseDuration).contains(Date().timeIntervalSince(flash)) else { return nil }
+            if greeting != nil {
+                return studio.paws.yesterday.prints > 0
+                    ? tr("昨天的爪印收好啦", "Yesterday’s prints saved!")
+                    : tr("今天也一起加油呀", "Let's focus together!")
+            }
+            guard let response = studio.response else { return nil }
+            return day.reaction(for: response.session)
+        }()
         TimelineView(.animation(minimumInterval: lowPower ? 3 : 0.8, paused: !animated)) { tick in
             let date = Date()
             let progress = BrewProgress.read(studio, breakLeft: rest.remaining, at: date)
@@ -196,7 +210,8 @@ struct DesktopPetView: View {
             let art = BrewFrame(coat: style.coat ?? studio.personalProject?.coat ?? .honey,
                                 pose: pose, frame: StudioArt.frame(at: tick.date, animated: animated),
                                 growth: growth.stage, cup: style.cup,
-                                charm: style.equipped(invested: growth.investedSeconds), level: progress.level)
+                                charm: style.equipped(invested: growth.investedSeconds), level: progress.level,
+                                dailyStage: day.stage, decor: decor)
             let cup = style.cup.title + tr("杯，", " cup, ")
             let detail = art.charm.title + tr("，", ", ") + String(art.level * 25) + "%"
             Canvas { context, size in
@@ -208,8 +223,8 @@ struct DesktopPetView: View {
                 if !isPreview { companion.displayedArt = current }
             }
             .overlay(alignment: .top) {
-                if companion.peeking {
-                    Text(progress.caption)
+                if let label = companion.peeking ? progress.caption : message {
+                    Text(label)
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                         .foregroundStyle(Color.paper)
@@ -220,7 +235,7 @@ struct DesktopPetView: View {
             }
             .accessibilityElement()
             .accessibilityLabel(style.name(fallback: studio.personalProject?.cat) + tr("，", ", ") + progress.caption)
-            .accessibilityValue(cup + detail)
+            .accessibilityValue(cup + detail + " · " + day.countText + (message.map { " · " + $0 } ?? ""))
         }
         .aspectRatio(PetMetrics.grid.width / PetMetrics.grid.height, contentMode: .fit)
         .background(CompanionVisibilityProbe(visible: $visible))
@@ -249,6 +264,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     private(set) var studio: Studio?
     private(set) var window: CompanionWindow?
     private var studioWindow: NSWindow?
+    private let navigation = WorkspaceNavigation()
     private var studioTitle: AnyCancellable?
     private var observers: [NSObjectProtocol] = []
     private var passTimer: Timer?
@@ -500,6 +516,14 @@ final class DesktopCompanion: NSObject, ObservableObject {
         MenuPresentation.shared.openStudio { [weak self] in self?.showStudio() }
     }
 
+    func openPaws() {
+        MenuPresentation.shared.openStudio { [weak self] in
+            guard let self else { return }
+            self.navigation.showingPaws = true
+            self.showStudio()
+        }
+    }
+
     private func showStudio() {
         guard let studio else { return }
         if studioWindow == nil {
@@ -510,7 +534,8 @@ final class DesktopCompanion: NSObject, ObservableObject {
             studioTitle = AppLanguage.shared.$choice.sink { [weak w] choice in
                 w?.title = choice.usesEnglish ? "Focus Garden Studio" : "时景工作室"
             }
-            let host = NSHostingView(rootView: WorkspaceView().environmentObject(studio))
+            let route = navigation
+            let host = NSHostingView(rootView: WorkspaceView(navigation: route).environmentObject(studio))
             host.sizingOptions = []
             w.contentView = host
             w.contentMinSize = NSSize(width: 540, height: 470)

@@ -39,11 +39,18 @@ enum BrewCharm: String, CaseIterable, Identifiable {
     static let shared = BrewStyle()
     private let defaults: UserDefaults
     private enum Keys {
+        static let iconOnly = "shijing.paws.iconOnly"
+        static let decorations = "shijing.paws.decor"
         static let coat = "shijing.brew.coat"
         static let cup = "shijing.brew.cup"
         static let charm = "shijing.brew.charm"
         static let nickname = "shijing.brew.nickname"
     }
+    @Published var iconOnly: Bool { didSet { defaults.set(iconOnly, forKey: Keys.iconOnly) } }
+    @Published var decorations: Set<PawDecor> {
+        didSet { defaults.set(decorations.map(\.rawValue).sorted(), forKey: Keys.decorations) }
+    }
+    func unlocked(_ invested: Int) -> Set<PawDecor> { decorations.filter { invested >= $0.seconds } }
     @Published var coat: Coat? { didSet { defaults.set(coat?.rawValue, forKey: Keys.coat) } }
     @Published var cup: BrewCup { didSet { defaults.set(cup.rawValue, forKey: Keys.cup) } }
     @Published var charm: BrewCharm { didSet { defaults.set(charm.rawValue, forKey: Keys.charm) } }
@@ -51,6 +58,8 @@ enum BrewCharm: String, CaseIterable, Identifiable {
 
     init(defaults: UserDefaults = LibraryProfile.defaults) {
         self.defaults = defaults
+        iconOnly = defaults.bool(forKey: Keys.iconOnly)
+        decorations = Set((defaults.stringArray(forKey: Keys.decorations) ?? []).compactMap(PawDecor.init(rawValue:)))
         coat = defaults.string(forKey: Keys.coat).flatMap(Coat.init(rawValue:))
         cup = defaults.string(forKey: Keys.cup).flatMap(BrewCup.init(rawValue:)) ?? .clay
         charm = defaults.string(forKey: Keys.charm).flatMap(BrewCharm.init(rawValue:)) ?? .none
@@ -90,6 +99,10 @@ struct BrewProgress: Equatable {
                 ? Self(level: 4, caption: tr("冲好了", "Ready!"))
                 : Self(level: 0, caption: tr("已结束", "Finished"))
         }
+        let day = studio.paws.current
+        if day.seconds > 0 {
+            return Self(level: 0, caption: tr("今日 \(day.duration) · \(day.prints) 枚", "Today \(day.compact) · \(day.prints) paws"))
+        }
         return Self(level: 0, caption: tr("等你开始专注", "Ready to focus"))
     }
 }
@@ -103,6 +116,8 @@ struct BrewFrame: Equatable {
     var cup: BrewCup = .clay
     var charm: BrewCharm = .none
     var level: Int = 0
+    var dailyStage = 0
+    var decor = Set<PawDecor>()
 }
 
 struct BrewPreview: View {

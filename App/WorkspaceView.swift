@@ -23,6 +23,9 @@ enum WorkspacePanel: Identifiable {
 @MainActor final class WorkspaceNavigation: ObservableObject {
     @Published var panel: WorkspacePanel?
     @Published var showingHistory = false
+    #if os(macOS)
+    @Published var showingPaws = false
+    #endif
 }
 
 #if os(iOS)

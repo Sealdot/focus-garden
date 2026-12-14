@@ -1,5 +1,37 @@
 #if os(macOS)
 import SwiftUI
+import Combine
+
+/// Use the same binding for the real status item and an offscreen AppKit button.
+@MainActor func bindPawStatus(_ button: NSButton, studio: Studio) -> AnyCancellable {
+    let paw = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: nil)
+    button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+    paw?.isTemplate = true
+
+    // Published delivers before the setter returns. Always render the incoming
+    // values, including the language change on a paused or idle timer.
+    let clocks = Publishers.CombineLatest3(studio.$menuClockCaption,
+                                        CoffeeBreak.shared.$remaining,
+                                        AppLanguage.shared.$choice)
+    return Publishers.CombineLatest3(clocks, studio.$paws, BrewStyle.shared.$iconOnly)
+        .sink { [weak button] values, book, iconOnly in
+            let (caption, remaining, choice) = values
+            guard let button else { return }
+            let english = choice.usesEnglish
+            let name = english ? "Focus Garden" : "时景"
+            let rest = remaining > 0 ? (english ? "Break " : "休 ") + clockText(remaining) : ""
+            let clock = caption.isEmpty ? rest : caption
+            let day = book.current
+            let result = (english ? "Today " : "今日专注 ") + day.compact
+            let label = day.seconds == 0 ? name : name + " · " + result
+            let title = clock.isEmpty ? (iconOnly ? "" : day.compact) : clock
+            button.title = title
+            button.image = clock.isEmpty ? paw : nil
+            button.imagePosition = clock.isEmpty ? (title.isEmpty ? .imageOnly : .imageLeading) : .noImage
+            button.toolTip = clock.isEmpty ? label : nil
+            button.setAccessibilityLabel(clock.isEmpty ? label : name + " · " + clock)
+        }
+}
 
 /// Dismiss the actual popover first. A standalone host can also mount
 /// the same controls without creating a status item.
@@ -88,7 +120,9 @@ struct MenuContent: View {
                 Text(companion.catName)
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
                     .lineLimit(1).help(companion.catName)
-                Text(tr("累计 ", "Total ") + uiDuration(growth.investedSeconds))
+                Text(studio.active != nil || rest.isRunning
+                     ? tr("今日专注 ", "Today ") + studio.paws.current.duration
+                     : tr("累计 ", "Total ") + uiDuration(growth.investedSeconds))
                     .font(.caption).foregroundStyle(muted).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -157,19 +191,40 @@ struct MenuContent: View {
                 timeLeft(rest.remaining)
                 Text(tr("休息后手动开始专注", "Start when ready")).font(.caption).foregroundStyle(muted)
             } else {
-                Text(tr("一起冲杯咖啡", "Brew together")).font(.system(size: 18, weight: .semibold, design: .serif))
-                Text(project).font(.callout).foregroundStyle(muted)
-                    .accessibilityLabel(tr("专注项目 · ", "Project · ") + project)
-                    .lineLimit(1).help(project)
-                if let previous {
-                    Text((previous.phase == .completed ? tr("上次完成 ", "Last focus · ") : tr("上次提前结束 ", "Ended early · ")) + uiDuration(previous.invested))
-                        .font(.caption).lineLimit(2).foregroundStyle(tint)
+                let today = studio.paws.current
+                if today.seconds > 0 {
+                    Text(tr("今日专注", "Today")).font(.callout.weight(.medium)).foregroundStyle(tint)
+                    Text(today.duration).font(.system(size: 24, weight: .bold, design: .rounded))
+                        .lineLimit(1).minimumScaleFactor(0.75).monospacedDigit()
+                    PawMarks(day: today, tint: tint)
+                    Text(today.nextText).font(.caption).foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.82)
+                } else {
+                    Text(tr("一起冲杯咖啡", "Brew together")).font(.system(size: 18, weight: .semibold, design: .serif))
+                    PawMarks(day: today, tint: tint)
+                    Text(today.nextText).font(.caption).foregroundStyle(muted)
                 }
             }
         }
+        HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(project).font(.callout.weight(.medium))
+                    .accessibilityLabel(tr("专注项目 · ", "Project · ") + project)
+                    .lineLimit(1).truncationMode(.middle).help(project)
+                if let previous, previous.invested > 0 {
+                    let time = PawDay(seconds: previous.invested).duration
+                    Text(tr("上次专注了 \(time)", "Last focus · \(time)"))
+                        .font(.caption).foregroundStyle(muted).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 4)
+            Button { companion.openPaws() } label: {
+                Label(tr("爪印日历", "Paw calendar"), systemImage: "calendar")
+                    .font(.callout.weight(.medium)).foregroundStyle(tint)
+            }.fixedSize().accessibilityIdentifier("menu.paws")
+        }
         HStack(spacing: 8) {
             Button { start(1500) } label: {
-                Label(previous?.phase == .completed && previous?.duration == 1500 ? tr("再来 · 25 分钟", "Repeat · 25 min") : tr("开始专注 · 25 分钟", "Start focus · 25 min"),
+                Label(studio.paws.current.seconds > 0 ? tr("再来一杯 · 25 分钟", "Another 25 min") : tr("开始专注 · 25 分钟", "Start focus · 25 min"),
                       systemImage: "play.fill")
             }.buttonStyle(BrewAction())
             Menu(tr("其他时长", "Duration")) {
@@ -215,15 +270,14 @@ struct MenuContent: View {
 
     // Offer the highest threshold crossed by this save. Old history alone
     // should never produce a "new" announcement at launch.
-    private func newlyUnlocked(invested: Int) -> BrewCharm? {
+    private func newlyUnlocked(invested: Int) -> String? {
         guard studio.active == nil, let response = studio.response,
               let last = studio.records.first, last.id == response.session else { return nil }
         let before = invested - last.invested
-        let highest = BrewCharm.allCases
-            .filter { $0 != .none && before < $0.seconds && $0.seconds <= invested }
-            .max { $0.seconds < $1.seconds }
-        guard let highest, highest != style.equipped(invested: invested) else { return nil }
-        return highest
+        let charms = BrewCharm.allCases.filter { $0 != .none && $0 != style.equipped(invested: invested) }
+            .map { ($0.seconds, $0.title) }
+        let decor = PawDecor.allCases.filter { !style.decorations.contains($0) }.map { ($0.seconds, $0.title) }
+        return (charms + decor).filter { before < $0.0 && $0.0 <= invested }.max { $0.0 < $1.0 }?.1
     }
 
     private func interactions(invested: Int) -> some View {
@@ -243,8 +297,8 @@ struct MenuContent: View {
                 desktopMenu
             }
             HStack(spacing: 6) {
-                if let charm = newlyUnlocked(invested: invested) {
-                    Button(tr("新解锁 \(charm.title) · 去装扮 ›", "New · \(charm.title) ›")) { dressing = true }
+                if let title = newlyUnlocked(invested: invested) {
+                    Button(tr("新解锁 \(title) · 去装扮 ›", "New · \(title) ›")) { dressing = true }
                         .fontWeight(.semibold).foregroundStyle(tint)
                     Spacer(minLength: 0)
                 } else {
@@ -259,6 +313,8 @@ struct MenuContent: View {
 
     private var desktopMenu: some View {
         Menu {
+            Toggle(tr("空闲时仅显示爪印", "Icon only when idle"), isOn: $style.iconOnly)
+            Divider()
             Button(companion.petHidden ? tr("显示桌面伙伴", "Show companion") : tr("隐藏桌面伙伴", "Hide companion")) {
                 companion.setPetHidden(!companion.petHidden)
             }
@@ -317,6 +373,7 @@ struct MenuContent: View {
                 style.coat = nil
                 style.cup = .clay
                 style.charm = .none
+                style.decorations = []
             }.font(.callout).foregroundStyle(tint)
         }
         scene {
@@ -363,6 +420,35 @@ struct MenuContent: View {
         VStack(spacing: 3) {
             ForEach(BrewCharm.allCases) { charm in
                 charmRow(charm, invested: invested)
+            }
+        }
+        Divider()
+        HStack {
+            Text(tr("桌面布置", "Desk")).font(.headline)
+            Spacer()
+            Text(tr("可同时选择多件", "Mix and match")).font(.caption).foregroundStyle(muted)
+        }
+        HStack(spacing: 6) {
+            ForEach(PawDecor.allCases) { item in
+                let locked = invested < item.seconds
+                let selected = style.unlocked(invested).contains(item)
+                Button {
+                    guard studio.growth.investedSeconds >= item.seconds else { return }
+                    if selected { style.decorations.remove(item) } else { style.decorations.insert(item) }
+                } label: {
+                    VStack(spacing: 4) {
+                        Label(item.title, systemImage: locked ? "lock" : selected ? "checkmark.circle.fill" : "circle")
+                            .font(.callout.weight(.medium)).lineLimit(1).minimumScaleFactor(0.82)
+                        Text(locked ? tr("还差 \(uiDuration(item.seconds - invested))", "\(uiDuration(item.seconds - invested)) left")
+                                    : selected ? tr("已选", "Selected") : tr("可选", "Available"))
+                            .font(.caption).lineLimit(1).minimumScaleFactor(0.75)
+                    }.frame(maxWidth: .infinity).padding(.vertical, 7)
+                    .foregroundStyle(locked ? muted : tint)
+                    .background(tint.opacity(selected ? 0.14 : 0.05), in: RoundedRectangle(cornerRadius: 7))
+                }.buttonStyle(CharmAction()).disabled(locked)
+                    .help(tr("累计专注 \(uiDuration(item.seconds)) 解锁", "Unlock at \(uiDuration(item.seconds))"))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("decor." + item.rawValue)
             }
         }
     }

@@ -16,7 +16,9 @@ struct WorkspaceView: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            if navigation.showingHistory {
+            if navigation.showingPaws {
+                PawCalendar { navigation.panel = .edit($0) }
+            } else if navigation.showingHistory {
                 ScrollView {
                     Journal(filter: $filter, edit: { navigation.panel = .edit($0) },
                             focus: { navigation.showingHistory = false })
@@ -37,11 +39,13 @@ struct WorkspaceView: View {
         .onChange(of: scenePhase) { _, phase in studio.setVisible(phase == .active) }
         .onChange(of: studio.systemLibraryID) { _, _ in
             navigation.panel = nil
+            navigation.showingPaws = false
             navigation.showingHistory = false
             historyPosition = nil
             filter = JournalFilter()
         }
         .studioSystemRoutes(studio) { id in
+            navigation.showingPaws = false
             navigation.showingHistory = id != nil
             navigation.panel = id.map { .edit($0) }
         }
@@ -77,6 +81,7 @@ struct WorkspaceView: View {
             HStack(spacing: 2) {
                 tab(false, tr("专注", "Focus"))
                 tab(true, tr("专注记录", "History"))
+                tab(false, tr("爪印日历", "Paw calendar"), paws: true)
             }
             .padding(3).background(Color(hex: 0xE6EADF), in: Capsule())
             .fixedSize()
@@ -103,9 +108,12 @@ struct WorkspaceView: View {
         .help(state.uiDetail)
     }
 
-    private func tab(_ history: Bool, _ title: String) -> some View {
-        let selected = navigation.showingHistory == history
-        return Button { navigation.showingHistory = history } label: {
+    private func tab(_ history: Bool, _ title: String, paws: Bool = false) -> some View {
+        let selected = paws ? navigation.showingPaws : !navigation.showingPaws && navigation.showingHistory == history
+        return Button {
+            navigation.showingPaws = paws
+            navigation.showingHistory = history
+        } label: {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
                 .padding(.horizontal, 17).frame(height: 31)
@@ -115,7 +123,7 @@ struct WorkspaceView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier(history ? "focus.history" : "focus.home")
+        .accessibilityIdentifier(paws ? "focus.paws" : history ? "focus.history" : "focus.home")
     }
 
     private var more: some View {

@@ -217,5 +217,138 @@ import SwiftUI
         lang.choice = .system
         try check(AppLanguage().choice == .system, "System preference did not persist")
         print("PASS history, annotation, locale persistence and isolation, compact break controls, no user text rewritten")
+
+        // Use a fixed Monday to ensure the week total differs from the sum
+        // across midnight. Paused seconds belong to neither side.
+        let zone = TimeZone(secondsFromGMT: 0)!
+        let midnight = ISO8601DateFormatter().date(from: "2026-12-14T00:00:00Z")!
+        let t = midnight.timeIntervalSince1970
+        func record(_ start: Double, _ amount: Int, _ task: String) -> FocusSession {
+            var s = FocusSession(projectID: "reading", task: task, tags: [], duration: amount, started: start)
+            precondition(s.finish(at: start + Double(amount), note: nil))
+            return s
+        }
+        var split = FocusSession(projectID: "reading", task: "Split", tags: [], duration: 3600, started: t - 600)
+        try check(split.pause(at: t - 120) && split.resume(at: t + 60) && split.finish(at: t + 480, note: nil),
+                  "Failed to build split fixture")
+        let intro = record(t + 600, 1200, "Read")
+        let pending = FocusSession(projectID: "reading", task: "", tags: [], duration: 300, started: t + 2000)
+        let b = PawBook([split, split, intro, pending], at: midnight, zone: zone)
+        try check(b.current.seconds == 1620 && b.current.prints == 1 && b.current.remaining == 1380 &&
+                  b.current.compact == "27m" && b.yesterday.seconds == 480 &&
+                  b.weekTotals(of: midnight) == (1620,1,1), "Calendar split, pause or deduplication")
+        try check(b.current.reaction(for: split.id) != nil && b.current.reaction(for: pending.id) == nil, "Invalid feedback")
+        let shifted = PawBook([split, intro], at: midnight, zone: TimeZone(secondsFromGMT: 8*3600)!)
+        try check(shifted.current.seconds == 2100 && shifted.yesterday.seconds == 0, "Local time zone was ignored")
+        let dst = ISO8601DateFormatter().date(from: "2026-03-08T05:00:00Z")!
+        let long = record(dst.timeIntervalSince1970, 86400, "DST")
+        let shortDay = PawBook([long], at: dst, zone: TimeZone(identifier: "America/New_York")!)
+        try check(shortDay.current.seconds == 82800 && shortDay.day(dst.addingTimeInterval(86400)).seconds == 3600,
+                  "Spring forward boundary")
+        let stages = [(0,0),(299,0),(300,1),(1499,1),(1500,2),(3000,3),(4500,4),(6000,5),(7500,5)]
+        for (seconds, stage) in stages {
+            try check(PawDay(seconds: seconds).stage == stage, "Scene threshold \(seconds)")
+        }
+        try check(PawDay(seconds: 5100).compact == "1h25m" && PawDay(seconds: 7500).prints == 5, "Over 100 min")
+        print("PASS local midnight, DST, active exclusion, pauses, early saves, deduplication, 27 min, weekly totals and scenes")
+
+        // A separate library exercises the calendar month controls and
+        // read-only per-day details with native AppKit accessibility actions.
+        let noon = Calendar.current.startOfDay(for: Date()).addingTimeInterval(43200)
+        var sample = ClockSample(wall: noon.timeIntervalSince1970, uptime: 60, boot: "paw-tests")
+        let shelf = Studio(directory: dir.appendingPathComponent("paw-library"), clock: { sample })
+        shelf.networkUp = false
+        shelf.data.endpoint = ""
+        lang.choice = .zhHans
+        let status = NSButton(frame: .zero)
+        let binding = bindPawStatus(status, studio: shelf)
+        defer { binding.cancel() }
+        try check(status.title.isEmpty && status.image != nil, "Empty day should have just the paw")
+        try check(shelf.quickStart(seconds: 1500, task: "读完第三章"), "Start of the day")
+        try check(shelf.firstFocus?.id == shelf.active?.id && shelf.paws.current.seconds == 0, "First greeting")
+        try check(status.title == "25:00" && status.image == nil, "Focus timer must replace the paw")
+        try check(shelf.pause(shelf.active!.id) && status.title.hasPrefix("Ⅱ "), "Paused status")
+        try check(shelf.resume(shelf.active!.id), "Resume")
+        sample.uptime += 1198
+        sample.wall += 1198
+        try check(shelf.finish(shelf.active!.id), "First save")
+        try check(shelf.quickStart(seconds: 1500, task: "整理读书笔记"), "Second start")
+        sample.uptime += 423
+        sample.wall += 423
+        let lastID = shelf.active!.id
+        try check(shelf.finish(lastID) && shelf.paws.current.seconds == 1621 &&
+                  shelf.paws.current.reaction(for: lastID)?.contains("第一枚") == true, "Early threshold")
+        try check(status.title == "27m" && status.image != nil && status.imagePosition == .imageLeading,
+                  "Saved status should show paw and 27m")
+        rest.start(minutes: 5, studio: shelf)
+        try check(status.title.hasPrefix("休 ") && status.image == nil, "Rest priority")
+        rest.skip()
+        try check(status.title == "27m", "Rest must restore the saved total")
+        let menu27 = mounted(MenuContent().frame(width: 348).fixedSize(horizontal: false, vertical: true), studio: shelf, width: 348)
+        try shot(menu27, "paws-27-zh")
+        _ = try button("menu.paws", in: menu27)
+        lang.choice = .english
+        try shot(menu27, "paws-27-en")
+        menu27.close()
+        let profile = BrewStyle.shared
+        profile.iconOnly = true
+        try check(status.title.isEmpty && status.image != nil && status.toolTip?.contains("27m") == true,
+                  "Icon preference should hide only the idle digits")
+        profile.decorations = Set(PawDecor.allCases)
+        try check(BrewStyle().iconOnly && BrewStyle().unlocked(1623).isEmpty && BrewStyle().unlocked(21600).count == 3,
+                  "Preferences, locks and persistence")
+        profile.iconOnly = false
+        profile.decorations = []
+        let anchor = shelf.paws.today.timeIntervalSince1970 + 3600
+        let samples = [0, 7, 25, 50, 75, 100, 125]
+        for (i, minutes) in samples.enumerated() {
+            shelf.data.snapshot.sessions = minutes > 0 ? [record(anchor, minutes*60, "Reading")] : []
+            let screen = mounted(MenuContent().frame(width: 348).fixedSize(horizontal: false, vertical: true), studio: shelf, width: 348)
+            try shot(screen, "paws-stage-\(i)")
+            screen.close()
+        }
+        let names = ["Review notes", "Read a chapter", "Write a summary"]
+        var fixtures = [record(anchor, 25*60, names[0]), record(anchor+3600, 50*60, names[1]), record(anchor+7200, 25*60, names[2])]
+        for i in [1, 3, 4, 6, 9, 10, 12, 13, 17, 20, 21, 23, 26, 29] {
+            fixtures.append(record(anchor-Double(i*86400), 300 + (i % 5)*1500, "Reading"))
+        }
+        shelf.data.snapshot.sessions = fixtures
+        let desk = mounted(MenuContent(dressing: true).frame(width: 348).fixedSize(horizontal: false, vertical: true),
+                           studio: shelf, width: 348)
+        for item in PawDecor.allCases {
+            try press("decor." + item.rawValue, in: desk)
+        }
+        try check(BrewStyle().unlocked(shelf.growth.investedSeconds).count == 3, "Select all desk items")
+        try shot(desk, "desk-en")
+        desk.close()
+        profile.decorations = []
+        let archive = try Data(contentsOf: shelf.file)
+        let path = WorkspaceNavigation()
+        let calendar = mounted(WorkspaceView(navigation: path), studio: shelf)
+        try press("focus.paws", in: calendar)
+        try check(path.showingPaws, "Calendar route")
+        try shot(calendar, "calendar-en")
+        try press("paws.previous", in: calendar)
+        try press("paws.next", in: calendar)
+        try press("paws.today", in: calendar)
+        lang.choice = .zhHans
+        for (i, task) in ["整理读书笔记", "读完第三章", "写一段总结"].enumerated() {
+            fixtures[i].task = task
+        }
+        shelf.data.snapshot.sessions = fixtures
+        try shot(calendar, "calendar-zh")
+        calendar.setContentSize(NSSize(width: 540, height: 470))
+        try shot(calendar, "calendar-compact")
+        try press("paws.entry." + fixtures[2].id, in: calendar)
+        try check(path.panel?.id == "edit-" + fixtures[2].id, "Wrong record detail")
+        calendar.close()
+        try check(try Data(contentsOf: shelf.file) == archive, "Calendar changed saved records")
+        sample.wall += 86400
+        sample.uptime += 86400
+        shelf.refreshPaws()
+        try check(shelf.paws.current.seconds == 0 && shelf.paws.yesterday.prints == 4, "Day rollover")
+        try check(status.title.isEmpty && status.image != nil, "Status should clear at midnight")
+        print("PASS AppKit status button, focus and break priority, icon-only mode, desktop selections and midnight")
+        print("PASS first greeting, two early rounds, preference persistence, native calendar navigation, record detail, read-only browsing and rollover")
     }
 }

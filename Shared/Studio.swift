@@ -25,7 +25,15 @@ struct UnsavedProgress: Identifiable {
 
 @MainActor
 final class Studio: ObservableObject {
-    @Published var data = LocalState()
+    @Published var data = LocalState() {
+        didSet {
+            #if os(macOS)
+            if data.snapshot.sessions != oldValue.snapshot.sessions || data.spaceID != oldValue.spaceID {
+                refreshPaws()
+            }
+            #endif
+        }
+    }
     @Published var connection = "正在连接"
     @Published var notice: String?
     private var saveNotice: String?
@@ -61,6 +69,12 @@ final class Studio: ObservableObject {
     @Published private var unsavedProgress: [UnsavedProgress] = []
     @Published var clockWarning: String?
     #if os(macOS)
+    @Published private(set) var paws = PawBook()
+    @Published private(set) var firstFocus: (id: String, date: Date)?
+    private var dayChanges = Set<AnyCancellable>()
+    func refreshPaws() {
+        paws = PawBook(data.snapshot.sessions, at: Date(timeIntervalSince1970: now))
+    }
     @Published private(set) var menuClockCaption = ""
     private var menuClockTimer: Timer?
     #if ACCEPTANCE
@@ -142,6 +156,18 @@ final class Studio: ObservableObject {
             storageError = error.localizedDescription
             notice = "无法读取本机工作室，请检查存储空间与数据文件。"
         }
+        #if os(macOS)
+        refreshPaws()
+        let center = NotificationCenter.default
+        Publishers.MergeMany([
+            center.publisher(for: .NSCalendarDayChanged),
+            center.publisher(for: .NSSystemTimeZoneDidChange),
+            center.publisher(for: .NSSystemClockDidChange),
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+        ]).receive(on: RunLoop.main).sink { [weak self] _ in
+            self?.refreshPaws()
+        }.store(in: &dayChanges)
+        #endif
     }
     var active: FocusSession? { data.snapshot.sessions.first(where: \.active) }
     var selected: Project? {
@@ -345,7 +371,11 @@ final class Studio: ObservableObject {
         var session = FocusSession(projectID: projectID, task: task.trimmed, tags: tags, duration: duration,
                                    started: now)
         if let p = projects.first(where: { $0.id == projectID }) { session.scene = captureScene(for: p) }
-        return commit(Change(session: session), recent: projectID)
+        let saved = commit(Change(session: session), recent: projectID)
+        #if os(macOS)
+        if saved && paws.current.seconds == 0 { firstFocus = (session.id, Date()) }
+        #endif
+        return saved
     }
     func changeSession(_ id: String, _ update: (inout FocusSession) -> Bool) -> Bool {
         guard let original = data.snapshot.sessions.first(where: { $0.id == id }) else { return false }

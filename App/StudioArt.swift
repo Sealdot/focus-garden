@@ -196,6 +196,82 @@ private struct Pixels {
 
 #if os(macOS)
 private extension Pixels {
+    // The front edge of the mat stays visible below both cat poses.
+    func pawRoom(_ art: BrewFrame) {
+        if art.decor.contains(.shelf) {
+            rect(13, 89, 23, 28, 0x584435)
+            rect(15, 91, 19, 23, 0x866343)
+            rect(12, 88, 25, 3, 0xCEA36E)
+            rect(13, 102, 22, 2, 0xC39568)
+            for (i, color) in [0xCB7761, 0xEEC77F, 0x6D9B8E, 0xAAB7CE].enumerated() {
+                let x = 16 + i * 4, y = 92 + i % 3
+                rect(x, y, 3, 102 - y, color)
+                rect(x, y + 2, 3, 1, 0xFFF0C3)
+            }
+            rect(26, 106, 6, 7, 0x8CA599)
+            rect(28, 108, 2, 1, 0xFFF0C3)
+        }
+        if art.decor.contains(.dusk) {
+            oval(111, 72, 13, 13, 0xFFDB8E)
+            oval(115, 71, 10, 10, 0x716589)
+            for (x, y) in [(103, 76), (128, 89), (57, 81)] {
+                rect(x, y-1, 1, 3, 0xFFE8AC)
+                rect(x-1, y, 3, 1, 0xFFE8AC)
+            }
+        }
+        let moss = art.decor.contains(.rug)
+        let edge = moss ? 0x315346 : 0x805042
+        let weave = moss ? 0x79A88B : 0xDA9166
+        if art.dailyStage > 0 || moss {
+            rect(60, 115, 68, 10, edge)
+            rect(64, 117, 61, 10, edge)
+            rect(62, 116, 64, 8, weave)
+            rect(65, 118, 59, 8, weave)
+            for x in [60, 126] {
+                for y in stride(from: 117, through: 124, by: 3) { rect(x, y, 3, 1, 0xF8DD9B) }
+            }
+        }
+        if art.dailyStage >= 4 {
+            poly([(102, 96), (107, 90), (126, 94), (131, 92), (129, 114), (124, 118), (107, 116)], 0x39585A)
+            poly([(105, 97), (108, 92), (125, 96), (129, 95), (127, 113), (123, 116), (107, 114)], 0x7DABA4)
+            rect(109, 94, 6, 2, 0xC6DBC1)
+            rect(116, 96, 7, 2, 0xC6DBC1)
+            rect(123, 100, 2, 10, 0x548581)
+        }
+    }
+
+    func pawKeepsakes(_ art: BrewFrame) {
+        let stage = art.dailyStage
+        guard stage > 0 else { return }
+        if stage >= 3 {
+            oval(65, 109, 13, 10, 0x87502F)
+            oval(66, 109, 11, 8, 0xE3A353)
+            rect(69, 110, 5, 1, 0xFFDD92)
+            for (x,y) in [(68,112), (73,111), (71,114), (75,114)] { rect(x, y, 2, 2, 0x74412B) }
+        }
+        if stage >= 5 {
+            let y = art.pose == .working ? 105 : 100
+            poly([(97,y+4),(101,y),(112,y),(118,y+4),(120,115),(99,117)], 0x873F37)
+            poly([(99,y+4),(102,y+1),(111,y+1),(116,y+5),(118,114),(100,115)], 0xC65B45)
+            rect(100, 111, 18, 2, 0xFFC477)
+            rect(103, y+2, 2, 13-(y-100), 0xF18C60)
+            rect(111, y+3, 2, 12-(y-100), 0xF18C60)
+            for x in stride(from: 101, to: 119, by: 4) { rect(x, 115, 2, 2, 0xFFDA88) }
+        }
+        let moss = art.decor.contains(.rug)
+        rect(68, 119, 54, 7, moss ? 0x31594D : 0x834536)
+        for i in 0..<max(1, stage-1) {
+            let x = 73 + 13 * i
+            let ink = stage == 1 ? (moss ? 0x89AE95 : 0xB87B61) : stage >= 5 ? 0xFFCE4C : 0xFFF0C2
+            rect(x, 121, 1, 2, ink)
+            rect(x+2, 120, 1, 2, ink)
+            rect(x+4, 120, 1, 2, ink)
+            rect(x+6, 121, 1, 2, ink)
+            rect(x+2, 123, 3, 2, ink)
+            rect(x+1, 124, 5, 1, ink)
+        }
+    }
+
     /// A glazed rim, clear gauge, matching saucer and hollow handle. Four three-pixel
     /// steps keep the liquid distinguishable even on a small, non-Retina display.
     func coffee(cup: BrewCup, level: Int, frame: Int) {
@@ -337,15 +413,26 @@ enum StudioPicture {
             context.setShouldAntialias(false)
             context.scaleBy(x: size.width / 125, y: size.height / 72)
             context.translateBy(x: -10, y: -55)
-            let p = Pixels(g: context, theme: .daylight)
+            let p = Pixels(g: context, theme: art.decor.contains(.dusk) ? .dusk : .daylight)
             let frame = art.frame
             let resting = art.pose == .working
             p.oval(50, 113, 78, 10, 0x8F7B60)
             p.oval(54, 114, 70, 8, 0xB98F6B)
+            p.pawRoom(art)
             p.plant(x: 20, base: 118, stage: art.growth)
             p.cat(coat: art.coat, resting: resting, frame: frame,
                   pleased: art.pose == .finished || art.pose == .pet || art.pose == .growth,
                   alert: art.pose == .focus)
+            // Stretch toward the first print with both forepaws, then settle
+            // back on the mat when the saved-session pose ends.
+            if art.dailyStage == 2 && (art.pose == .growth || art.pose == .finished) {
+                let reach = frame % 3
+                p.oval(71 - reach, 114, 16 + reach, 4, 0xF1DDB5)
+                p.oval(76 - reach, 117, 14 + reach, 3, 0xFBE5B9)
+                p.rect(73 - reach, 116, 1, 2, 0xBA946E)
+                p.rect(78 - reach, 118, 1, 2, 0xBA946E)
+            }
+            p.pawKeepsakes(art)
             p.charm(art.charm, resting: resting)
             p.coffee(cup: art.cup, level: art.level, frame: frame)
             switch art.pose {
@@ -370,7 +457,7 @@ enum StudioPicture {
                 p.rect(59, 91, 2, 2, 0xD9C9A0)
             case .accompany:
                 // A pencil beside the paw distinguishes desk work from idle waiting.
-                if art.level == 0 {
+                if art.level == 0 && art.dailyStage == 0 {
                     p.rect(70, 119, 15, 3, 0x88523E)
                     p.rect(72, 119, 10, 2, 0xE4AA54)
                     p.rect(82, 119, 2, 2, 0xEE9E8B)

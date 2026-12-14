@@ -109,7 +109,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private let studio: Studio
     private var captions: AnyCancellable?
-    private let paw = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: nil)
 
     init(studio: Studio) {
         self.studio = studio
@@ -121,25 +120,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         button.target = self
         button.action = #selector(toggle(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        paw?.isTemplate = true
-
-        // Published delivers before the setter returns. Always render the incoming
-        // values, including the language change on a paused or idle timer.
-        captions = Publishers.CombineLatest3(studio.$menuClockCaption,
-                                            CoffeeBreak.shared.$remaining,
-                                            AppLanguage.shared.$choice)
-            .sink { [weak self] caption, remaining, choice in
-                guard let self, let button = self.item.button else { return }
-                let english = choice.usesEnglish
-                let name = english ? "Focus Garden" : "时景"
-                let rest = remaining > 0 ? (english ? "Break " : "休 ") + clockText(remaining) : ""
-                let title = caption.isEmpty ? rest : caption
-                button.title = title
-                button.image = title.isEmpty ? self.paw : nil
-                button.imagePosition = title.isEmpty ? .imageOnly : .noImage
-                button.setAccessibilityLabel(title.isEmpty ? name : name + " · " + title)
-            }
+        captions = bindPawStatus(button, studio: studio)
     }
 
     @objc private func toggle(_ button: NSStatusBarButton) {

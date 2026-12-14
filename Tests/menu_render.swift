@@ -160,7 +160,7 @@ import Network
         let cup = BrewProgress.read(store, breakLeft: 0, at: Date())
         guard store.active?.id == first.id, store.active?.remaining(at: store.now) == 0,
               store.response == nil, cup.level == 3, cup.caption == (uiEnglish ? "Saving…" : "等待保存"),
-              store.growth == Studio.GrowthStats(), store.data.snapshot.rewards.isEmpty,
+              store.growth == Studio.GrowthStats(), store.paws.days.isEmpty, store.data.snapshot.rewards.isEmpty,
               store.data.pending == queued else {
             throw Failure("A failed settlement must stay pending with no growth or reward")
         }
@@ -170,7 +170,8 @@ import Network
               done.task == "Outline", done.note == "Page one", done.tags == ["draft"],
               let photo = done.scenePhoto, let file = store.fileURL(for: photo),
               try digest(Data(contentsOf: file)) == photo,
-              store.growth.investedSeconds == 60, store.data.pending.count == queued.count + 1,
+              store.growth.investedSeconds == 60, store.paws.invested(through: store.paws.today) == 60,
+              store.data.pending.count == queued.count + 1,
               store.data.snapshot.rewards.map(\.id) == [first.id],
               BrewProgress.read(store, breakLeft: 0, at: Date()).level == 4 else {
             throw Failure("Retry should settle the original session exactly once")

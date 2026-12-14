@@ -10,33 +10,43 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.2.0/FocusGarden-3.2.0-Mac.zip">Download for Mac</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.2.0">Release notes</a>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.3.0/FocusGarden-3.3.0-Mac.zip">Download for Mac</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.3.0">Release notes</a>
   · <a href="#install-on-mac">Install</a>
   · <a href="#build-locally">Build from source</a>
 </p>
 
-<p align="center">3.2.0 · macOS 14 or later · Apple silicon and Intel · English and Simplified Chinese</p>
+<p align="center">3.3.0 · macOS 14 or later · Apple silicon and Intel · English and Simplified Chinese</p>
 
 <p align="center">
-  <img src="docs/screenshots/menu.png" width="314" alt="Paw menu with 11 minutes and 39 seconds left, a half-full cup and a calico cat">
+  <img src="docs/screenshots/paws-27.png" width="265" alt="A first paw after 27 minutes, with 23 minutes to the next print">
   &nbsp;
-  <img src="docs/screenshots/focusing.png" width="354" alt="Studio showing the same active session with a larger timer and progress bar">
+  <img src="docs/screenshots/paw-calendar.png" width="413" alt="A month of paw prints, the selected day's tasks and its weekly report">
 </p>
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.2.0/FocusGarden-3.2.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.3.0/FocusGarden-3.3.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Start focus** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.2.0/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.3.0/SHA256SUMS.txt).
 
-## What changed in 3.2
+## New in 3.3 · Daily paw prints
+
+**See today’s progress.** The idle menu bar shows a paw and your saved time. A running timer takes priority. Choose **Desktop → Icon only when idle** to hide the total.
+
+**Fill the mat together.** Every 25 minutes of saved focus earns a print, even across shorter sessions. The cat gets a cookie at 50 minutes, a cushion at 75 and a blanket at 100. Additional minutes keep counting. Select **Paw calendar** to revisit any day or view the week.
+
+**Decorate the desk.** Choose a moss rug after 30 minutes of lifetime focus, a bookcase at 3 hours or a twilight theme at 6 hours. Combine any unlocked items in **Style**.
+
+[Read about daily totals, milestones and the calendar](docs/daily-paws.md)
+
+## Working in Studio
 
 **One click from the menu to Studio.** Choosing **Open Studio** closes the menu and brings back the same window, including when it was minimized. The menu opens again on the next click.
 
-**Two simple views.** Studio opens on **Focus**. Click the digits to change the timer and add a task if you like. **History** automatically records time spent, excluding pauses. End early and those minutes still count. Open any session to write a note or plan your next step.
+**Focus and history.** Studio opens on **Focus**. Click the digits to change the timer and add a task if you like. **History** automatically records time spent, excluding pauses. End early and those minutes still count. Open any session to write a note or plan your next step.
 
 | Focus | History |
 | :---: | :---: |
@@ -106,7 +116,7 @@ Tests/check_mac.sh
 python3 -m unittest discover -s Tests -p 'test_server*.py' -v
 ```
 
-The Mac suite runs an isolated client, checks the clock and companion, drives native controls in both languages, times a real 30-second session and builds a universal release. See the [3.2 test results](docs/studio-3.2.md#release-verification).
+The Mac suite runs an isolated client, checks the clock and companion, drives native controls in both languages, times a real 30-second session and builds a universal release. See the [3.3 verification notes](docs/daily-paws.md#verification).
 
 ### Data and optional sync
 
@@ -124,7 +134,7 @@ Open **Studio → More → Sync and library** and use the loopback address `http
 
 ## Design and validation
 
-The [3.2 notes](docs/studio-3.2.md) update the Mac workflow. The following documents capture the earlier 3.1 research, design and verification baseline.
+Read about [daily paw prints in 3.3](docs/daily-paws.md) and the [Studio workflow in 3.2](docs/studio-3.2.md). The following documents capture the earlier 3.1 research, design and verification baseline.
 
 | Document | What to look for |
 | --- | --- |
