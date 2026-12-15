@@ -75,6 +75,7 @@ struct MenuContent: View {
     @ObservedObject private var companion = DesktopCompanion.shared
     @ObservedObject private var language = AppLanguage.shared
     @ObservedObject private var style = BrewStyle.shared
+    @ObservedObject private var weather = LocalWeather.shared
     @ObservedObject private var rest = CoffeeBreak.shared
     @State private var settings = false
     @State private var dressing: Bool
@@ -355,6 +356,44 @@ struct MenuContent: View {
         }
     }
 
+    @ViewBuilder private var skyControls: some View {
+        Toggle(isOn: Binding(get: { style.showDayCycle }, set: { on in
+            style.showDayCycle = on
+            if !on { weather.setEnabled(false) }
+        })) {
+            HStack {
+                Label(tr("昼夜动效", "Day & night"), systemImage: "sun.horizon")
+                Spacer()
+                if let sky = DeskSky.scene(at: Date(), enabled: style.showDayCycle, moving: false,
+                                           focusing: false, site: weather.site) {
+                    Text(sky.phaseName).font(.caption).foregroundStyle(muted)
+                }
+            }
+        }
+        .toggleStyle(.switch).controlSize(.small)
+        .accessibilityLabel(tr("昼夜动效", "Day & night"))
+        .help(tr("关闭后也会停止定位和天气更新", "Turning this off also stops location and weather updates"))
+        .accessibilityIdentifier("style.dayCycle")
+        if style.showDayCycle {
+            HStack {
+                Toggle(tr("本地天气", "Local weather"), isOn: Binding(
+                    get: { weather.enabled }, set: { weather.setEnabled($0) }
+                ))
+                .toggleStyle(.checkbox)
+                .disabled(companion.petHidden && !weather.enabled)
+                .accessibilityIdentifier("style.localWeather")
+                Spacer(minLength: 4)
+                Text(companion.petHidden ? tr("桌宠已隐藏", "Pet hidden") : weather.summary)
+                    .font(.caption).foregroundStyle(muted)
+            }
+            HStack(spacing: 3) {
+                Text(tr("仅在开启后发送大致位置给", "When on, send approx. location to"))
+                Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
+            }
+            .font(.caption).foregroundStyle(muted)
+        }
+    }
+
     @ViewBuilder private func wardrobe(invested: Int) -> some View {
         HStack {
             Button { dressing = false } label: {
@@ -371,6 +410,7 @@ struct MenuContent: View {
                 style.charm = .none
                 style.decorations = []
                 style.showDayCycle = true
+                weather.setEnabled(false)
             }.font(.callout).foregroundStyle(tint)
         }
         scene {
@@ -410,17 +450,9 @@ struct MenuContent: View {
                     .id("cup." + language.choice.rawValue)
             }
         }
-        Toggle(isOn: $style.showDayCycle) {
-            HStack {
-                Label(tr("昼夜动效", "Day & night"), systemImage: "sun.horizon")
-                Spacer()
-                Text(tr("跟随本机时间", "Local time")).font(.caption).foregroundStyle(muted)
-            }
+        VStack(alignment: .leading, spacing: 7) {
+            skyControls
         }
-        .toggleStyle(.switch).controlSize(.small)
-        .accessibilityLabel(tr("昼夜动效", "Day & night"))
-        .help(tr("跟随本机时间切换晨光、晴昼、晚霞和星夜", "Follow local time from dawn to starlight"))
-        .accessibilityIdentifier("style.dayCycle")
         Divider()
         HStack {
             Text(tr("成长饰品", "Charms")).font(.headline)

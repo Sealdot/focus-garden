@@ -12,6 +12,7 @@
 <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 <key>LSUIElement</key><true/>
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+<key>NSLocationUsageDescription</key><string>开启本地天气后，时景用大致位置计算日月轨迹，并向 Open-Meteo 发送取整到 0.1° 的经纬度来获取天气。专注记录不会发送。</string>
 <key>NSAppleEventsUsageDescription</key><string>仅当你开启网站提醒时，时景读取前台浏览器当前标签页地址，在本机匹配你指定的域名，不保存浏览记录。</string>
 <key>NSLocalNetworkUsageDescription</key><string>时景需要连接你 Mac 上的同步服务，让 iPhone 和 Mac 接续同一场专注。</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>

@@ -11,30 +11,28 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.4.2/FocusGarden-3.4.2-Mac.zip">Download for Mac · 下载</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.4.2">What's new</a>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.4.3/FocusGarden-3.4.3-Mac.zip">Download for Mac · 下载</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.4.3">What's new</a>
   · <a href="docs/focus-companion.md">中文使用指南</a>
   · <a href="#install-on-mac">Install</a>
   · <a href="#build-locally">Build from source</a>
 </p>
 
-<p align="center">3.4.2 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
+<p align="center">3.4.3 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
 
 <p align="center">
-  <a href="docs/screenshots/companion/app-icon-3.4.2.png">See the new Mac icon · 查看新旧图标对比</a>
+  <img src="docs/screenshots/companion/local-sky.png" width="750" alt="The same cat at sunrise, noon and sunset, in rain, snow and a thunderstorm, then under first quarter, full and last quarter moons">
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/companion/day-cycle.gif" width="720" alt="The same desktop cat at dawn, in daylight, at sunset and under the stars">
-</p>
+## Local skies · 桌宠天气与月相
 
-## Day &amp; night · 昼夜陪伴
+**Paw menu → Style → Local weather** follows your approximate location after you allow access. The Sun and Moon rise and set independently. You might spot both over your coffee at noon. Distance changes the size of each disk slightly, and the illuminated part of the Moon changes through the month. The picture above uses a sample location and simulated weather on different wallpapers.
 
-Pink clouds drift past your first cup of coffee. By sunset, two birds fly over the cat. After 7 pm, stars twinkle beside a crescent moon. The sky follows your Mac’s local clock, with no location access or weather service. The colored backgrounds above illustrate different wallpapers. The cat stays on your own desktop.
+**Local weather is off by default.** When enabled, the Mac sends coordinates rounded to 0.1° to [Open-Meteo](https://open-meteo.com/) about every 20 minutes while the pet is shown. The app keeps coordinates in memory only. Weather data is adapted into pixel art under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the provider’s [terms and privacy information](https://open-meteo.com/en/terms) for logging and non-commercial API use.
 
-**Paw menu → Style → Day & night** turns the sky on or off. It starts on and remembers your choice on this Mac. During focus, the sky moves at half speed. Low Power Mode and Reduce Motion keep the sky still.
+Without location, the sky follows the local clock and the Moon still follows the date. **Day & night** starts on. Turning it off also switches off weather. Low Power Mode and Reduce Motion freeze the animation while positions continue to update.
 
-晨云、晴昼、晚霞和星月随本机时间切换。点击状态栏爪印，进入[「装扮 → 昼夜动效」](docs/screenshots/companion/day-cycle-settings.png)即可关闭。你的壁纸、咖啡杯和爪印都保持原样。
+点击[爪印 → 装扮 → 本地天气](docs/screenshots/companion/local-sky-settings.png)，允许定位后即可看到当地天空。日月各自升落，月相随日期变化。天气默认关闭，未授权时仍可离线使用。[查看更新频率、隐私和使用说明](docs/focus-companion.md#桌宠天气与月相)。
 
 ## Pick up the last paragraph
 
@@ -62,11 +60,11 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.4.2/FocusGarden-3.4.2-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.4.3/FocusGarden-3.4.3-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Start** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.4.2/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.4.3/SHA256SUMS.txt).
 
 ## Daily paw prints
 
