@@ -158,6 +158,7 @@ struct DesktopPetView: View {
     var isPreview = false
     @ObservedObject private var language = AppLanguage.shared
     @ObservedObject private var style = BrewStyle.shared
+    @ObservedObject private var weather = LocalWeather.shared
     @ObservedObject private var rest = CoffeeBreak.shared
     @State private var expiredResponse: Date?
     @State private var stillDate = Date()
@@ -204,8 +205,7 @@ struct DesktopPetView: View {
             guard let response = studio.response else { return nil }
             return day.reaction(for: response.session)
         }()
-        // A static preview still changes at the four local boundaries. The
-        // existing visibility and power-aware timeline drives all moving pixels.
+        // A static preview still needs occasional updates as the bodies rise and set.
         let staticSky = style.showDayCycle && visible && !animated
         TimelineView(.animation(minimumInterval: lowPower ? 3 : 0.8, paused: !animated)) { tick in
             let date = Date()
@@ -216,9 +216,11 @@ struct DesktopPetView: View {
                                 pose: pose, frame: StudioArt.frame(at: tick.date, animated: animated),
                                 growth: growth.stage, cup: style.cup,
                                 charm: style.equipped(invested: growth.investedSeconds), level: progress.level,
-                                dailyStage: day.stage, decor: decor)
+                                dailyStage: day.stage, decor: decor, liveSky: style.showDayCycle)
             let sky = DeskSky.scene(at: staticSky ? stillDate : date, enabled: style.showDayCycle,
-                                    moving: animated && !lowPower, focusing: studio.active != nil)
+                                    moving: animated && !lowPower, focusing: studio.active != nil,
+                                    site: weather.site, weather: weather.reading?.condition(at: date))
+            let skyDetail = sky.map { " · " + [$0.weather?.name, $0.phaseName].compactMap { $0 }.joined(separator: " · ") } ?? ""
             let cup = style.cup.title + tr("杯，", " cup, ")
             let detail = art.charm.title + tr("，", ", ") + String(art.level * 25) + "%"
             Canvas { context, size in
@@ -244,7 +246,7 @@ struct DesktopPetView: View {
             }
             .accessibilityElement()
             .accessibilityLabel(style.name(fallback: studio.personalProject?.cat) + tr("，", ", ") + progress.caption)
-            .accessibilityValue(cup + detail + " · " + day.countText + (message.map { " · " + $0 } ?? ""))
+            .accessibilityValue(cup + detail + " · " + day.countText + skyDetail + (message.map { " · " + $0 } ?? ""))
         }
         .aspectRatio(PetMetrics.grid.width / PetMetrics.grid.height, contentMode: .fit)
         .background(CompanionVisibilityProbe(visible: $visible))
@@ -261,7 +263,9 @@ struct DesktopPetView: View {
             if staticSky { stillDate = Date() }
         }
         .task(id: staticSky ? stillDate : nil) {
-            guard staticSky, let next = DeskSky.Period.nextChange(after: stillDate) else { return }
+            guard staticSky else { return }
+            let refresh = stillDate.addingTimeInterval(180)
+            let next = min(refresh, DeskSky.Period.nextChange(after: stillDate) ?? refresh)
             do { try await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow))) }
             catch { return }
             stillDate = Date()
@@ -331,6 +335,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     func attach(_ studio: Studio) {
         guard self.studio == nil else { return }
         self.studio = studio
+        if !petHidden && BrewStyle.shared.showDayCycle { LocalWeather.shared.start() }
         ensureWindow()
         observers = [
             NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
@@ -466,6 +471,8 @@ final class DesktopCompanion: NSObject, ObservableObject {
 
     func setPetHidden(_ hide: Bool) {
         petHidden = hide
+        if hide { LocalWeather.shared.stop() }
+        else if BrewStyle.shared.showDayCycle { LocalWeather.shared.start() }
         LibraryProfile.defaults.set(hide, forKey: Keys.hidden)
         if hide { window?.orderOut(nil) } else { window?.orderFrontRegardless(); reclaim() }
         syncPointerPass()

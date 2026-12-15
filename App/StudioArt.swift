@@ -196,103 +196,151 @@ private struct Pixels {
 
 #if os(macOS)
 private extension Pixels {
-    /// Draw above the plant and the steam, leaving the top strip for status
-    /// bubbles. The unlocked Twilight scene already supplies a moon and stars.
-    func sky(_ sky: DeskSky, twilight: Bool) {
+    /// A day can show both bodies, or neither. Keep every mark inside the
+    /// transparent strip between the status bubble and the cat.
+    func sky(_ sky: DeskSky) {
         let step = sky.step
         let drift = 4 - abs(8 - step)
-        let x = 113, y = 77
+        let sun = sky.position.sun, moon = sky.position.moon
+        let lowSun = sky.period == .dawn || sky.period == .sunset
+        let night = sky.period == .night
+        let weather = sky.weather
+        let cloudy = weather != nil && weather != .clear && weather != .partlyCloudy
+        let moonVisible = moon.visible && sky.position.illumination > 0.01
+        let left = (sun.visible ? sun.x : moonVisible ? moon.x : 100) > 70 ? 22 : 98
 
-        func cloud(_ left: Int, _ base: Int, _ edge: Int, _ shade: Int, _ light: Int) {
-            rect(left, base, 26, 2, edge)
-            rect(left + 3, base - 3, 19, 4, edge)
-            rect(left + 8, base - 6, 9, 4, edge)
-            rect(left + 10, base - 7, 5, 1, edge)
-            rect(left + 1, base - 1, 23, 2, shade)
-            rect(left + 4, base - 3, 16, 3, light)
-            rect(left + 8, base - 5, 9, 4, light)
-            rect(left + 10, base - 6, 5, 1, light)
-            rect(left + 17, base - 2, 5, 2, shade)
-            rect(left - 4, base + 1, 3, 1, shade)
+        func cloud(_ x: Int, _ y: Int, _ edge: Int, _ shade: Int, _ light: Int) {
+            rect(x, y, 26, 2, edge)
+            rect(x + 3, y - 3, 19, 4, edge)
+            rect(x + 8, y - 6, 9, 4, edge)
+            rect(x + 10, y - 7, 5, 1, edge)
+            rect(x + 1, y - 1, 23, 2, shade)
+            rect(x + 4, y - 3, 16, 3, light)
+            rect(x + 8, y - 5, 9, 4, light)
+            rect(x + 10, y - 6, 5, 1, light)
+            rect(x + 17, y - 2, 5, 2, shade)
+            rect(x - 4, y + 1, 3, 1, shade)
         }
-        func sparkle(_ cx: Int, _ cy: Int, offset: Int, color: Int) {
+        func sparkle(_ cx: Int, _ cy: Int, _ offset: Int, _ color: Int) {
             let beat = abs(8 - (step + offset) % 16)
             let size = beat < 2 ? 2 : beat < 5 ? 1 : 0
             rect(cx - size, cy, size * 2 + 1, 1, color)
             rect(cx, cy - size, 1, size * 2 + 1, color)
             if size > 0 { rect(cx, cy, 1, 1, 0xFFF9DB) }
         }
-        switch sky.period {
-        case .dawn:
-            cloud(21 + drift, 81, 0xB78382, 0xF5B99D, 0xFFE1B8)
-            rect(51 + drift, 79, 8, 1, 0xEFB7A3)
-            guard !twilight else { return }
-            let rise = drift / 3
-            oval(x - 7, y - 4 - rise, 14, 13, 0xD88459)
-            oval(x - 6, y - 3 - rise, 12, 11, 0xFFC367)
-            oval(x - 4, y - 2 - rise, 8, 6, 0xFFED9D)
-            cloud(x - 9 - drift / 2, y + 7, 0xCD8973, 0xFFC7A3, 0xFFF0C6)
-            sparkle(92, 75, offset: 5, color: 0xFFBE75)
-        case .day:
-            cloud(21 + drift, 80, 0x749DA9, 0xB1D5DC, 0xFFFAE7)
-            rect(51 + drift, 79, 5, 1, 0x98C0CE)
-            rect(61 - drift / 2, 72, 8, 1, 0xB1D5DC)
-            rect(63 - drift / 2, 71, 4, 1, 0xFFF7D9)
-            guard !twilight else { return }
-            let spread = drift > 1 ? 9 : 8
-            for sign in [-1, 1] {
-                rect(x + sign * spread, y - 1, 1, 3, 0xECA542)
-                rect(x - 1, y + sign * spread, 3, 1, 0xECA542)
-                for other in [-1, 1] {
-                    rect(x + sign * 6, y + other * 6, 1, 1, 0xF9BE54)
+
+        if !cloudy {
+            if night {
+                for (i, x) in [20, 37, 52, 70, 86, 103, 122].enumerated() {
+                    if moonVisible && abs(x - moon.x) < 10 { continue }
+                    sparkle(x, [79, 70, 76, 82, 71, 80, 74][i], i * 5, i % 2 == 0 ? 0xEEC977 : 0x91B9DE)
                 }
+            } else if sky.period == .sunset {
+                for i in 0...1 {
+                    let x = left + drift + 3 + i * 14, y = 78 - i * 5
+                    let dy = (step / 2 + i) % 2 == 0 ? -2 : 0
+                    rect(x - 1, y, 3, 1, 0x704D59)
+                    for sign in [-1, 1] {
+                        rect(x + 2 * sign, y - 1, 1, 2, 0x704D59)
+                        rect(x + 3 * sign - 1, y + dy, 3, 1, 0x704D59)
+                    }
+                }
+                rect(left - 3 + drift, 83, 26, 1, 0xD88072)
+                rect(left + 7 + drift, 82, 17, 1, 0xFFB087)
+            } else if weather != .clear && weather != .partlyCloudy {
+                if lowSun {
+                    cloud(left + drift, 80, 0xB78382, 0xF5B99D, 0xFFE1B8)
+                } else {
+                    cloud(left + drift, 79, 0x749DA9, 0xB1D5DC, 0xFFFAE7)
+                }
+            } else if weather == .clear {
+                sparkle(left + 3, 78, 1, 0xF1B566)
+                sparkle(left + 17, 73, 8, 0xFFF2AF)
             }
-            oval(x - 6, y - 6, 13, 13, 0xCE813E)
-            oval(x - 5, y - 5, 11, 11, 0xF9BE46)
-            oval(x - 4, y - 4, 9, 8, 0xFFE37C)
-            rect(x - 3, y - 3, 3, 2, 0xFFF1AF)
-        case .sunset:
-            func bird(_ bx: Int, _ by: Int, lift: Bool) {
-                let dy = lift ? -2 : 0
-                rect(bx - 1, by, 3, 1, 0x704D59)
+
+            if sun.visible {
+                let x = sun.x, y = sun.y, diameter = sun.diameter
+                let l = x - diameter / 2, top = y - diameter / 2
+                let spread = diameter / 2 + (drift > 1 ? 3 : 2)
                 for sign in [-1, 1] {
-                    rect(bx + 2 * sign, by - 1, 1, 2, 0x704D59)
-                    rect(bx + 3 * sign - 1, by + dy, 3, 1, 0x704D59)
+                    rect(x + sign * spread, y - 1, 1, 3, 0xECA542)
+                    rect(x - 1, y + sign * spread, 3, 1, 0xECA542)
+                }
+                oval(l, top, diameter, diameter, lowSun ? 0xB65E46 : 0xCE813E)
+                oval(l + 1, top + 1, diameter - 2, diameter - 2, lowSun ? 0xF18754 : 0xF9BE46)
+                oval(l + 2, top + 2, diameter - 4, diameter - 5, lowSun ? 0xFFB464 : 0xFFE37C)
+                rect(l + 4, top + 3, 4, 2, 0xFFF1AF)
+                if lowSun {
+                    rect(x - 10 + drift, y + 4, 17, 2, 0xF9B08F)
+                    rect(x - 3 - drift, y + 7, 12, 1, 0xC67276)
                 }
             }
-            bird(28 + drift, 78, lift: step % 4 < 2)
-            bird(43 + drift, 74, lift: step % 4 >= 2)
-            rect(16 + drift, 84, 23, 1, 0xD88072)
-            rect(27 + drift, 83, 17, 1, 0xFFB087)
-            rect(47 + drift, 83, 6, 1, 0xF49D73)
-            guard !twilight else { return }
-            oval(x - 7, y - 6, 15, 15, 0xAB5656)
-            oval(x - 6, y - 5, 13, 13, 0xE9734F)
-            oval(x - 5, y - 5, 11, 9, 0xFFA059)
-            rect(x - 5, y - 2, 11, 2, 0xFFD08C)
-            rect(98 - drift, 80, 18, 2, 0xF9B08F)
-            rect(112 - drift, 82, 15, 2, 0xBC6574)
-            rect(103, 84, 19, 2, 0x98627B)
-            rect(107, 86, 11, 1, 0xE99277)
-        case .night:
-            sparkle(22, 80, offset: 0, color: 0xEEC977)
-            sparkle(34, 72, offset: 5, color: 0x91B9DE)
-            sparkle(48, 77, offset: 10, color: 0xF2C16F)
-            sparkle(71, 82, offset: 3, color: 0xA29FDA)
-            sparkle(85, 71, offset: 13, color: 0x9DBCE4)
-            guard !twilight else { return }
-            // A stepped crescent with a transparent cutout on any wallpaper.
-            let rows = [(5, 9), (3, 7), (2, 6), (1, 5), (1, 5), (0, 5), (0, 5),
-                        (0, 6), (0, 7), (1, 9), (1, 15), (2, 14), (3, 13), (5, 11)]
-            for (row, span) in rows.enumerated() {
-                let (l, r) = span
-                rect(x - 7 + l, y - 6 + row, r - l, 1, 0xB78155)
-                if row < 13 {
-                    rect(x - 6 + l, y - 6 + row, r - l - 1, 1, row < 10 ? 0xFFEDAB : 0xF4C473)
+            if moonVisible { lunarDisk(sky.position) }
+        }
+
+        switch weather {
+        case .partlyCloudy:
+            let cx = sun.visible ? sun.x : moonVisible ? moon.x : 72
+            cloud(min(103, max(20, cx + (cx < 72 ? 5 : -30))) + drift, 83,
+                  0x7391A6, 0xB5D0DE, night ? 0xC3C5EB : 0xFFF6E0)
+        case .fog:
+            for row in 0..<4 {
+                let x = 20 + row * 6 + (row % 2 == 0 ? drift : -drift)
+                rect(x, 71 + row * 4, 36, 2, row % 2 == 0 ? 0x9EB5C3 : 0xDCE7E7)
+                rect(x + 46, 71 + row * 4, 32 - row * 4, 2, 0xBED0CF)
+            }
+        case .rain, .storm, .snow, .overcast:
+            let storm = weather == .storm, snow = weather == .snow
+            let light = snow ? 0xF0F7FA : storm ? 0x8990B6 : 0xB1C8D3
+            for (i, x) in [22, 60, 98].enumerated() {
+                let y = i == 1 ? 73 : 76
+                let base = x + drift / 2
+                cloud(base, y, 0x52677F, storm ? 0x6F7697 : 0x85A4B9, light)
+                if weather == .overcast {
+                    rect(base - 3 + drift, y + 4, 21, 1, 0x90ABBA)
+                } else if storm && i == 1 {
+                    poly([(base+12,y+2),(base+17,y+2),(base+14,y+6),(base+18,y+6),
+                          (base+10,y+14),(base+12,y+8),(base+8,y+8)], 0xF8B745)
+                    rect(base + 12, y + 4, 2, 3, 0xFFF2AE)
+                } else {
+                    for j in 0..<3 {
+                        let fall = (step + i * 3 + j * 5) % 8
+                        let px = base + j * 9 + 3 + (snow ? drift / 2 : -fall / 3)
+                        let py = y + 3 + fall
+                        if snow {
+                            rect(px - 1, py, 3, 1, 0x8FC5E4)
+                            rect(px, py - 1, 1, 3, 0xFFFDF3)
+                        } else {
+                            rect(px, py, 1, 2, 0x4F92C5)
+                            rect(px - 1, py + 1, 1, 1, 0x92D9F1)
+                        }
+                    }
                 }
             }
-            sparkle(119, 74, offset: 7, color: 0xFFC962)
-            sparkle(127, 81, offset: 2, color: 0x9AB9EA)
+        default: break
+        }
+    }
+
+    /// Intersect the visible sphere with the illuminated hemisphere. Keep the
+    /// unlit pixels transparent so the real wallpaper shows through the crescent.
+    func lunarDisk(_ position: SkyPosition) {
+        let moon = position.moon, diameter = moon.diameter
+        let radius = Double(diameter) * 0.5
+        let towardViewer = 2 * position.illumination - 1
+        let transverse = sqrt(max(0, 1 - towardViewer * towardViewer))
+        let lx = cos(position.lightAngle) * transverse
+        let ly = sin(position.lightAngle) * transverse
+        for row in 0..<diameter {
+            let y = (radius - Double(row) - 0.5) / radius
+            for column in 0..<diameter {
+                let x = (Double(column) + 0.5 - radius) / radius
+                let depth = 1 - x*x - y*y
+                guard depth >= 0 else { continue }
+                let light = lx*x + ly*y + towardViewer * sqrt(depth)
+                guard light > 0 else { continue }
+                let color = depth < 0.22 ? 0xC6955A : light < 0.18 || y < -0.42 ? 0xF6C978 : 0xFFF0B2
+                rect(moon.x - diameter / 2 + column, moon.y - diameter / 2 + row, 1, 1, color)
+            }
         }
     }
 
@@ -311,7 +359,7 @@ private extension Pixels {
             rect(26, 106, 6, 7, 0x8CA599)
             rect(28, 108, 2, 1, 0xFFF0C3)
         }
-        if art.decor.contains(.dusk) {
+        if art.decor.contains(.dusk) && !art.liveSky {
             oval(111, 72, 13, 13, 0xFFDB8E)
             oval(115, 71, 10, 10, 0x716589)
             for (x, y) in [(103, 76), (128, 89), (57, 81)] {
@@ -516,7 +564,7 @@ enum StudioPicture {
             let p = Pixels(g: context, theme: art.decor.contains(.dusk) ? .dusk : .daylight)
             // Only live views pass a sky. Pointer masks, calendar snapshots
             // and saved pictures retain their original geometry and pixels.
-            if let sky { p.sky(sky, twilight: art.decor.contains(.dusk)) }
+            if let sky { p.sky(sky) }
             let frame = art.frame
             let resting = art.pose == .working
             p.oval(50, 113, 78, 10, 0x8F7B60)

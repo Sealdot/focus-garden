@@ -130,13 +130,41 @@ struct DeskSky: Equatable {
 
     let period: Period
     let step: Int
+    let position: SkyPosition
+    let weather: SkyWeather?
+
+    var phaseName: String {
+        let lit = position.illumination
+        if lit < 0.015 { return tr("新月", "New moon") }
+        if lit > 0.985 { return tr("满月", "Full moon") }
+        if abs(lit - 0.5) < 0.055 {
+            return position.waxing ? tr("上弦月", "First quarter") : tr("下弦月", "Last quarter")
+        }
+        if lit < 0.5 {
+            return position.waxing ? tr("蛾眉月", "Waxing crescent") : tr("残月", "Waning crescent")
+        }
+        return position.waxing ? tr("盈凸月", "Waxing gibbous") : tr("亏凸月", "Waning gibbous")
+    }
 
     static func scene(at date: Date, enabled: Bool, moving: Bool, focusing: Bool,
-                      calendar: Calendar = .autoupdatingCurrent) -> Self? {
+                      calendar: Calendar = .autoupdatingCurrent,
+                      site: SkySite? = nil, weather: SkyWeather? = nil) -> Self? {
         guard enabled else { return nil }
         let interval = focusing ? 1.6 : 0.8
         let step = moving ? Int(floor(date.timeIntervalSince1970 / interval)) % 16 : 0
-        return Self(period: .at(date, in: calendar), step: (step + 16) % 16)
+        let minute = Date(timeIntervalSince1970: floor(date.timeIntervalSince1970 / 60) * 60)
+        let position = SkyPosition(at: minute, site: site, timeZone: calendar.timeZone)
+        let period: Period
+        if site == nil {
+            period = .at(date, in: calendar)
+        } else if position.sun.altitude < -6 {
+            period = .night
+        } else if position.sun.altitude < 8 {
+            period = position.sun.east >= 0 ? .dawn : .sunset
+        } else {
+            period = .day
+        }
+        return Self(period: period, step: (step + 16) % 16, position: position, weather: weather)
     }
 }
 
@@ -151,6 +179,7 @@ struct BrewFrame: Equatable {
     var level: Int = 0
     var dailyStage = 0
     var decor = Set<PawDecor>()
+    var liveSky = false // Exclude the fixed Twilight moon from both the live art and its hit mask.
 }
 
 struct BrewPreview: View {

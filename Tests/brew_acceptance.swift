@@ -1,5 +1,6 @@
 #if ACCEPTANCE && os(macOS)
 import AppKit
+import CoreLocation
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -12,6 +13,8 @@ import UniformTypeIdentifiers
         try progress()
         try artwork()
         try dayCycle()
+        try localSky()
+        try weatherAccess()
     }
 
     private static func preferences() throws {
@@ -24,6 +27,12 @@ import UniformTypeIdentifiers
             other.removePersistentDomain(forName: suite + ".second")
         }
         let style = BrewStyle(defaults: defaults)
+        let weather = LocalWeather(defaults: defaults)
+        weather.start()
+        try expect(!weather.enabled && weather.site == nil && weather.status == .idle,
+                   "No location or network on first launch")
+        weather.setEnabled(false)
+        try expect(!LocalWeather(defaults: defaults).enabled, "Weather opt-out retained")
         try expect(style.name(fallback: "Miso") == "Miso" && style.cup == .clay && style.coat == nil &&
                    style.charm == .none, "Style defaults")
         try expect(style.showDayCycle, "Enabled initially")
@@ -188,11 +197,14 @@ import UniformTypeIdentifiers
         for twilight in [false, true] {
             var themed = art
             if twilight { themed.decor = [.dusk, .rug, .shelf] }
+            themed.liveSky = true
             let mask = PetMetrics.silhouette(art: themed)
             var starts = Set<Data>()
             for period in DeskSky.Period.allCases {
-                let first = try render(themed, sky: .init(period: period, step: 0))
-                let later = try render(themed, sky: .init(period: period, step: 7))
+                let sample = midnight.addingTimeInterval(Double(period.rawValue * 3600))
+                let position = SkyPosition(at: sample, site: nil, timeZone: cal.timeZone)
+                let first = try render(themed, sky: .init(period: period, step: 0, position: position, weather: nil))
+                let later = try render(themed, sky: .init(period: period, step: 7, position: position, weather: nil))
                 try expect(first != later, "Still frames during \(period)")
                 starts.insert(first)
                 try expect(PetMetrics.silhouette(art: themed) == mask, "Effect changed hit areas")
@@ -200,6 +212,144 @@ import UniformTypeIdentifiers
             try expect(starts.count == 4, "Local periods must be visually distinct")
         }
         print("PASS day cycle: four boundaries, midnight, timezone, DST, reduced motion, focus speed, original pixels and Twilight")
+    }
+
+    /// No system location prompt, user coordinates or network in this test.
+    private final class TestLocation: CLLocationManager {
+        var permission: CLAuthorizationStatus = .notDetermined
+        var requests = 0
+        override var authorizationStatus: CLAuthorizationStatus { permission }
+        override func requestLocation() { requests += 1 }
+        override func stopUpdatingLocation() {}
+    }
+
+    private static func weatherAccess() throws {
+        let expect = Companion30Acceptance.require
+        let suite = "studio.weather.qa." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let source = TestLocation()
+        var sent = [SkySite]()
+        var offline = false
+        let weather = LocalWeather(defaults: defaults, makeManager: { source }, fetch: { site in
+            sent.append(site)
+            if offline { throw URLError(.notConnectedToInternet) }
+            let json = #"{"current":{"time":\#(Int(Date().timeIntervalSince1970)),"weather_code":71}}"#
+            return try JSONDecoder().decode(WeatherReading.self, from: Data(json.utf8))
+        })
+        defer { weather.stop() }
+        func waitForUpdate() {
+            let deadline = Date().addingTimeInterval(1)
+            while weather.status == .loading, Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+        }
+        let fix = CLLocation(latitude: -33.8688, longitude: 151.2093)
+        let cell = SkySite(latitude: -33.9, longitude: 151.2)!
+        weather.start()
+        try expect(source.requests == 0, "No request without consent")
+        weather.setEnabled(true)
+        try expect(source.requests == 1 && weather.status == .locating, "Explicit opt-in")
+        source.permission = .denied
+        weather.locationManagerDidChangeAuthorization(source)
+        weather.locationManager(source, didUpdateLocations: [fix])
+        try expect(weather.status == .denied && weather.site == nil && sent.isEmpty, "Denied and late fix")
+        source.permission = .authorizedAlways
+        weather.locationManagerDidChangeAuthorization(source)
+        weather.locationManager(source, didUpdateLocations: [fix])
+        waitForUpdate()
+        try expect(weather.status == .ready && sent == [cell] && weather.site == cell &&
+                   weather.reading?.condition(at: Date()) == .snow, "Rounded fix to weather")
+        source.permission = .denied
+        weather.locationManagerDidChangeAuthorization(source)
+        try expect(weather.site == nil && weather.reading == nil, "Revocation clears the location and sky")
+        offline = true
+        source.permission = .authorizedAlways
+        weather.locationManagerDidChangeAuthorization(source)
+        weather.locationManager(source, didUpdateLocations: [fix])
+        waitForUpdate()
+        try expect(weather.status == .offline && weather.reading == nil && weather.site == cell,
+                   "A weather outage preserves local astronomy")
+        weather.stop()
+        let requests = source.requests
+        source.permission = .notDetermined
+        weather.start()
+        try expect(!weather.enabled && source.requests == requests, "Permission reset must not re-prompt on restore")
+        source.permission = .authorizedAlways
+        weather.setEnabled(true)
+        weather.locationManager(source, didUpdateLocations: [fix])
+        weather.setEnabled(false)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        try expect(weather.site == nil && weather.reading == nil && sent.count == 2 &&
+                   !LocalWeather(defaults: defaults).enabled, "Opt-out cancels queued requests and survives relaunch")
+        print("PASS weather consent: simulated grant, denial, late fix, revocation, offline, reset, cancellation and relaunch")
+    }
+
+    private static func localSky() throws {
+        let expect = Companion30Acceptance.require
+        let shanghai = SkySite(latitude: 31.2304, longitude: 121.4737)!
+        try expect(shanghai.latitude == 31.2 && shanghai.longitude == 121.5 &&
+                   SkySite(latitude: .nan, longitude: 0) == nil && SkySite(latitude: 0, longitude: 181) == nil,
+                   "Invalid fixes rejected, coordinates rounded")
+        let endpoint = WeatherReading.url(for: shanghai)
+        try expect(endpoint.absoluteString == "https://api.open-meteo.com/v1/forecast?latitude=31.2&longitude=121.5&current=weather_code&timeformat=unixtime",
+                   "Only rounded coordinates and weather fields may leave this Mac")
+        let fixture = Data(#"{"current":{"time":1797322500,"weather_code":61}}"#.utf8)
+        let rain = try JSONDecoder().decode(WeatherReading.self, from: fixture)
+        let now = Date(timeIntervalSince1970: 1797322500)
+        try expect(rain.condition(at: now) == .rain &&
+                   rain.condition(at: now.addingTimeInterval(3601)) == nil &&
+                   rain.condition(at: now.addingTimeInterval(-301)) == nil, "Expired or invalid weather")
+        try expect(SkyWeather(code: 0) == .clear && SkyWeather(code: 2) == .partlyCloudy &&
+                   SkyWeather(code: 3) == .overcast && SkyWeather(code: 48) == .fog &&
+                   SkyWeather(code: 82) == .rain && SkyWeather(code: 85) == .snow &&
+                   SkyWeather(code: 99) == .storm && SkyWeather(code: 100) == nil, "WMO weather mapping")
+
+        func scene(_ utc: String, site: SkySite = shanghai, weather: SkyWeather? = nil) -> DeskSky {
+            let date = ISO8601DateFormatter().date(from: "2026-" + utc + ":00Z")!
+            return DeskSky.scene(at: date, enabled: true, moving: false, focusing: false,
+                                 site: site, weather: weather)!
+        }
+        // US Naval Observatory, Dates of Primary Phases of the Moon, December 2026 (UTC).
+        let new = scene("12-09T00:52").position
+        let first = scene("12-17T05:42").position
+        let full = scene("12-24T01:28").position
+        let last = scene("12-30T18:59").position
+        try expect(new.illumination < 0.005 && full.illumination > 0.995 &&
+                   abs(first.illumination - 0.5) < 0.01 && abs(last.illumination - 0.5) < 0.01 &&
+                   first.waxing && !last.waxing && cos(first.lightAngle) > 0 && cos(last.lightAngle) < 0,
+                   "New, first, full, last and bright side")
+        try expect(new.moon.diameter < full.moon.diameter &&
+                   scene("01-04T04:00").position.sun.diameter > scene("07-04T04:00").position.sun.diameter,
+                   "Apparent diameter tracks distance")
+        let morning = scene("12-15T00:00").position
+        let noon = scene("12-15T04:00").position
+        let afternoon = scene("12-15T08:00").position
+        try expect(morning.sun.x < noon.sun.x && noon.sun.x < afternoon.sun.x &&
+                   noon.sun.y < morning.sun.y && noon.sun.y < afternoon.sun.y &&
+                   !morning.moon.visible && noon.moon.visible && noon.sun.visible &&
+                   scene("12-15T09:00").period == .sunset &&
+                   !scene("12-15T10:00").position.sun.visible, "Daytime moon and solar arc")
+        let high = scene("12-24T16:00").position.moon
+        let east = scene("12-24T12:00").position.moon
+        try expect(east.visible && east.x < high.x && east.y > high.y && !full.moon.visible,
+                   "Moonrise, transit and below-horizon moon")
+        let sydney = SkySite(latitude: -33.9, longitude: 151.2)!
+        let southAM = scene("12-14T21:00", site: sydney).position.sun
+        let southPM = scene("12-15T05:00", site: sydney).position.sun
+        try expect(southAM.visible && southPM.visible && southAM.x > southPM.x,
+                   "Facing north in the southern hemisphere reverses the horizontal projection")
+        let north = SkySite(latitude: 78, longitude: 15)!
+        try expect(scene("06-21T00:00", site: north).position.sun.visible &&
+                   !scene("12-21T12:00", site: north).position.sun.visible &&
+                   !scene("12-15T04:00", site: SkySite(latitude: 31.2, longitude: -58.5)!).position.sun.visible,
+                   "Polar day, polar night and opposite longitudes")
+        let art = BrewFrame(growth: 4, decor: [.dusk], liveSky: true)
+        let mask = PetMetrics.silhouette(art: art)
+        let renders = try SkyWeather.allCases.map { try render(art, sky: scene("12-15T07:00", weather: $0)) }
+        try expect(Set(renders).count == SkyWeather.allCases.count && mask == PetMetrics.silhouette(art: art),
+                   "Every weather has distinct pixels without changing pointer hits")
+        print("PASS local sky: rounded HTTPS request, stale readings, seven weather scenes, solar and lunar arcs, polar day/night, USNO phases, tilt, apparent sizes")
     }
 
     private static func render(_ art: BrewFrame, sky: DeskSky? = nil) throws -> Data {
