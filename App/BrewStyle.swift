@@ -133,6 +133,11 @@ struct DeskSky: Equatable {
     let position: SkyPosition
     let weather: SkyWeather?
 
+    // Only one disk belongs in the small sky. Use the solar horizon for
+    // this decision, independently of the twilight colors and Moon altitude.
+    enum Light { case sun, moon }
+    var light: Light { position.sun.visible ? .sun : .moon }
+
     var phaseName: String {
         let lit = position.illumination
         if lit < 0.015 { return tr("新月", "New moon") }

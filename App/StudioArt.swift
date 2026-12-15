@@ -196,18 +196,18 @@ private struct Pixels {
 
 #if os(macOS)
 private extension Pixels {
-    /// A day can show both bodies, or neither. Keep every mark inside the
+    /// Day and night share one celestial slot. Keep every mark inside the
     /// transparent strip between the status bubble and the cat.
     func sky(_ sky: DeskSky) {
         let step = sky.step
         let drift = 4 - abs(8 - step)
         let sun = sky.position.sun, moon = sky.position.moon
         let lowSun = sky.period == .dawn || sky.period == .sunset
-        let night = sky.period == .night
+        let night = sky.light == .moon
         let weather = sky.weather
         let cloudy = weather != nil && weather != .clear && weather != .partlyCloudy
-        let moonVisible = moon.visible && sky.position.illumination > 0.01
-        let left = (sun.visible ? sun.x : moonVisible ? moon.x : 100) > 70 ? 22 : 98
+        let center = night ? moon.x : sun.x
+        let left = center > 70 ? 22 : 98
 
         func cloud(_ x: Int, _ y: Int, _ edge: Int, _ shade: Int, _ light: Int) {
             rect(x, y, 26, 2, edge)
@@ -232,7 +232,7 @@ private extension Pixels {
         if !cloudy {
             if night {
                 for (i, x) in [20, 37, 52, 70, 86, 103, 122].enumerated() {
-                    if moonVisible && abs(x - moon.x) < 10 { continue }
+                    if abs(x - moon.x) < 10 { continue }
                     sparkle(x, [79, 70, 76, 82, 71, 80, 74][i], i * 5, i % 2 == 0 ? 0xEEC977 : 0x91B9DE)
                 }
             } else if sky.period == .sunset {
@@ -258,7 +258,8 @@ private extension Pixels {
                 sparkle(left + 17, 73, 8, 0xFFF2AF)
             }
 
-            if sun.visible {
+            switch sky.light {
+            case .sun:
                 let x = sun.x, y = sun.y, diameter = sun.diameter
                 let l = x - diameter / 2, top = y - diameter / 2
                 let spread = diameter / 2 + (drift > 1 ? 3 : 2)
@@ -274,14 +275,16 @@ private extension Pixels {
                     rect(x - 10 + drift, y + 4, 17, 2, 0xF9B08F)
                     rect(x - 3 - drift, y + 7, 12, 1, 0xC67276)
                 }
+            case .moon:
+                // The projected height is clamped at the horizon. After
+                // moonset the disk remains a low phase marker until sunrise.
+                lunarDisk(sky.position)
             }
-            if moonVisible { lunarDisk(sky.position) }
         }
 
         switch weather {
         case .partlyCloudy:
-            let cx = sun.visible ? sun.x : moonVisible ? moon.x : 72
-            cloud(min(103, max(20, cx + (cx < 72 ? 5 : -30))) + drift, 83,
+            cloud(min(103, max(20, center + (center < 72 ? 5 : -30))) + drift, 83,
                   0x7391A6, 0xB5D0DE, night ? 0xC3C5EB : 0xFFF6E0)
         case .fog:
             for row in 0..<4 {
@@ -326,6 +329,13 @@ private extension Pixels {
     func lunarDisk(_ position: SkyPosition) {
         let moon = position.moon, diameter = moon.diameter
         let radius = Double(diameter) * 0.5
+        // A very thin crescent can be smaller than one pixel. Use a muted,
+        // unlit disk for earthshine near new moon, never a second light.
+        if position.illumination < 0.045 {
+            let x = moon.x - diameter / 2, y = moon.y - diameter / 2
+            oval(x, y, diameter, diameter, 0x8894BB)
+            oval(x + 1, y + 1, diameter - 2, diameter - 2, 0x475370)
+        }
         let towardViewer = 2 * position.illumination - 1
         let transverse = sqrt(max(0, 1 - towardViewer * towardViewer))
         let lx = cos(position.lightAngle) * transverse
