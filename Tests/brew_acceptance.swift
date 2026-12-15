@@ -11,6 +11,7 @@ import UniformTypeIdentifiers
         try preferences()
         try progress()
         try artwork()
+        try dayCycle()
     }
 
     private static func preferences() throws {
@@ -25,6 +26,10 @@ import UniformTypeIdentifiers
         let style = BrewStyle(defaults: defaults)
         try expect(style.name(fallback: "Miso") == "Miso" && style.cup == .clay && style.coat == nil &&
                    style.charm == .none, "Style defaults")
+        try expect(style.showDayCycle, "Enabled initially")
+        style.showDayCycle = false
+        try expect(!BrewStyle(defaults: defaults).showDayCycle && BrewStyle(defaults: other).showDayCycle,
+                   "Day cycle should persist per profile")
         style.nickname = "  Toast  "
         style.cup = .midnight
         style.coat = .calico
@@ -143,7 +148,61 @@ import UniformTypeIdentifiers
         print("PASS brew art: 4 scales, pass-through gaps, dynamic mask, 5 levels, 4 charms, 3 cups")
     }
 
-    private static func render(_ art: BrewFrame) throws -> Data {
+    private static func dayCycle() throws {
+        let expect = Companion30Acceptance.require
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let midnight = cal.date(from: DateComponents(year: 2026, month: 12, day: 14))!
+        let edges: [(Int, DeskSky.Period)] = [(0, .night), (6, .dawn), (9, .day), (17, .sunset), (19, .night)]
+        for (i, edge) in edges.enumerated() {
+            let instant = midnight.addingTimeInterval(Double(edge.0 * 3600))
+            try expect(DeskSky.Period.at(instant, in: cal) == edge.1, "Wrong local sky at \(edge.0)")
+            guard i > 0 else { continue }
+            let before = instant.addingTimeInterval(-1)
+            try expect(DeskSky.Period.at(before, in: cal) == edges[i - 1].1 &&
+                       DeskSky.Period.nextChange(after: before, in: cal) == instant, "Sky boundary \(edge.0)")
+        }
+        try expect(DeskSky.Period.nextChange(after: midnight.addingTimeInterval(82800), in: cal) ==
+                   midnight.addingTimeInterval(108000), "Next dawn crosses midnight")
+        var utc = cal
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        let eight = midnight.addingTimeInterval(8 * 3600)
+        try expect(DeskSky.Period.at(eight, in: utc) == .night && DeskSky.Period.at(eight, in: cal) == .dawn,
+                   "Same moment should respect local time zone")
+        var west = cal
+        west.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let dst = west.date(from: DateComponents(year: 2026, month: 3, day: 8))!
+        try expect(DeskSky.Period.nextChange(after: dst, in: west) == dst.addingTimeInterval(5 * 3600),
+                   "Use local sunrise boundary across DST")
+        func scene(_ t: Double, _ moving: Bool, _ focus: Bool) -> DeskSky? {
+            DeskSky.scene(at: eight.addingTimeInterval(t), enabled: true, moving: moving, focusing: focus, calendar: cal)
+        }
+        try expect(scene(0.1, false, false) == scene(6, false, false) &&
+                   scene(0.1, true, true) == scene(1, true, true) &&
+                   scene(0.1, true, false) != scene(1, true, false), "Still sky or focus speed")
+        let art = BrewFrame(coat: .calico, growth: 6, cup: .midnight, charm: .star, level: 4, dailyStage: 5)
+        let old = try render(art)
+        let off = DeskSky.scene(at: eight, enabled: false, moving: true, focusing: false)
+        let hidden = try render(art, sky: off)
+        try expect(off == nil && old == hidden, "Disabled sky must restore existing pixels")
+        for twilight in [false, true] {
+            var themed = art
+            if twilight { themed.decor = [.dusk, .rug, .shelf] }
+            let mask = PetMetrics.silhouette(art: themed)
+            var starts = Set<Data>()
+            for period in DeskSky.Period.allCases {
+                let first = try render(themed, sky: .init(period: period, step: 0))
+                let later = try render(themed, sky: .init(period: period, step: 7))
+                try expect(first != later, "Still frames during \(period)")
+                starts.insert(first)
+                try expect(PetMetrics.silhouette(art: themed) == mask, "Effect changed hit areas")
+            }
+            try expect(starts.count == 4, "Local periods must be visually distinct")
+        }
+        print("PASS day cycle: four boundaries, midnight, timezone, DST, reduced motion, focus speed, original pixels and Twilight")
+    }
+
+    private static func render(_ art: BrewFrame, sky: DeskSky? = nil) throws -> Data {
         let width = 750, height = 432
         guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                  bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
@@ -151,7 +210,7 @@ import UniformTypeIdentifiers
         else { throw Failure(reason: "Offscreen bitmap") }
         cg.translateBy(x: 0, y: CGFloat(height))
         cg.scaleBy(x: 1, y: -1)
-        StudioPicture.PetPicture.draw(cg, size: CGSize(width: width, height: height), art: art)
+        StudioPicture.PetPicture.draw(cg, size: CGSize(width: width, height: height), art: art, sky: sky)
         let bytes = NSMutableData()
         guard let image = cg.makeImage(),
               let writer = CGImageDestinationCreateWithData(bytes, UTType.png.identifier as CFString, 1, nil)

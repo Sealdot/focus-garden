@@ -160,6 +160,7 @@ struct DesktopPetView: View {
     @ObservedObject private var style = BrewStyle.shared
     @ObservedObject private var rest = CoffeeBreak.shared
     @State private var expiredResponse: Date?
+    @State private var stillDate = Date()
     @EnvironmentObject var studio: Studio
     @ObservedObject private var companion = DesktopCompanion.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -203,6 +204,9 @@ struct DesktopPetView: View {
             guard let response = studio.response else { return nil }
             return day.reaction(for: response.session)
         }()
+        // A static preview still changes at the four local boundaries. The
+        // existing visibility and power-aware timeline drives all moving pixels.
+        let staticSky = style.showDayCycle && visible && !animated
         TimelineView(.animation(minimumInterval: lowPower ? 3 : 0.8, paused: !animated)) { tick in
             let date = Date()
             let progress = BrewProgress.read(studio, breakLeft: rest.remaining, at: date)
@@ -213,11 +217,13 @@ struct DesktopPetView: View {
                                 growth: growth.stage, cup: style.cup,
                                 charm: style.equipped(invested: growth.investedSeconds), level: progress.level,
                                 dailyStage: day.stage, decor: decor)
+            let sky = DeskSky.scene(at: staticSky ? stillDate : date, enabled: style.showDayCycle,
+                                    moving: animated && !lowPower, focusing: studio.active != nil)
             let cup = style.cup.title + tr("杯，", " cup, ")
             let detail = art.charm.title + tr("，", ", ") + String(art.level * 25) + "%"
             Canvas { context, size in
                 context.withCGContext { cg in
-                    StudioPicture.PetPicture.draw(cg, size: size, art: art)
+                    StudioPicture.PetPicture.draw(cg, size: size, art: art, sky: sky)
                 }
             }
             .onChange(of: art, initial: true) { _, current in
@@ -245,6 +251,20 @@ struct DesktopPetView: View {
         .environment(\.locale, language.locale)
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        .task(id: staticSky) {
+            guard staticSky else { return }
+            stillDate = Date()
+        }
+        .onReceive(studio.$paws) { _ in
+            // Studio also publishes this on wake and system time or time zone changes.
+            if staticSky { stillDate = Date() }
+        }
+        .task(id: staticSky ? stillDate : nil) {
+            guard staticSky, let next = DeskSky.Period.nextChange(after: stillDate) else { return }
+            do { try await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow))) }
+            catch { return }
+            stillDate = Date()
         }
         .task(id: flash) {
             // In reduced-motion mode there may be no animation tick to release

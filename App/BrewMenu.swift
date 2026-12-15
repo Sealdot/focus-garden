@@ -370,6 +370,7 @@ struct MenuContent: View {
                 style.cup = .clay
                 style.charm = .none
                 style.decorations = []
+                style.showDayCycle = true
             }.font(.callout).foregroundStyle(tint)
         }
         scene {
@@ -397,6 +398,7 @@ struct MenuContent: View {
                         Text(uiCoat(coat)).tag(Optional(coat))
                     }
                 }.pickerStyle(.segmented).labelsHidden().help(tr("跟随个人默认毛色", "Follow your default coat"))
+                    .id("coat." + language.choice.rawValue)
             }
             GridRow {
                 Text(tr("杯子", "Cup"))
@@ -405,8 +407,20 @@ struct MenuContent: View {
                         Text(cup.title).tag(cup)
                     }
                 }.pickerStyle(.segmented).labelsHidden()
+                    .id("cup." + language.choice.rawValue)
             }
         }
+        Toggle(isOn: $style.showDayCycle) {
+            HStack {
+                Label(tr("昼夜动效", "Day & night"), systemImage: "sun.horizon")
+                Spacer()
+                Text(tr("跟随本机时间", "Local time")).font(.caption).foregroundStyle(muted)
+            }
+        }
+        .toggleStyle(.switch).controlSize(.small)
+        .accessibilityLabel(tr("昼夜动效", "Day & night"))
+        .help(tr("跟随本机时间切换晨光、晴昼、晚霞和星夜", "Follow local time from dawn to starlight"))
+        .accessibilityIdentifier("style.dayCycle")
         Divider()
         HStack {
             Text(tr("成长饰品", "Charms")).font(.headline)

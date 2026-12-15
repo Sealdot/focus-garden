@@ -196,6 +196,106 @@ private struct Pixels {
 
 #if os(macOS)
 private extension Pixels {
+    /// Draw above the plant and the steam, leaving the top strip for status
+    /// bubbles. The unlocked Twilight scene already supplies a moon and stars.
+    func sky(_ sky: DeskSky, twilight: Bool) {
+        let step = sky.step
+        let drift = 4 - abs(8 - step)
+        let x = 113, y = 77
+
+        func cloud(_ left: Int, _ base: Int, _ edge: Int, _ shade: Int, _ light: Int) {
+            rect(left, base, 26, 2, edge)
+            rect(left + 3, base - 3, 19, 4, edge)
+            rect(left + 8, base - 6, 9, 4, edge)
+            rect(left + 10, base - 7, 5, 1, edge)
+            rect(left + 1, base - 1, 23, 2, shade)
+            rect(left + 4, base - 3, 16, 3, light)
+            rect(left + 8, base - 5, 9, 4, light)
+            rect(left + 10, base - 6, 5, 1, light)
+            rect(left + 17, base - 2, 5, 2, shade)
+            rect(left - 4, base + 1, 3, 1, shade)
+        }
+        func sparkle(_ cx: Int, _ cy: Int, offset: Int, color: Int) {
+            let beat = abs(8 - (step + offset) % 16)
+            let size = beat < 2 ? 2 : beat < 5 ? 1 : 0
+            rect(cx - size, cy, size * 2 + 1, 1, color)
+            rect(cx, cy - size, 1, size * 2 + 1, color)
+            if size > 0 { rect(cx, cy, 1, 1, 0xFFF9DB) }
+        }
+        switch sky.period {
+        case .dawn:
+            cloud(21 + drift, 81, 0xB78382, 0xF5B99D, 0xFFE1B8)
+            rect(51 + drift, 79, 8, 1, 0xEFB7A3)
+            guard !twilight else { return }
+            let rise = drift / 3
+            oval(x - 7, y - 4 - rise, 14, 13, 0xD88459)
+            oval(x - 6, y - 3 - rise, 12, 11, 0xFFC367)
+            oval(x - 4, y - 2 - rise, 8, 6, 0xFFED9D)
+            cloud(x - 9 - drift / 2, y + 7, 0xCD8973, 0xFFC7A3, 0xFFF0C6)
+            sparkle(92, 75, offset: 5, color: 0xFFBE75)
+        case .day:
+            cloud(21 + drift, 80, 0x749DA9, 0xB1D5DC, 0xFFFAE7)
+            rect(51 + drift, 79, 5, 1, 0x98C0CE)
+            rect(61 - drift / 2, 72, 8, 1, 0xB1D5DC)
+            rect(63 - drift / 2, 71, 4, 1, 0xFFF7D9)
+            guard !twilight else { return }
+            let spread = drift > 1 ? 9 : 8
+            for sign in [-1, 1] {
+                rect(x + sign * spread, y - 1, 1, 3, 0xECA542)
+                rect(x - 1, y + sign * spread, 3, 1, 0xECA542)
+                for other in [-1, 1] {
+                    rect(x + sign * 6, y + other * 6, 1, 1, 0xF9BE54)
+                }
+            }
+            oval(x - 6, y - 6, 13, 13, 0xCE813E)
+            oval(x - 5, y - 5, 11, 11, 0xF9BE46)
+            oval(x - 4, y - 4, 9, 8, 0xFFE37C)
+            rect(x - 3, y - 3, 3, 2, 0xFFF1AF)
+        case .sunset:
+            func bird(_ bx: Int, _ by: Int, lift: Bool) {
+                let dy = lift ? -2 : 0
+                rect(bx - 1, by, 3, 1, 0x704D59)
+                for sign in [-1, 1] {
+                    rect(bx + 2 * sign, by - 1, 1, 2, 0x704D59)
+                    rect(bx + 3 * sign - 1, by + dy, 3, 1, 0x704D59)
+                }
+            }
+            bird(28 + drift, 78, lift: step % 4 < 2)
+            bird(43 + drift, 74, lift: step % 4 >= 2)
+            rect(16 + drift, 84, 23, 1, 0xD88072)
+            rect(27 + drift, 83, 17, 1, 0xFFB087)
+            rect(47 + drift, 83, 6, 1, 0xF49D73)
+            guard !twilight else { return }
+            oval(x - 7, y - 6, 15, 15, 0xAB5656)
+            oval(x - 6, y - 5, 13, 13, 0xE9734F)
+            oval(x - 5, y - 5, 11, 9, 0xFFA059)
+            rect(x - 5, y - 2, 11, 2, 0xFFD08C)
+            rect(98 - drift, 80, 18, 2, 0xF9B08F)
+            rect(112 - drift, 82, 15, 2, 0xBC6574)
+            rect(103, 84, 19, 2, 0x98627B)
+            rect(107, 86, 11, 1, 0xE99277)
+        case .night:
+            sparkle(22, 80, offset: 0, color: 0xEEC977)
+            sparkle(34, 72, offset: 5, color: 0x91B9DE)
+            sparkle(48, 77, offset: 10, color: 0xF2C16F)
+            sparkle(71, 82, offset: 3, color: 0xA29FDA)
+            sparkle(85, 71, offset: 13, color: 0x9DBCE4)
+            guard !twilight else { return }
+            // A stepped crescent with a transparent cutout on any wallpaper.
+            let rows = [(5, 9), (3, 7), (2, 6), (1, 5), (1, 5), (0, 5), (0, 5),
+                        (0, 6), (0, 7), (1, 9), (1, 15), (2, 14), (3, 13), (5, 11)]
+            for (row, span) in rows.enumerated() {
+                let (l, r) = span
+                rect(x - 7 + l, y - 6 + row, r - l, 1, 0xB78155)
+                if row < 13 {
+                    rect(x - 6 + l, y - 6 + row, r - l - 1, 1, row < 10 ? 0xFFEDAB : 0xF4C473)
+                }
+            }
+            sparkle(119, 74, offset: 7, color: 0xFFC962)
+            sparkle(127, 81, offset: 2, color: 0x9AB9EA)
+        }
+    }
+
     // The front edge of the mat stays visible below both cat poses.
     func pawRoom(_ art: BrewFrame) {
         if art.decor.contains(.shelf) {
@@ -407,13 +507,16 @@ enum StudioPicture {
     /// The standalone companion is framed in room coordinates x 10..<135, y 55..<127.
     /// Desktop accessories are intentionally excluded from the scene photo renderer.
     enum PetPicture {
-        static func draw(_ context: CGContext, size: CGSize, art: BrewFrame) {
+        static func draw(_ context: CGContext, size: CGSize, art: BrewFrame, sky: DeskSky? = nil) {
             context.saveGState()
             defer { context.restoreGState() }
             context.setShouldAntialias(false)
             context.scaleBy(x: size.width / 125, y: size.height / 72)
             context.translateBy(x: -10, y: -55)
             let p = Pixels(g: context, theme: art.decor.contains(.dusk) ? .dusk : .daylight)
+            // Only live views pass a sky. Pointer masks, calendar snapshots
+            // and saved pictures retain their original geometry and pixels.
+            if let sky { p.sky(sky, twilight: art.decor.contains(.dusk)) }
             let frame = art.frame
             let resting = art.pose == .working
             p.oval(50, 113, 78, 10, 0x8F7B60)

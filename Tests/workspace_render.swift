@@ -199,7 +199,32 @@ import SwiftUI
         let dress = mounted(MenuContent(dressing: true).frame(width: 348).fixedSize(horizontal: false, vertical: true),
                             studio: studio, width: 348)
         try shot(dress, "dress-en")
+        // Some AppKit versions expose the SwiftUI switch as a native NSSwitch
+        // without the SwiftUI accessibility identifier. Exercise the real control.
+        func toggleDayCycle() throws {
+            guard !dress.isVisible, let root = dress.contentView else { throw Failure("Expected offscreen Style") }
+            func switches(_ view: NSView) -> [NSSwitch] {
+                if let toggle = view as? NSSwitch { return [toggle] }
+                return view.subviews.flatMap(switches)
+            }
+            let controls = switches(root)
+            if controls.count == 1, let button = controls.first {
+                button.performClick(nil)
+                tick(root)
+            } else {
+                try press("style.dayCycle", in: dress)
+            }
+        }
+        try toggleDayCycle()
+        try check(!BrewStyle.shared.showDayCycle && !BrewStyle().showDayCycle, "Disable the sky and remember it")
+        try shot(dress, "sky-off-en")
+        lang.choice = .zhHans
+        try toggleDayCycle()
+        try check(BrewStyle.shared.showDayCycle && BrewStyle().showDayCycle, "Enable local sky")
+        try shot(dress, "sky-on-zh")
+        lang.choice = .english
         dress.close()
+        print("PASS Style day-cycle switch in English and Chinese, immediate toggle and persistent value")
         try press("focus.home", in: panel)
         panel.setContentSize(NSSize(width: 540, height: 470))
         try shot(panel, "compact-en")

@@ -1,16 +1,31 @@
-# 时景 Mac 3.4.0（8）· 专注陪伴
+# 时景 Mac 3.4.1（9）· 专注陪伴
 
 这次可以在状态栏选 15 分钟接着写周报，也能开正计时读书。任务可以留空。完成计时后，你可以告诉猫咪这件事推进了多少。
 
-[下载 Mac 版](https://github.com/Sealdot/focus-garden/releases/download/v3.4.0/FocusGarden-3.4.0-Mac.zip) · [版本说明与校验文件](https://github.com/Sealdot/focus-garden/releases/tag/v3.4.0)
+[下载 Mac 版](https://github.com/Sealdot/focus-garden/releases/download/v3.4.1/FocusGarden-3.4.1-Mac.zip) · [版本说明与校验文件](https://github.com/Sealdot/focus-garden/releases/tag/v3.4.1)
+
+## 昼夜陪伴
+
+![从晨光到星夜的四种桌宠动效](screenshots/companion/day-cycle.gif)
+
+点击状态栏爪印，进入[「装扮 → 昼夜动效」](screenshots/companion/day-cycle-settings.png)。开关默认开启，这台 Mac 会记住你的选择。关闭时只隐藏天空，猫咪、咖啡杯和爪印照常显示。
+
+| 本机时间 | 桌宠上方的变化 |
+| --- | --- |
+| 06:00–09:00 | 晨光透过粉色云层 |
+| 09:00–17:00 | 白云飘过，太阳光芒轻轻伸缩 |
+| 17:00–19:00 | 两只小鸟在晚霞中振翅 |
+| 19:00–次日 06:00 | 弯月旁的星星交替明灭 |
+
+时段随 Mac 的时钟和时区切换，无需定位或联网。专注期间天空动效速度减半。低电量模式或「减少动态效果」开启时，天空按时段显示静态画面。已选「暮色主题」时沿用原来的月亮。动图中的背景色只用于演示，桌宠背景仍然透明。
+
+## 从状态栏开始
 
 <p align="center">
   <img src="screenshots/companion/continue-zh.png" width="240" alt="接着做上次的任务，临时使用 15 分钟不会覆盖默认时长">
   &nbsp;
   <img src="screenshots/companion/check-in-zh.png" width="240" alt="猫咪问还要继续补完周报吗，可以回到任务、本轮放行或暂停">
 </p>
-
-## 从状态栏开始
 
 - **直接开始**　第一次仍是 25 分钟。点「其他时长」可选 5、10、15、20、25、30、50 分钟，已显示为主按钮的时长会从列表省去。点预设立即开始。自定义支持 1 至 1440 分钟。30 秒和 1 分钟已从 Mac 专注快捷推荐中移除。休息时长独立。
 - **改默认值**　点右上角齿轮，修改「个人默认」并保存。单次选 15 分钟不会改变它。已有项目的专属时长优先，可以在工作室的「项目设置」里恢复继承。与默认不同且超过一分钟的上次倒计时会单独显示，重复时长不会带入其他项目的任务。

@@ -39,6 +39,7 @@ enum BrewCharm: String, CaseIterable, Identifiable {
     static let shared = BrewStyle()
     private let defaults: UserDefaults
     private enum Keys {
+        static let showDayCycle = "shijing.brew.dayCycle"
         static let iconOnly = "shijing.paws.iconOnly"
         static let decorations = "shijing.paws.decor"
         static let coat = "shijing.brew.coat"
@@ -46,6 +47,7 @@ enum BrewCharm: String, CaseIterable, Identifiable {
         static let charm = "shijing.brew.charm"
         static let nickname = "shijing.brew.nickname"
     }
+    @Published var showDayCycle: Bool { didSet { defaults.set(showDayCycle, forKey: Keys.showDayCycle) } }
     @Published var iconOnly: Bool { didSet { defaults.set(iconOnly, forKey: Keys.iconOnly) } }
     @Published var decorations: Set<PawDecor> {
         didSet { defaults.set(decorations.map(\.rawValue).sorted(), forKey: Keys.decorations) }
@@ -58,6 +60,7 @@ enum BrewCharm: String, CaseIterable, Identifiable {
 
     init(defaults: UserDefaults = LibraryProfile.defaults) {
         self.defaults = defaults
+        showDayCycle = defaults.object(forKey: Keys.showDayCycle) as? Bool ?? true
         iconOnly = defaults.bool(forKey: Keys.iconOnly)
         decorations = Set((defaults.stringArray(forKey: Keys.decorations) ?? []).compactMap(PawDecor.init(rawValue:)))
         coat = defaults.string(forKey: Keys.coat).flatMap(Coat.init(rawValue:))
@@ -104,6 +107,36 @@ struct BrewProgress: Equatable {
             return Self(level: 0, caption: tr("今日 \(day.duration) · \(day.prints) 枚", "Today \(day.compact) · \(day.prints) paws"))
         }
         return Self(level: 0, caption: tr("等你开始专注", "Ready to focus"))
+    }
+}
+
+/// Wall-clock decoration, independent of the calibrated session clock and saved scenes.
+struct DeskSky: Equatable {
+    enum Period: Int, CaseIterable {
+        case dawn = 6, day = 9, sunset = 17, night = 19
+
+        static func at(_ date: Date, in calendar: Calendar = .autoupdatingCurrent) -> Self {
+            let hour = calendar.component(.hour, from: date)
+            return allCases.last(where: { $0.rawValue <= hour }) ?? .night
+        }
+
+        static func nextChange(after date: Date, in calendar: Calendar = .autoupdatingCurrent) -> Date? {
+            let hour = calendar.component(.hour, from: date)
+            let next = allCases.first(where: { $0.rawValue > hour }) ?? .dawn
+            return calendar.nextDate(after: date, matching: DateComponents(hour: next.rawValue, minute: 0),
+                                     matchingPolicy: .nextTime)
+        }
+    }
+
+    let period: Period
+    let step: Int
+
+    static func scene(at date: Date, enabled: Bool, moving: Bool, focusing: Bool,
+                      calendar: Calendar = .autoupdatingCurrent) -> Self? {
+        guard enabled else { return nil }
+        let interval = focusing ? 1.6 : 0.8
+        let step = moving ? Int(floor(date.timeIntervalSince1970 / interval)) % 16 : 0
+        return Self(period: .at(date, in: calendar), step: (step + 16) % 16)
     }
 }
 
