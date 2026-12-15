@@ -330,6 +330,22 @@ import UniformTypeIdentifiers
                    !morning.moon.visible && noon.moon.visible && noon.sun.visible &&
                    scene("12-15T09:00").period == .sunset &&
                    !scene("12-15T10:00").position.sun.visible, "Daytime moon and solar arc")
+        // Both bodies are physically above the horizon at noon. The pet
+        // must still show just the Sun.
+        let samples: [(String, DeskSky.Light)] = [
+            ("12-14T22:30", .moon), ("12-14T23:00", .sun), ("12-15T04:00", .sun),
+            ("12-15T08:40", .sun), ("12-15T09:00", .moon), ("12-15T17:00", .moon),
+            ("12-08T16:00", .moon), ("12-24T16:00", .moon)
+        ]
+        for (utc, expected) in samples {
+            let sky = scene(utc, weather: .clear)
+            try expect(sky.light == expected, "Day/night selection at " + utc)
+            _ = try render(BrewFrame(liveSky: true), sky: sky, expectedLight: expected)
+        }
+        try expect(!scene("12-15T17:00").position.moon.visible, "Phase marker below the horizon")
+        try expect(scene("12-15T04:00").light == .sun && scene("12-15T04:00").position.moon.visible,
+                   "Hide the Moon at noon even when it has risen")
+        print("PASS mutually exclusive sun and moon pixels at dawn, noon, sunset, moonset, new and full moon")
         let high = scene("12-24T16:00").position.moon
         let east = scene("12-24T12:00").position.moon
         try expect(east.visible && east.x < high.x && east.y > high.y && !full.moon.visible,
@@ -352,7 +368,8 @@ import UniformTypeIdentifiers
         print("PASS local sky: rounded HTTPS request, stale readings, seven weather scenes, solar and lunar arcs, polar day/night, USNO phases, tilt, apparent sizes")
     }
 
-    private static func render(_ art: BrewFrame, sky: DeskSky? = nil) throws -> Data {
+    private static func render(_ art: BrewFrame, sky: DeskSky? = nil,
+                               expectedLight: DeskSky.Light? = nil) throws -> Data {
         let width = 750, height = 432
         guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                  bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
@@ -361,6 +378,21 @@ import UniformTypeIdentifiers
         cg.translateBy(x: 0, y: CGFloat(height))
         cg.scaleBy(x: 1, y: -1)
         StudioPicture.PetPicture.draw(cg, size: CGSize(width: width, height: height), art: art, sky: sky)
+        if let expectedLight, let pixels = cg.data?.assumingMemoryBound(to: UInt8.self) {
+            var sun = false, moon = false
+            // The sky strip is above the ears. Look for the actual disk palettes,
+            // including the dark earthshine of a new Moon, in the RGBA buffer.
+            for offset in stride(from: 0, to: width * 4 * 198, by: 4) where pixels[offset + 3] != 0 {
+                let rgb = Int(pixels[offset]) << 16 | Int(pixels[offset + 1]) << 8 | Int(pixels[offset + 2])
+                switch rgb {
+                case 0xCE813E, 0xB65E46: sun = true
+                case 0xC6955A, 0xF6C978, 0xFFF0B2, 0x475370: moon = true
+                default: break
+                }
+            }
+            try Companion30Acceptance.require(sun == (expectedLight == .sun) && moon == (expectedLight == .moon),
+                                               "Unexpected disk pixels for " + String(describing: expectedLight))
+        }
         let bytes = NSMutableData()
         guard let image = cg.makeImage(),
               let writer = CGImageDestinationCreateWithData(bytes, UTType.png.identifier as CFString, 1, nil)
