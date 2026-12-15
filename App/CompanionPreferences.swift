@@ -59,6 +59,8 @@ struct CompanionPreferences: View {
             }
             Toggle(tr("点杯子时显示任务", "Show task on cup tap"), isOn: $guide.options.showGoal)
             Divider()
+            PetScopeSettings()
+            Divider()
             Toggle(tr("分心应用提醒", "App reminders"), isOn: $guide.options.reminders)
                 .accessibilityIdentifier("guide.detours")
             if guide.options.reminders {
@@ -111,6 +113,40 @@ struct CompanionPreferences: View {
         }
         .toggleStyle(.switch).controlSize(.small)
         .onAppear { minutes = String((studio.personalPreset.seconds ?? 1500) / 60) }
+    }
+}
+
+private struct PetScopeSettings: View {
+    @ObservedObject private var companion = DesktopCompanion.shared
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let tint = scheme == .dark ? Color(hex: 0xB2DEC0) : .moss
+        VStack(alignment: .leading, spacing: 5) {
+            Text(tr("显示范围", "Display scope")).font(.headline)
+            ForEach(PetDisplayScope.allCases) { scope in
+                let selected = scope == companion.displayScope
+                Button { companion.setDisplayScope(scope) } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: scope.symbol).frame(width: 16)
+                        Text(scope.title)
+                        Spacer()
+                        if selected { Image(systemName: "checkmark.circle.fill") }
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .foregroundStyle(selected ? tint : Color.primary)
+                    .background(tint.opacity(selected ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(scope.title)
+                .accessibilityIdentifier("scope." + scope.rawValue)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .help(scope.detail)
+            }
+            Text(companion.displayScope.detail)
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 #endif

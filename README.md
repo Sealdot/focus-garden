@@ -11,14 +11,14 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.4.4/FocusGarden-3.4.4-Mac.zip">Download for Mac · 下载</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.4.4">What's new</a>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.4.5/FocusGarden-3.4.5-Mac.zip">Download for Mac · 下载</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.4.5">What's new</a>
   · <a href="docs/focus-companion.md">中文使用指南</a>
   · <a href="#install-on-mac">Install</a>
   · <a href="#build-locally">Build from source</a>
 </p>
 
-<p align="center">3.4.4 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
+<p align="center">3.4.5 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
 
 <p align="center">
   <img src="docs/screenshots/companion/local-sky.png" width="750" alt="The same cat at sunrise, noon and sunset, in rain, snow and a thunderstorm, then under first quarter, full and last quarter moons">
@@ -33,6 +33,22 @@
 Without location, the sky follows the local clock and the Moon still follows the date. **Day & night** starts on. Turning it off also switches off weather. Low Power Mode and Reduce Motion freeze the animation while positions continue to update.
 
 点击[爪印 → 装扮 → 本地天气](docs/screenshots/companion/local-sky-settings.png)，允许定位后即可看到当地天空。白天看太阳，夜晚看月亮，月相随日期变化。天气默认关闭，未授权时仍可离线使用。[查看更新频率、隐私和使用说明](docs/focus-companion.md#桌宠天气与月相)。
+
+## Choose where the cat appears · 显示范围
+
+<img src="docs/screenshots/companion/display-scope-en.png" align="right" width="254" alt="Focus settings with All desktops selected">
+
+Open the **paw menu → gear → Display scope** or right-click the cat and choose **Display scope**. The choice stays on this Mac.
+
+- **This desktop** is the default. Choose it again on another desktop to move the cat there. On launch, the cat uses the current desktop.
+- **All desktops** keeps one cat in the same screen position across Spaces.
+- **Follow active window** moves the cat near the lower right of the front window. If the window spans displays, the cat uses the largest visible section. Switching out of follow mode restores your saved position.
+
+Follow mode uses window geometry locally. It stops when the cat is hidden, never captures the screen and never uses window titles. If there is no matching window, the cat stays put. Full-screen visibility depends on macOS and the app.
+
+从**菜单栏爪印 → 齿轮 → 显示范围**选择「固定当前桌面」「所有桌面显示」或「跟随当前活跃窗口」。[查看中文图解](docs/focus-companion.md#桌宠显示范围)。
+
+<br clear="right">
 
 ## Pick up the last paragraph
 
@@ -60,11 +76,11 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.4.4/FocusGarden-3.4.4-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.4.5/FocusGarden-3.4.5-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Start** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.4.4/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.4.5/SHA256SUMS.txt).
 
 ## Daily paw prints
 
@@ -103,7 +119,7 @@ During a countdown, each quarter of active time fills another part of the cup. F
 
 <img src="docs/screenshots/style.png" align="right" width="252" alt="Style panel with the calico coat, mint cup, flower and a locked star">
 
-Drag the cat to any connected display to save its position. If the pointer passes through it, choose **Paw menu → Click-through → Disable click-through** first. The cat stays on its desktop and gives way to full-screen apps.
+In **This desktop** or **All desktops**, drag the cat to any connected display to save its position. If the pointer passes through it, choose **Paw menu → Click-through → Disable click-through** first.
 
 Choose **Style** in the paw menu to change your cat’s name, coat, cup or charm. These choices stay on your Mac. Saved photos keep their original look.
 
