@@ -318,6 +318,15 @@ struct MenuContent: View {
             Button(companion.mouseThrough ? tr("关闭鼠标穿透", "Disable click-through") : tr("整宠鼠标穿透", "Enable click-through")) {
                 companion.setMouseThrough(!companion.mouseThrough)
             }
+            Menu(tr("显示范围", "Display scope")) {
+                ForEach(PetDisplayScope.allCases) { scope in
+                    Button { companion.setDisplayScope(scope) } label: {
+                        if companion.displayScope == scope { Label(scope.title, systemImage: "checkmark") }
+                        else { Text(scope.title) }
+                    }
+                    .help(scope.detail)
+                }
+            }
             Menu(tr("伙伴大小", "Companion size")) {
                 ForEach([50, 75, 100, 150, 200], id: \.self) { percent in
                     Button {
@@ -334,7 +343,7 @@ struct MenuContent: View {
         } label: {
             Text(companion.petHidden ? tr("已隐藏", "Hidden") : companion.mouseThrough ? tr("穿透中", "Click-through") : tr("桌面", "Desktop"))
         }
-        .fixedSize().help(tr("显示、鼠标穿透与伙伴大小", "Visibility, click-through and size"))
+        .fixedSize().help(tr("显示范围、鼠标穿透与伙伴大小", "Display scope, click-through and size"))
     }
 
     private var footer: some View {

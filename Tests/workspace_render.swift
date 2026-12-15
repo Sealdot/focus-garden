@@ -420,6 +420,27 @@ import SwiftUI
         try press("menu.preferences", in: prefs)
         if let root = prefs.contentView { prefs.setContentSize(root.fittingSize) }
         try shot(prefs, "34-settings")
+        let pet = DesktopCompanion.shared
+        try check(pet.window == nil && pet.displayScope == .current, "Expected a detached pet on this desktop")
+        try press("scope.follow", in: prefs)
+        try check(pet.displayScope == .follow && PetDisplayScope.load() == .follow, "Follow selection")
+        if let root = prefs.contentView { prefs.setContentSize(root.fittingSize) }
+        try shot(prefs, "display-scope-zh")
+        try check(pet.displayScopeItem().title == "显示范围", "Chinese menu")
+        lang.choice = .english
+        if let root = prefs.contentView { tick(root) }
+        try press("scope.all", in: prefs)
+        try check(pet.displayScope == .all && PetDisplayScope.load() == .all, "All desktops selection")
+        if let root = prefs.contentView { prefs.setContentSize(root.fittingSize) }
+        try shot(prefs, "display-scope-en")
+        let scopeItem = pet.displayScopeItem()
+        guard let choices = scopeItem.submenu else { throw Failure("Missing display scope submenu") }
+        try check(scopeItem.title == "Display scope" && choices.items.map(\.title) == PetDisplayScope.allCases.map(\.title)
+                  && choices.items.map(\.state) == [.off, .on, .off], "English checkmark state")
+        choices.performActionForItem(at: 0)
+        try check(pet.displayScope == .current && PetDisplayScope.load() == .current, "Context menu selection")
+        lang.choice = .zhHans
+        print("PASS display scope: Chinese and English controls, context menu, checked state and preferences")
         try press("guide.back", in: prefs)
         prefs.close()
         let firstProject = studio.selected!

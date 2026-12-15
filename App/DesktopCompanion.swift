@@ -295,6 +295,8 @@ final class DesktopCompanion: NSObject, ObservableObject {
     private var studioTitle: AnyCancellable?
     private var observers: [NSObjectProtocol] = []
     private var passTimer: Timer?
+    private let follower = PetWindowFollower(target: PetPlacement.activeOrigin)
+    @Published private(set) var displayScope = PetDisplayScope.load()
 
     @Published private(set) var petHidden: Bool
     @Published private(set) var mouseThrough: Bool
@@ -340,9 +342,13 @@ final class DesktopCompanion: NSObject, ObservableObject {
         observers = [
             NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                    object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.reclaim() }
+                Task { @MainActor in
+                    self?.reclaim()
+                    self?.syncFollowing()
+                }
             },
         ]
+        syncFollowing()
         if petHidden { window?.orderOut(nil) } else { window?.orderFrontRegardless() }
         syncPointerPass()
     }
@@ -358,16 +364,17 @@ final class DesktopCompanion: NSObject, ObservableObject {
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.isMovable = false
-        // Staying on the desktop space means a fullscreen app gets its own space without the
-        // pet (避让), and switching back brings the pet back with the space (返回).
-        panel.collectionBehavior = []
+        panel.collectionBehavior = displayScope.behavior
         panel.ignoresMouseEvents = mouseThrough
         let host = PetHost(rootView: DesktopPetView().environmentObject(studio))
         host.onTap = { [weak self] cup in
             if cup && FocusGuide.shared.notice != nil { MenuPresentation.shared.showGuide?() }
             else if cup { self?.peek() } else { self?.pet() }
         }
-        host.onMoved = { [weak self] in if let frame = self?.window?.frame { Self.persistFrame(frame) } }
+        host.onMoved = { [weak self] in
+            guard let self, self.displayScope != .follow, let frame = self.window?.frame else { return }
+            Self.persistFrame(frame)
+        }
         host.onMenu = { [weak self] event in
             guard let view = self?.window?.contentView else { return }
             NSMenu.popUpContextMenu(self?.buildMenu() ?? NSMenu(), with: event, for: view)
@@ -451,15 +458,49 @@ final class DesktopCompanion: NSObject, ObservableObject {
         LibraryProfile.defaults.set(clamped, forKey: Keys.scale)
         guard let window else { return }
         var frame = window.frame
+        if displayScope == .follow, let saved = Self.persistedFrame() { frame = saved }
         let anchor = NSPoint(x: frame.midX, y: frame.minY)
         frame.size = Self.baseSize.scaled(by: clamped)
         frame.origin = NSPoint(x: anchor.x - frame.width / 2, y: anchor.y)
+        Self.persistFrame(frame)
+        if displayScope == .follow { frame.origin = window.frame.origin }
         window.setFrame(frame, display: true)
-        Self.persistFrame(window.frame)
-        refreshPointerPass()
+        reclaim()
+        syncFollowing()
     }
 
     func magnify(by factor: Double) { setScale(scale * (1 + factor)) }
+
+    private func syncFollowing() {
+        follower.update(panel: window, scope: displayScope, hidden: petHidden) { [weak self] in
+            self?.refreshPointerPass()
+        }
+    }
+
+    func setDisplayScope(_ scope: PetDisplayScope) {
+        let wasFollowing = displayScope == .follow
+        displayScope = scope
+        LibraryProfile.defaults.set(scope.rawValue, forKey: PetDisplayScope.key)
+        guard let panel = window else { return }
+        if scope == .current {
+            // A non-activating panel never becomes key, so moveToActiveSpace
+            // alone cannot re-pin it when chosen from a different Space.
+            // A fresh panel is created on this desktop without activating it.
+            panel.orderOut(nil)
+            panel.contentView = nil
+            window = nil
+            ensureWindow()
+        } else {
+            panel.collectionBehavior = scope.behavior
+            if wasFollowing && scope != .follow {
+                Self.restoreFrame(panel)
+                reclaim()
+            }
+        }
+        syncFollowing()
+        if !petHidden { window?.orderFrontRegardless() }
+        syncPointerPass()
+    }
 
     /// Whole-pet pass-through; the menu bar item is the undo path while the pet is unreachable.
     func setMouseThrough(_ on: Bool) {
@@ -474,6 +515,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
         if hide { LocalWeather.shared.stop() }
         else if BrewStyle.shared.showDayCycle { LocalWeather.shared.start() }
         LibraryProfile.defaults.set(hide, forKey: Keys.hidden)
+        syncFollowing()
         if hide { window?.orderOut(nil) } else { window?.orderFrontRegardless(); reclaim() }
         syncPointerPass()
     }
@@ -538,7 +580,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
             frame.origin = Self.homeCorner(for: frame.size)
             window.setFrame(frame, display: false)
         }
-        Self.persistFrame(window.frame)
+        if displayScope != .follow { Self.persistFrame(window.frame) }
         refreshPointerPass()
     }
 
@@ -640,6 +682,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
         menu.addItem(item(tr("抚摸 ", "Pet ") + catName, #selector(menuPet)))
         menu.addItem(item(mouseThrough ? tr("关闭鼠标穿透", "Disable click-through") : tr("整宠鼠标穿透", "Enable click-through"), #selector(menuThrough), checked: mouseThrough))
         menu.addItem(item(petHidden ? tr("显示桌面伙伴", "Show companion") : tr("隐藏桌面伙伴", "Hide companion"), #selector(menuHide)))
+        menu.addItem(displayScopeItem())
         let sizeItem = NSMenuItem(title: tr("伙伴大小", "Companion size"), action: nil, keyEquivalent: "")
         let sizes = NSMenu()
         for percent in [50, 75, 100, 150, 200] {
@@ -652,6 +695,24 @@ final class DesktopCompanion: NSObject, ObservableObject {
         menu.addItem(item(tr("打开工作室", "Open Studio"), #selector(menuStudio)))
         menu.addItem(item(tr("退出时景", "Quit Focus Garden"), #selector(menuQuit)))
         return menu
+    }
+
+    func displayScopeItem() -> NSMenuItem {
+        let root = NSMenuItem(title: tr("显示范围", "Display scope"), action: nil, keyEquivalent: "")
+        let choices = NSMenu()
+        for scope in PetDisplayScope.allCases {
+            let entry = item(scope.title, #selector(menuScope), checked: scope == displayScope)
+            entry.representedObject = scope.rawValue
+            entry.toolTip = scope.detail
+            choices.addItem(entry)
+        }
+        root.submenu = choices
+        return root
+    }
+
+    @objc private func menuScope(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let scope = PetDisplayScope(rawValue: raw) else { return }
+        setDisplayScope(scope)
     }
 
     @objc private func customTime() { MenuPresentation.shared.customTime?() }
