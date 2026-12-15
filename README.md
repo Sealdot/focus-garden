@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/art/smoke.png" width="180" alt="A gray pixel cat with a flower by a mint cup and a sprout">
+  <img src="docs/art/mac-icon.png" width="124" alt="Focus Garden for Mac. A sleeping orange tabby against green hills">
 </p>
 
 <h1 align="center">Focus Garden · 时景</h1>
@@ -11,26 +11,30 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.4.1/FocusGarden-3.4.1-Mac.zip">Download for Mac · 下载</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.4.1">What's new</a>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.4.2/FocusGarden-3.4.2-Mac.zip">Download for Mac · 下载</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.4.2">What's new</a>
   · <a href="docs/focus-companion.md">中文使用指南</a>
   · <a href="#install-on-mac">Install</a>
   · <a href="#build-locally">Build from source</a>
 </p>
 
-<p align="center">3.4.1 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
+<p align="center">3.4.2 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
+
+<p align="center">
+  <a href="docs/screenshots/companion/app-icon-3.4.2.png">See the new Mac icon · 查看新旧图标对比</a>
+</p>
 
 <p align="center">
   <img src="docs/screenshots/companion/day-cycle.gif" width="720" alt="The same desktop cat at dawn, in daylight, at sunset and under the stars">
 </p>
 
-## New in 3.4.1 · Day &amp; night
+## Day &amp; night · 昼夜陪伴
 
 Pink clouds drift past your first cup of coffee. By sunset, two birds fly over the cat. After 7 pm, stars twinkle beside a crescent moon. The sky follows your Mac’s local clock, with no location access or weather service. The colored backgrounds above illustrate different wallpapers. The cat stays on your own desktop.
 
 **Paw menu → Style → Day & night** turns the sky on or off. It starts on and remembers your choice on this Mac. During focus, the sky moves at half speed. Low Power Mode and Reduce Motion keep the sky still.
 
-**时景 3.4.1 · 昼夜陪伴**　晨云、晴昼、晚霞和星月随本机时间切换。点击状态栏爪印，进入[「装扮 → 昼夜动效」](docs/screenshots/companion/day-cycle-settings.png)即可关闭。你的壁纸、咖啡杯和爪印都保持原样。
+晨云、晴昼、晚霞和星月随本机时间切换。点击状态栏爪印，进入[「装扮 → 昼夜动效」](docs/screenshots/companion/day-cycle-settings.png)即可关闭。你的壁纸、咖啡杯和爪印都保持原样。
 
 ## Pick up the last paragraph
 
@@ -58,11 +62,11 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.4.1/FocusGarden-3.4.1-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.4.2/FocusGarden-3.4.2-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Start** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.4.1/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.4.2/SHA256SUMS.txt).
 
 ## Daily paw prints
 

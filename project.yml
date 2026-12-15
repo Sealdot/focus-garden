@@ -49,10 +49,12 @@ targets:
     sources:
       - Tests/break_acceptance.swift
       - Tests/brew_acceptance.swift
+      - System/GardenMac.icon
     settings:
       base:
-        MARKETING_VERSION: "3.4.1"
-        CURRENT_PROJECT_VERSION: 9
+        ASSETCATALOG_COMPILER_APPICON_NAME: GardenMac
+        MARKETING_VERSION: "3.4.2"
+        CURRENT_PROJECT_VERSION: 10
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_ENTITLEMENTS: System/GardenMac.entitlements
         ENABLE_HARDENED_RUNTIME: YES

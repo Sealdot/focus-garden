@@ -92,6 +92,7 @@
 		E9EA8AEAEE0BAA3BA2F4A246 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A988C8A886B124023D01F17 /* WorkspaceView.swift */; };
 		ECAB65D0861117B21651FE8D /* GardenApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B5196EA18FF84A3EC8D7C98 /* GardenApp.swift */; };
 		F8100CA4EEF0D943A2CA0FAA /* Clock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0672A94A3DC955C5229A68EB /* Clock.swift */; };
+		F98A0AC1F5B5ACAA4C0DC3AF /* GardenMac.icon in Resources */ = {isa = PBXBuildFile; fileRef = 562F8CDC8FD397447161AA41 /* GardenMac.icon */; };
 		F9D1C0808565AD4F182FA453 /* Studio.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA876846A697E490ECEFE7B6 /* Studio.swift */; };
 		F9F76C3174C8E4383A995E93 /* LibraryConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 725083217CDF6030A7F7B903 /* LibraryConnection.swift */; };
 		FA08B1F1E8CD64A678CEA256 /* Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = 925927976641F39F047C2179 /* Language.swift */; };
@@ -149,6 +150,7 @@
 		4C73DE16D1E534242EE8A509 /* ProjectSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectSettings.swift; sourceTree = "<group>"; };
 		4ED76D0701CFB0DE7D5EFBBD /* Photos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Photos.swift; sourceTree = "<group>"; };
 		523F9FA40BFFDD346808702E /* brew_acceptance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = brew_acceptance.swift; sourceTree = "<group>"; };
+		562F8CDC8FD397447161AA41 /* GardenMac.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = GardenMac.icon; sourceTree = "<group>"; };
 		62E0BEEDB86037BF6EECEAAA /* PawCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PawCalendar.swift; sourceTree = "<group>"; };
 		709B7016177D41A3C901908C /* GardenSystemUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = GardenSystemUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		725083217CDF6030A7F7B903 /* LibraryConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryConnection.swift; sourceTree = "<group>"; };
@@ -237,6 +239,14 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+		3A6A9E9506498B2B2AC764F7 /* System */ = {
+			isa = PBXGroup;
+			children = (
+				562F8CDC8FD397447161AA41 /* GardenMac.icon */,
+			);
+			path = System;
+			sourceTree = "<group>";
+		};
 		83590C6720B8DA1B53B9C77B = {
 			isa = PBXGroup;
 			children = (
@@ -244,6 +254,7 @@
 				0361A7060185DF89F0B90224 /* App */,
 				D5A2751F7FEC6BBDDD0362A1 /* Shared */,
 				8E7C9201A44878393E34E78B /* Shared */,
+				3A6A9E9506498B2B2AC764F7 /* System */,
 				A8639BD6B7FEFB764FE0C079 /* SystemUI */,
 				B4AFB0D08E0FB1EBFB27FA36 /* Tests */,
 				F52F55682AC23F10563C017F /* Widget */,
@@ -432,6 +443,7 @@
 			files = (
 				D83C60A7C03F0A7FFE9DDDF2 /* Assets.xcassets in Resources */,
 				C7F0D54B5EF848118B0CB77A /* Chime.wav in Resources */,
+				F98A0AC1F5B5ACAA4C0DC3AF /* GardenMac.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -778,11 +790,11 @@
 		6E45BFD1F929CE9DED520ACA /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = GardenMac;
 				CODE_SIGN_ENTITLEMENTS = System/GardenMac.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
@@ -792,7 +804,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.4.1;
+				MARKETING_VERSION = 3.4.2;
 				SDKROOT = macosx;
 			};
 			name = Release;
@@ -820,11 +832,11 @@
 		8AD6FDAFB08219D5908E63B4 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = GardenMac;
 				CODE_SIGN_ENTITLEMENTS = System/GardenMac.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
@@ -834,7 +846,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.4.1;
+				MARKETING_VERSION = 3.4.2;
 				SDKROOT = macosx;
 			};
 			name = Debug;
@@ -957,11 +969,11 @@
 		E160030493E4B73210C1E8EF /* Acceptance */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = GardenMac;
 				CODE_SIGN_ENTITLEMENTS = System/GardenMac.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
@@ -971,7 +983,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.4.1;
+				MARKETING_VERSION = 3.4.2;
 				SDKROOT = macosx;
 			};
 			name = Acceptance;

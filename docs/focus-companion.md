@@ -1,8 +1,10 @@
-# 时景 Mac 3.4.1（9）· 专注陪伴
+# 时景 Mac 3.4.2（10）· 专注陪伴
 
-这次可以在状态栏选 15 分钟接着写周报，也能开正计时读书。任务可以留空。完成计时后，你可以告诉猫咪这件事推进了多少。
+在状态栏选 15 分钟接着写周报，也能开正计时读书。任务可以留空。完成计时后，你可以告诉猫咪这件事推进了多少。
 
-[下载 Mac 版](https://github.com/Sealdot/focus-garden/releases/download/v3.4.1/FocusGarden-3.4.1-Mac.zip) · [版本说明与校验文件](https://github.com/Sealdot/focus-garden/releases/tag/v3.4.1)
+[下载 Mac 版](https://github.com/Sealdot/focus-garden/releases/download/v3.4.2/FocusGarden-3.4.2-Mac.zip) · [版本说明与校验文件](https://github.com/Sealdot/focus-garden/releases/tag/v3.4.2)
+
+3.4.2 换上了[新的橘猫图标](screenshots/companion/app-icon-3.4.2.png)，去掉了外围的宽白边。状态栏仍显示爪印或计时信息，已有的专注记录和设置保持原样。
 
 ## 昼夜陪伴
 
