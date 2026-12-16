@@ -31,9 +31,9 @@ enum PetMetrics {
         let x = Int((point.x - box.minX) / box.width * grid.width) + 10
         let y = Int((point.y - box.minY) / box.height * grid.height) + 55
         switch y {
-        case 97...99: return (38...61).contains(x)
+        case 95...99: return (38...61).contains(x)
         case 100...114: return (39...60).contains(x) || ((61...67).contains(x) && (101...112).contains(y))
-        case 115...121: return (34...66).contains(x)
+        case 115...123: return (34...66).contains(x)
         default: return false
         }
     }
@@ -160,6 +160,7 @@ struct DesktopPetView: View {
     @ObservedObject private var style = BrewStyle.shared
     @ObservedObject private var weather = LocalWeather.shared
     @ObservedObject private var rest = CoffeeBreak.shared
+    @ObservedObject private var coffee = DeskCoffee.shared
     @State private var expiredResponse: Date?
     @State private var stillDate = Date()
     @EnvironmentObject var studio: Studio
@@ -213,10 +214,13 @@ struct DesktopPetView: View {
             let pose = Self.pose(studio: studio, petAt: companion.petAt,
                                  inputIdle: DesktopCompanion.inputIdle, at: date)
             let listening = companion.environment == .listening
+            let drink = coffee.picture.displayed(moving: animated && !lowPower,
+                weather: style.showDayCycle && weather.enabled ? weather.reading?.condition(at: date) : nil,
+                hovering: !isPreview && companion.cupHovered)
             let art = BrewFrame(coat: style.coat ?? studio.personalProject?.coat ?? .honey,
                                 pose: pose, frame: StudioArt.frame(at: tick.date, animated: animated),
                                 growth: growth.stage, cup: style.cup,
-                                charm: style.equipped(invested: growth.investedSeconds), level: progress.level,
+                                charm: style.equipped(invested: growth.investedSeconds), level: progress.level, coffee: drink,
                                 dailyStage: day.stage, decor: decor, liveSky: style.showDayCycle,
                                 listening: listening)
             let sky = DeskSky.scene(at: staticSky ? stillDate : date, enabled: style.showDayCycle,
@@ -224,7 +228,8 @@ struct DesktopPetView: View {
                                     site: weather.site, weather: weather.reading?.condition(at: date))
             let skyDetail = sky.map { " · " + [$0.weather?.name, $0.phaseName].compactMap { $0 }.joined(separator: " · ") } ?? ""
             let cup = style.cup.title + tr("杯，", " cup, ")
-            let detail = art.charm.title + tr("，", ", ") + String(art.level * 25) + "%"
+            let detail = art.charm.title + tr("，杯碟 ", ", saucer ") + String(art.level) + "/4 · "
+                + (coffee.hasCoffee ? coffee.title : tr("空杯", "Empty cup"))
             Canvas { context, size in
                 context.withCGContext { cg in
                     StudioPicture.PetPicture.draw(cg, size: size, art: art, sky: sky,
@@ -235,9 +240,10 @@ struct DesktopPetView: View {
                 if !isPreview { companion.displayedArt = current }
             }
             .overlay(alignment: .top) {
-                let goal = guide.options.showGoal ? (studio.active?.task.trimmed ?? "") : ""
-                let peek = progress.caption + (goal.isEmpty ? "" : " · " + String(goal.prefix(18)))
-                if let label = companion.peeking ? peek : (isPreview ? message : (guide.bubble ?? message)) {
+                let peek = DesktopCompanion.peekLabel(progress, studio: studio)
+                let greeting = coffee.picture.reaction == .morning && !isPreview
+                    ? tr("早呀，今天也一起开工吧", "Morning! Let's get started") : nil
+                if let label = companion.peeking ? peek : (isPreview ? message : (guide.bubble ?? message ?? greeting)) {
                     Text(label)
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
@@ -321,6 +327,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     @Published private(set) var mouseThrough: Bool
     @Published private(set) var scale: Double
     @Published private(set) var petAt = Date.distantPast
+    @Published private(set) var cupHovered = false
     @Published private(set) var peeking = false
     private var peekTask: Task<Void, Never>?
     fileprivate var displayedArt = BrewFrame()
@@ -385,7 +392,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
         let host = PetHost(rootView: DesktopPetView().environmentObject(studio))
         host.onTap = { [weak self] cup in
             if cup && FocusGuide.shared.notice != nil { MenuPresentation.shared.showGuide?() }
-            else if cup { self?.peek() } else { self?.pet() }
+            else if cup { self?.tapCup() } else { self?.pet() }
         }
         host.onMoved = { [weak self] in
             guard let self, self.displayScope != .follow, let frame = self.window?.frame else { return }
@@ -444,6 +451,35 @@ final class DesktopCompanion: NSObject, ObservableObject {
 
     var catName: String {
         BrewStyle.shared.name(fallback: studio?.personalProject?.cat)
+    }
+
+    static func peekLabel(_ progress: BrewProgress, studio: Studio) -> String {
+        let task = FocusGuide.shared.options.showGoal ? (studio.active?.task.trimmed ?? "") : ""
+        return progress.caption + (task.isEmpty ? "" : " · " + String(task.prefix(18)))
+    }
+
+    /// Keep a full cup read-only. For an empty cup the same time and optional
+    /// task appear above a single explicit action, with no new key window.
+    private func tapCup() {
+        let coffee = DeskCoffee.shared
+        coffee.refresh()
+        guard !coffee.hasCoffee, let studio else { peek(); return }
+        let progress = BrewProgress.read(studio, breakLeft: CoffeeBreak.shared.remaining, at: Date())
+        let menu = cupMenu(caption: Self.peekLabel(progress, studio: studio))
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    func cupMenu(caption: String) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let header = NSMenuItem(title: caption, action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        let action = item(DeskCoffee.shared.title, #selector(menuBrew))
+        action.image = NSImage(systemSymbolName: "cup.and.saucer", accessibilityDescription: nil)
+        action.isEnabled = !DeskCoffee.shared.hasCoffee
+        menu.addItem(action)
+        return menu
     }
 
     /// No window or event monitor is needed. The clock is drawn above the pet and
@@ -611,6 +647,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
                 }
             }
         } else {
+            if cupHovered { cupHovered = false }
             passTimer?.invalidate()
             passTimer = nil
             if let window, !window.ignoresMouseEvents { window.ignoresMouseEvents = true }
@@ -626,6 +663,8 @@ final class DesktopCompanion: NSObject, ObservableObject {
         let topDown = view.isFlipped ? point : CGPoint(x: point.x, y: view.bounds.height - point.y)
         let inside = PetMetrics.hitTopDown(topDown, in: view.bounds.size,
                                            mask: PetMetrics.silhouette(art: displayedArt))
+        let hover = inside && PetMetrics.isCup(topDown, in: view.bounds.size)
+        if hover != cupHovered { cupHovered = hover }
         if window.ignoresMouseEvents == inside { window.ignoresMouseEvents = !inside }
     }
 
@@ -749,6 +788,10 @@ final class DesktopCompanion: NSObject, ObservableObject {
             }
         }
         menu.addItem(.separator())
+        DeskCoffee.shared.refresh()
+        if !DeskCoffee.shared.hasCoffee {
+            menu.addItem(item(DeskCoffee.shared.title, #selector(menuBrew)))
+        }
         menu.addItem(item(tr("查看杯子", "Check cup"), #selector(menuPeek)))
         menu.addItem(item(tr("抚摸 ", "Pet ") + catName, #selector(menuPet)))
         menu.addItem(item(mouseThrough ? tr("关闭鼠标穿透", "Disable click-through") : tr("整宠鼠标穿透", "Enable click-through"), #selector(menuThrough), checked: mouseThrough))
@@ -812,6 +855,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
         guard let id = studio?.active?.id else { return }
         _ = studio?.finish(id)
     }
+    @objc private func menuBrew(_ item: NSMenuItem) { DeskCoffee.shared.brew() }
     @objc private func menuPeek(_ item: NSMenuItem) { peek() }
     @objc private func menuRest(_ item: NSMenuItem) {
         guard let studio else { return }

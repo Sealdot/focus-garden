@@ -31,6 +31,13 @@ import SwiftUI
         let idle = Studio(directory: root.appendingPathComponent("rest", isDirectory: true))
         idle.networkUp = false
         let now = Date(timeIntervalSince1970: seed ? 1_800_000_000 : 1_800_000_700)
+        let coffee = DeskCoffee(defaults: prefs, now: { now })
+        if seed {
+            try expect(coffee.brew(), "Start one hour coffee")
+        } else {
+            try expect(coffee.picture == CoffeePicture(depth: 10), "Recover coffee without replaying the pour")
+            print("PASS fresh Mac process retains 10 of 12 coffee rows after 700 seconds")
+        }
         let rest = CoffeeBreak(defaults: prefs, now: { now })
         rest.attach(idle)
         if seed {

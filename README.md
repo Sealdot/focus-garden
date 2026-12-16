@@ -6,25 +6,39 @@
 
 <p align="center">
   <strong>A pixel cat that remembers where you left off.</strong><br>
-  A Mac menu bar timer with a coffee cup that fills as you work and a paw print for every 25 minutes.<br>
-  <strong>让桌上的像素猫记住下一步。咖啡渐满，今天的专注也一枚枚留下爪印。</strong>
+  Brew a morning coffee on your Mac. Earn a paw print for every 25 minutes of focus.<br>
+  <strong>点空杯，泡杯咖啡。像素猫陪你开工，每专注 25 分钟就留下一枚爪印。</strong>
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.5.0/FocusGarden-3.5.0-Mac.zip">Download 3.5.0 · 下载 Mac 版</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.5.0">What's new</a>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.6.0/FocusGarden-3.6.0-Mac.zip">Download 3.6.0 · 下载 Mac 版</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.6.0">What's new</a>
   · <a href="docs/focus-companion.md">中文使用指南</a>
   · <a href="#install-on-mac">Install</a>
   · <a href="#build-locally">Build from source</a>
 </p>
 
-<p align="center">3.5.0 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
+<p align="center">3.6.0 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
+
+## Morning coffee · 来杯咖啡
+
+<img src="docs/screenshots/companion/coffee.gif" align="right" width="280" alt="A pixel kettle pours coffee. Four gold marks light up as focus advances and the coffee slowly runs out. Accelerated example.">
+
+Click the empty cup beside the cat and choose **Brew coffee**. The kettle pours, the cream settles and the steam fades. The first cup of the morning gets a stretch and a greeting.
+
+**Coffee follows the clock.** Choose 30, 60 or 90 minutes in the [paw menu](docs/screenshots/companion/coffee/menu-en.png). The default is 60. Changes apply to the next cup. Sleep, breaks and pauses all count. Once the cup is empty, choose **Brew again**.
+
+**Focus lights the saucer.** Start a 25-minute session with a fresh coffee. When the fourth mark lights, the cup still has more than half its coffee. The animation speeds up the hour.
+
+点桌宠旁的空杯选「来杯咖啡」。咖啡随时间变少，杯碟上的四格显示本轮专注进度。[查看喝完时间和猫咪的回应](docs/focus-companion.md#来杯咖啡)。
+
+<br clear="right">
 
 ## Music and meetings · 环境感知
 
 <img src="docs/screenshots/companion/listening.gif" align="right" width="250" alt="The cat wears mint headphones as pixel notes float by, sitting during desk work and lying down during focus">
 
-**Mac 3.5.0** · Open **paw menu → gear → Environment**. The cat puts on headphones during sustained playback from supported music apps. During a call it slips away and the timer keeps running. Choose **Show for this call** to bring it back early. Both features start on. You can turn them off separately.
+Open **paw menu → gear → Environment**. The cat puts on headphones during sustained playback from supported music apps. During a call it slips away and the timer keeps running. Choose **Show for this call** to bring it back early. Both features start on. You can turn them off separately.
 
 The app checks local audio stream activity, without recording sound or reading track or page titles. Add a running player or calling app if yours is missing. Browser music is optional because videos also count. Calls without an active microphone may go undetected. Voice messages and apps that keep streams open may trigger the effect.
 
@@ -88,11 +102,11 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.5.0/FocusGarden-3.5.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.6.0/FocusGarden-3.6.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Start** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.5.0/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.6.0/SHA256SUMS.txt).
 
 ## Daily paw prints
 
@@ -122,10 +136,10 @@ This build is locally signed and has no Apple notarization. macOS may block the 
 
 | Ready | In progress | Paused | Saved |
 | :---: | :---: | :---: | :---: |
-| ![Start](docs/art/idle.png) | ![Half full](docs/art/half.png) | ![Pause mark](docs/art/paused.png) | ![Hot drink](docs/art/done.png) |
+| ![Start](docs/screenshots/companion/coffee/idle.png) | ![Two marks on the saucer](docs/screenshots/companion/coffee/half.png) | ![Pause mark](docs/screenshots/companion/coffee/paused.png) | ![Four marks after saving](docs/screenshots/companion/coffee/done.png) |
 | Choose a duration | Tap the cup for your task | Keep your place | Rest or start again |
 
-During a countdown, each quarter of active time fills another part of the cup. Finishing a full session saves a picture of the room. Choose a 1, 5 or 15 minute break when you are ready. Breaks never start another focus session automatically.
+Each quarter of a countdown lights a mark on the saucer. Pausing holds the lights steady. The last one lights briefly after the finished session saves. Finishing a full session saves a picture of the room. Choose a 1, 5 or 15 minute break when you are ready. Breaks never start another focus session automatically.
 
 ### Make the cat yours
 
@@ -150,7 +164,8 @@ Your plant grows and charms unlock as you accumulate focus time, even on days yo
 | While using the desktop | In the open paw menu |
 | --- | --- |
 | Click the cat to pet it | Heart button or ⌘P |
-| Click the cup to check time | Cup button or ⌘I |
+| Click an empty cup and choose Brew coffee | Brew coffee and the duration menu |
+| Click the cup to check time | Check cup or ⌘I |
 | Right-click to hide or enable click-through | Use the desktop menu to show the pet or turn off click-through |
 | Drag the artwork or pinch to scale | Choose a size between 50% and 200% |
 | Work or rest with the menu closed | Pause, resume, stop early, skip rest or repeat a duration |
@@ -194,11 +209,11 @@ Scripts/studioctl pair-code --config Config/mock.json
 Scripts/studioctl stop --config Config/mock.json
 ```
 
-Open **Studio → More → Sync and library** and use the loopback address `http://127.0.0.1:8743` and the one-time code. Keep the service local. Keep pairing codes, data folders and backups private. The break and desktop appearance are local preferences. The existing iPhone and widget targets are included for continuity and are outside this Mac release’s validation scope.
+Open **Studio → More → Sync and library** and use the loopback address `http://127.0.0.1:8743` and the one-time code. Keep the service local. Keep pairing codes, data folders and backups private. The coffee, break and desktop appearance stay on this Mac. The existing iPhone and widget targets are included for continuity and are outside this Mac release’s validation scope.
 
 ## Design and validation
 
-Read about the [3.4 focus companion](docs/focus-companion.md), [daily paw prints in 3.3](docs/daily-paws.md) and the [Studio workflow in 3.2](docs/studio-3.2.md). The following documents capture the earlier 3.1 research, design and verification baseline.
+Read about the [Mac companion](docs/focus-companion.md), [daily paw prints in 3.3](docs/daily-paws.md) and the [Studio workflow in 3.2](docs/studio-3.2.md). The following documents capture the earlier 3.1 research, design and verification baseline.
 
 | Document | What to look for |
 | --- | --- |

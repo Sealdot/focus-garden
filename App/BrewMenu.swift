@@ -77,6 +77,7 @@ struct MenuContent: View {
     @ObservedObject private var style = BrewStyle.shared
     @ObservedObject private var weather = LocalWeather.shared
     @ObservedObject private var rest = CoffeeBreak.shared
+    @ObservedObject private var coffee = DeskCoffee.shared
     @State private var settings = false
     @State private var dressing: Bool
 
@@ -118,7 +119,7 @@ struct MenuContent: View {
         .foregroundStyle(ink)
         .tint(tint)
         .buttonStyle(.plain)
-        .onAppear { rest.refresh() }
+        .onAppear { rest.refresh(); coffee.refresh() }
         .onDisappear { dressing = false; settings = false }
         .onReceive(NotificationCenter.default.publisher(for: .customFocus)) { _ in
             dressing = false
@@ -173,7 +174,7 @@ struct MenuContent: View {
         let paused = session.phase == .paused
         let progress = BrewProgress.read(studio, breakLeft: rest.remaining, at: Date()).level
         let caption = remaining == 0 ? tr("到时，等待保存", "Saving…")
-            : paused ? tr("已暂停", "Paused") : session.stopwatch ? tr("正计时 ↑", "Count up ↑") : tr("专注中 · \(progress)/4 杯", "Focus · \(progress)/4 cup")
+            : paused ? tr("已暂停", "Paused") : session.stopwatch ? tr("正计时 ↑", "Count up ↑") : tr("专注中 · 杯碟 \(progress)/4", "Focus · \(progress)/4")
         scene {
             Text(caption)
                 .font(.callout.weight(.semibold)).foregroundStyle(tint)
@@ -201,7 +202,7 @@ struct MenuContent: View {
         let project = studio.selected?.name ?? tr("日常", "Everyday")
         scene {
             if rest.isRunning {
-                Text(tr("咖啡时间", "Coffee break")).font(.callout.weight(.semibold)).foregroundStyle(tint)
+                Text(tr("休息中", "Break")).font(.callout.weight(.semibold)).foregroundStyle(tint)
                 timeLeft(rest.remaining)
                 Text(tr("休息后手动开始专注", "Start when ready")).font(.caption).foregroundStyle(muted)
             } else {
@@ -213,7 +214,7 @@ struct MenuContent: View {
                     PawMarks(day: today, tint: tint)
                     Text(today.nextText).font(.caption).foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.82)
                 } else {
-                    Text(tr("一起冲杯咖啡", "Brew together")).font(.system(size: 18, weight: .semibold, design: .serif))
+                    Text(tr("一起开工吧", "Ready to focus")).font(.system(size: 18, weight: .semibold, design: .serif))
                     PawMarks(day: today, tint: tint)
                     Text(today.nextText).font(.caption).foregroundStyle(muted)
                 }
@@ -279,6 +280,41 @@ struct MenuContent: View {
 
     private func interactions(invested: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                if coffee.hasCoffee {
+                    Label(coffee.title, systemImage: "cup.and.saucer.fill")
+                } else {
+                    Button { _ = coffee.brew() } label: {
+                        Label(coffee.title, systemImage: "cup.and.saucer")
+                            .fontWeight(.semibold).padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(tint.opacity(0.1), in: Capsule())
+                    }.accessibilityIdentifier("menu.brew")
+                }
+                Spacer(minLength: 2)
+                Text(coffee.hasCoffee ? tr("下一杯", "Next cup") : tr("喝完时间", "Duration"))
+                    .foregroundStyle(muted).font(.caption)
+                Menu {
+                    ForEach(DeskCoffee.durations, id: \.self) { minutes in
+                        Button { coffee.choose(minutes: minutes) } label: {
+                            if coffee.minutes == minutes {
+                                Label(uiDuration(minutes * 60), systemImage: "checkmark")
+                            } else {
+                                Text(uiDuration(minutes * 60))
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(uiDuration(coffee.minutes * 60))
+                        Image(systemName: "chevron.down").font(.caption2)
+                    }
+                    .padding(.horizontal, 7).padding(.vertical, 4)
+                    .background(tint.opacity(0.08), in: Capsule())
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel(tr("喝完时间", "Coffee duration"))
+                    .accessibilityValue(uiDuration(coffee.minutes * 60))
+                    .accessibilityIdentifier("menu.coffeeDuration")
+            }.font(.callout).foregroundStyle(tint)
             HStack(spacing: 9) {
                 Button { companion.pet() } label: {
                     Label(tr("抚摸 ⌘P", "Pet ⌘P"), systemImage: "heart")
@@ -286,7 +322,7 @@ struct MenuContent: View {
                 .keyboardShortcut("p", modifiers: .command)
                 .accessibilityLabel(tr("抚摸 ", "Pet ") + companion.catName)
                 Button { companion.peek() } label: {
-                    Label(tr("看杯子 ⌘I", "Check cup ⌘I"), systemImage: "cup.and.saucer")
+                    Label(tr("看杯子 ⌘I", "Check cup ⌘I"), systemImage: "clock")
                 }
                 .keyboardShortcut("i", modifiers: .command)
                 .accessibilityLabel(tr("看杯子", "Check cup"))
@@ -304,7 +340,7 @@ struct MenuContent: View {
                     Spacer(minLength: 0)
                 } else {
                     Text(companion.petHidden || companion.mouseThrough
-                         ? tr("点「看杯子」看时间 ·", "Check cup for time ·") : tr("点桌面杯子看进度 ·", "Click cup for progress ·"))
+                         ? tr("点「看杯子」看时间 ·", "Check cup for time ·") : tr("点杯子看进度 ·", "Click cup for progress ·"))
                 }
                 Text(tr("快捷键仅限本页", "Shortcuts only here"))
             }

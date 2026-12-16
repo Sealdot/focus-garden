@@ -139,7 +139,8 @@ private struct Pixels {
             rect(x,y,2 + i%4,1,0xAE8C67)
         }
     }
-    func cat(coat: Coat, resting: Bool, frame: Int, pleased: Bool, alert: Bool = false, headphones: Bool = false) {
+    func cat(coat: Coat, resting: Bool, frame: Int, pleased: Bool, alert: Bool = false, headphones: Bool = false,
+             looking: Bool = false, stretch: Bool = false, liftHead: Bool = false) {
         let fur: Int, shade: Int, patch: Int
         switch coat {
         case .honey: (fur,shade,patch) = (0xDEAA69,0xA77449,0xBC844E)
@@ -153,7 +154,12 @@ private struct Pixels {
         oval(86,y+lift,33,resting ? 15 : 21,dark)
         oval(87,y+lift,31,resting ? 14 : 20,fur)
         oval(99,y+2+lift,14,6,patch); rect(106,y+6+lift,5,3,patch)
-        if alert {
+        if stretch {
+            let dx = (frame % 3) - 1
+            oval(113, 100, 7, 14, shade)
+            rect(115 + dx, 96, 5, 9, patch)
+            oval(114 + 2*dx, 94, 6, 6, fur)
+        } else if alert {
             // Tail straight up while the companion watches the last stretch.
             rect(115,99,4,14,shade); rect(116,98,4,8,patch)
         } else {
@@ -161,7 +167,7 @@ private struct Pixels {
             oval(104,113,18,7,shade); oval(106,113,14,4,fur)
             rect(118,112+(frame%3 == 0 ? -1 : 0),4,5,patch)
         }
-        let hx = 84, hy = resting ? 104 : 96
+        let hx = 84, hy = resting ? 104 : (liftHead ? 94 : 96)
         poly([(hx-10,hy+5),(hx-11,hy-5),(hx-3,hy),(hx+3,hy),(hx+11,hy-5),(hx+10,hy+7)],dark)
         poly([(hx-9,hy+4),(hx-9,hy-3),(hx-2,hy+2),(hx+2,hy+2),(hx+9,hy-3),(hx+9,hy+7)],fur)
         rect(hx-8,hy-1,2,3,0xC78F79); rect(hx+6,hy,2,2,0xC78F79)
@@ -169,9 +175,10 @@ private struct Pixels {
         rect(hx-2,hy,2,3,patch); rect(hx+2,hy,2,3,patch)
         if coat == .calico { oval(hx+3,hy+1,7,6,0x62665B) }
         oval(hx-6,hy+8,13,5,cream)
-        let sleepy = (resting || pleased || frame == 5) && !alert
-        rect(hx-6,hy+6,sleepy ? 4 : (alert ? 3 : 2),sleepy ? 1 : (alert ? 4 : 3),dark)
-        rect(hx+4,hy+6,sleepy ? 4 : (alert ? 3 : 2),sleepy ? 1 : (alert ? 4 : 3),dark)
+        let sleepy = (resting || pleased || frame == 5 || (stretch && frame % 2 == 1)) && !alert
+        let gaze = looking && !sleepy ? -2 : 0
+        rect(hx-6+gaze,hy+6,sleepy ? 4 : (alert ? 3 : 2),sleepy ? 1 : (alert ? 4 : 3),dark)
+        rect(hx+4+gaze,hy+6,sleepy ? 4 : (alert ? 3 : 2),sleepy ? 1 : (alert ? 4 : 3),dark)
         rect(hx,hy+9,2,1,0xA36C5B)
         rect(hx-12,hy+8,4,1,shade); rect(hx+9,hy+9,4,1,shade)
         oval(78,116,10,4,cream); oval(91,116,11,4,cream)
@@ -430,18 +437,62 @@ private extension Pixels {
         }
     }
 
-    /// A glazed rim, clear gauge, matching saucer and hollow handle. Four three-pixel
-    /// steps keep the liquid distinguishable even on a small, non-Retina display.
-    func coffee(cup: BrewCup, level: Int, frame: Int) {
+    /// The pot rotates about its spout so the stream always lands in the cup.
+    func pour(_ frame: Int) {
+        let travel = max(0, 3 - frame, frame - 16)
+        g.saveGState()
+        g.translateBy(x: CGFloat(49 - travel), y: CGFloat(85 - travel))
+        g.rotate(by: CGFloat(3 - travel) * 0.12)
+        let ink = 0x294944, glaze = 0x70AB95, shine = 0xC3E3BD
+        // Handle, tapered enamel body and long spout
+        oval(-33, -6, 13, 12, ink)
+        oval(-31, -4, 9, 8, 0xB47A46)
+        oval(-29, -3, 6, 6, 0xFAE9BC)
+        poly([(-14,0),(-9,0),(-6,-4),(-2,-4),(1,-2),(1,0),(-4,-1),(-9,6),(-15,7)], ink)
+        poly([(-13,2),(-8,1),(-5,-3),(-2,-3),(-5,-2),(-9,4),(-14,5)], glaze)
+        poly([(-24,-7),(-13,-7),(-9,5),(-11,9),(-26,9),(-28,6)], ink)
+        poly([(-23,-5),(-14,-5),(-11,5),(-12,7),(-25,7),(-26,5)], glaze)
+        rect(-22,-4,7,1,shine)
+        rect(-24,0,2,5,shine)
+        rect(-23,-2,2,3,shine)
+        rect(-14,2,2,4,0x488173)
+        rect(-25,6,13,1,0x488173)
+        rect(-25,-8,13,3,ink)
+        rect(-24,-7,11,1,shine)
+        rect(-21,-11,5,3,0x644530)
+        rect(-20,-11,3,2,0xF0B468)
+        g.restoreGState()
+        if (3...16).contains(frame) {
+            let top = frame == 16 ? 90 : 85
+            let bottom = frame == 3 ? 91 : 98
+            rect(49, top, 2, bottom - top, 0x703D29)
+            rect(49, top + frame % 3, 1, 4, 0xC97F45)
+            if frame > 4 {
+                rect(46, 95 - frame % 2, 1, 1, 0xB67744)
+                rect(53, 94 + frame % 2, 1, 2, 0xC78449)
+            }
+        }
+    }
+
+    func coffee(cup: BrewCup, drink: CoffeePicture, marks: Int, frame: Int) {
         let outline: Int, glaze: Int, light: Int
         switch cup {
         case .clay: (outline, glaze, light) = (0x713E34, 0xC46247, 0xF4AC7D)
         case .mint: (outline, glaze, light) = (0x255750, 0x4E9683, 0xA9D9B8)
         case .midnight: (outline, glaze, light) = (0x243552, 0x405E92, 0x99BED7)
         }
-        oval(34, 115, 33, 7, outline)
-        oval(35, 115, 31, 5, glaze)
+        oval(34, 115, 33, 9, outline)
+        oval(35, 115, 31, 7, glaze)
         oval(36, 115, 29, 4, light)
+        // The four lights sit on the front edge, well below the liquid.
+        for index in 0..<4 {
+            let x = 39 + index * 6
+            rect(x, 119, 5, 3, outline)
+            if index < marks {
+                rect(x, 119, 5, 3, 0xFFCC57)
+                rect(x, 119, 5, 1, 0xFFF5BE)
+            }
+        }
 
         // Construct the handle in strokes so that its hole stays click-through.
         rect(58, 101, 8, 3, outline)
@@ -464,26 +515,47 @@ private extension Pixels {
         rect(43, 101, 14, 12, 0xF9EBCF)
         rect(55, 101, 2, 12, 0xE9D5AE)
 
-        if level > 0 {
-            let height = 3 * min(level, 4)
-            let top = 113 - height
-            rect(43, top, 14, height, 0x74412E)
-            rect(45, top, 10, height - 1, 0x995738)
-            rect(43, top, 14, 1, 0xE9A962)
-            rect(44, top + 1, 1, 1, 0xF7DBA5)
+        let depth = drink.pour.map { min(12, max(0, $0 - 4)) } ?? drink.depth
+        let top = 113 - depth
+        oval(38, 95, 24, 6, outline)
+        oval(39, 96, 22, 4, drink.highlighted ? 0xFFF7CF : light)
+        oval(41, 97, 18, 2, depth >= 11 ? 0x71402D : 0xF9EBCF)
+        if drink.highlighted { rect(42, 95, 12, 1, 0xFFF7CF) }
+        if depth > 0 {
+            rect(43, top, 14, depth, 0x633524)
+            if depth > 1 {
+                rect(44, top, 11, depth - 1, 0x8B4C30)
+                rect(44, top + 1, 1, 1, 0xF7DBA5)
+            }
+            rect(43, top, 14, 1, depth == 1 ? 0x874125 : 0xE9A962)
+            if depth >= 8 {
+                rect(44, top, 12, 1, 0xFFDFAB)
+                rect(46 + frame % 3, top + 1, 4, 1, 0xE9A962)
+                if depth >= 10 {
+                    rect(47, top + 3, 2, 2, 0xFFF0D0)
+                    rect(51, top + 3, 2, 2, 0xFFF0D0)
+                    rect(47, top + 5, 6, 1, 0xFFF0D0)
+                    rect(48, top + 6, 4, 1, 0xFFF0D0)
+                    rect(49, top + 7, 2, 1, 0xFFF0D0)
+                }
+            }
+        } else if drink.grounds {
+            rect(44, 112, 8, 1, 0xB88154)
+            rect(54, 111, 1, 1, 0xB88154)
         }
-        for y in [104, 107, 110] { rect(55, y, 3, 1, light) }
-        if level == 4 {
-            // A small milk heart and two curls of steam mark a committed cup.
-            rect(47, 103, 2, 2, 0xFFF0D0)
-            rect(51, 103, 2, 2, 0xFFF0D0)
-            rect(47, 105, 6, 1, 0xFFF0D0)
-            rect(48, 106, 4, 1, 0xFFF0D0)
-            rect(49, 107, 2, 1, 0xFFF0D0)
-            for (x, offset) in [(45, frame % 3), (53, (frame + 2) % 3)] {
-                rect(x, 91 - offset, 2, 4, 0xCAAA8C)
-                rect(x - 1, 88 - offset, 2, 4, 0xF8EACC)
-                rect(x, 85 - offset, 2, 3, 0xF8EACC)
+        if let phase = drink.pour {
+            pour(phase)
+        } else if drink.steam > 0 {
+            for i in 0..<drink.steam {
+                let offset = (frame + 2 * i) % 3
+                let x = (drink.steam == 1 ? 49 : 45 + 8 * i)
+                let w = drink.steam
+                rect(x, 90 - offset, w, 4, 0xCAAA8C)
+                rect(x - 1, 87 - offset, w, 4, 0xE0BC97)
+                if depth > 6 {
+                    rect(x, 84 - offset, w, 3, 0xEDCCA7)
+                    rect(x, 84 - offset, w, 1, 0xFFF2D9)
+                }
             }
         }
     }
@@ -580,7 +652,7 @@ enum CatPose: Equatable {
     var caption: String {
         switch self {
         case .waiting: return tr("在窗边等你", "Waiting by the window")
-        case .accompany: return tr("泡了杯热茶陪你办公", "Keeping you company over tea")
+        case .accompany: return tr("在桌边陪你办公", "Keeping you company")
         case .working: return tr("趴在地毯上陪你专注", "Settling in while you focus")
         case .focus: return tr("坐直了盯着你冲刺", "Sitting up for the final stretch")
         case .paused: return tr("抬起头，等你回来", "Waiting for you to return")
@@ -632,14 +704,30 @@ enum StudioPicture {
             // and saved pictures retain their original geometry and pixels.
             if let sky { p.sky(sky) }
             let frame = art.frame
-            let resting = art.pose == .working
+            let drink = art.coffee
+            let greeting = drink.reaction
+            let stretch = greeting == .morning
+            let watch = greeting != nil || drink.highlighted
+            let sleepy = greeting == .night
+            let resting = sleepy || (art.pose == .working && !watch)
             p.oval(50, 113, 78, 10, 0x8F7B60)
             p.oval(54, 114, 70, 8, 0xB98F6B)
             p.pawRoom(art)
             p.plant(x: 20, base: 118, stage: art.growth)
+            // Keep the ears, headphones and collar together when the cat leans in.
+            let lean = drink.cozy ? -4 : watch ? -2 : 0
+            context.saveGState()
+            context.translateBy(x: CGFloat(lean), y: 0)
             p.cat(coat: art.coat, resting: resting, frame: frame,
                   pleased: art.pose == .finished || art.pose == .pet || art.pose == .growth,
-                  alert: art.pose == .focus, headphones: art.listening)
+                  alert: art.pose == .focus && !sleepy, headphones: art.listening,
+                  looking: watch && !sleepy, stretch: stretch, liftHead: greeting == .afternoon)
+            if stretch {
+                let reach = min(5, (drink.pour ?? 20) / 3)
+                p.oval(76 - reach, 116, 12 + reach, 4, 0xF1DDB5)
+                p.oval(87 - reach, 117, 13 + reach, 3, 0xFBE5B9)
+            }
+            context.restoreGState()
             // Stretch toward the first print with both forepaws, then settle
             // back on the mat when the saved-session pose ends.
             if art.dailyStage == 2 && (art.pose == .growth || art.pose == .finished) {
@@ -650,12 +738,15 @@ enum StudioPicture {
                 p.rect(78 - reach, 118, 1, 2, 0xBA946E)
             }
             p.pawKeepsakes(art)
+            context.saveGState()
+            context.translateBy(x: CGFloat(lean), y: greeting == .afternoon ? -2 : 0)
             if art.listening {
                 p.headphones(resting: resting)
                 if let notes { p.notes(notes, pose: art.pose) }
             }
             p.charm(art.charm, resting: resting)
-            p.coffee(cup: art.cup, level: art.level, frame: frame)
+            context.restoreGState()
+            p.coffee(cup: art.cup, drink: drink, marks: art.level, frame: frame)
             switch art.pose {
             case .due:
                 p.rect(105, 85, 2, 4, 0xF8E6B0)

@@ -80,8 +80,7 @@ enum BrewCharm: String, CaseIterable, Identifiable {
     }
 }
 
-/// Four marks correspond to elapsed quarters. A full cup is a receipt for a saved
-/// completion or a sign of an explicit break, never an optimistic timer prediction.
+/// Saucer marks count elapsed quarters. Only a saved completion lights the fourth.
 struct BrewProgress: Equatable {
     let level: Int
     let caption: String
@@ -95,11 +94,11 @@ struct BrewProgress: Equatable {
             let prefix = session.phase == .paused ? tr("暂停 ", "Paused ") : tr("专注 ", "Focus ")
             return Self(level: level, caption: remaining == 0 ? tr("等待保存", "Saving…") : prefix + (session.stopwatch ? "↑ " : "") + clockText(session.displaySeconds(at: now)))
         }
-        if breakLeft > 0 { return Self(level: 4, caption: tr("休息 ", "Break ") + clockText(breakLeft)) }
+        if breakLeft > 0 { return Self(level: 0, caption: tr("休息 ", "Break ") + clockText(breakLeft)) }
         if let response = studio.response, (0..<responseDuration).contains(date.timeIntervalSince(response.date)),
            let session = studio.data.snapshot.sessions.first(where: { $0.id == response.session && !$0.active }) {
             return session.phase == .completed
-                ? Self(level: 4, caption: tr("冲好了", "Ready!"))
+                ? Self(level: 4, caption: tr("专注完成", "Focus complete"))
                 : Self(level: 0, caption: tr("已结束", "Finished"))
         }
         let day = studio.paws.current
@@ -182,6 +181,7 @@ struct BrewFrame: Equatable {
     var cup: BrewCup = .clay
     var charm: BrewCharm = .none
     var level: Int = 0
+    var coffee = CoffeePicture()
     var dailyStage = 0
     var decor = Set<PawDecor>()
     var liveSky = false // Exclude the fixed Twilight moon from both the live art and its hit mask.
