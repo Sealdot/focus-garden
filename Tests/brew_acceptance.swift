@@ -11,6 +11,7 @@ import UniformTypeIdentifiers
     static func run() throws {
         try preferences()
         try environment()
+        try coffeeClock()
         try progress()
         try artwork()
         try dayCycle()
@@ -138,6 +139,66 @@ import UniformTypeIdentifiers
         print("PASS brew preferences: isolated restore, clear, unlock limits 1 / 1500 / 7200 seconds")
     }
 
+    private static func coffeeClock() throws {
+        let expect = Companion30Acceptance.require
+        let suite = "studio.coffee.qa." + UUID().uuidString
+        let prefs = UserDefaults(suiteName: suite)!
+        defer { prefs.removePersistentDomain(forName: suite) }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let start = cal.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 9))!
+        var date = start
+        func reopen() -> DeskCoffee { DeskCoffee(defaults: prefs, calendar: cal, now: { date }) }
+        let drink = reopen()
+        try expect(!drink.hasCoffee && drink.minutes == 60, "Empty launch and one-hour default")
+        try expect(drink.brew() && !drink.brew(), "Explicit single pour, no early refills")
+        let action = drink.picture
+        try expect(action.pour == 0 && action.reaction == .morning, "First morning stretch")
+        try expect(action.displayed(moving: false, weather: .rain, hovering: true) == CoffeePicture(depth: 12),
+                   "Still full cup when motion is off")
+        let rain = action.displayed(moving: true, weather: .rain, hovering: false)
+        try expect(rain.cozy && !action.cozy, "Lean in only with rain")
+        try expect(try render(BrewFrame(coffee: rain)) != render(BrewFrame(coffee: action)), "Rain changes pose")
+        date = start.addingTimeInterval(1.1)
+        drink.refresh()
+        try expect(drink.picture.pour == 11 && reopen().picture.pour == nil, "Do not replay after relaunch")
+        drink.choose(minutes: 30)
+        drink.choose(minutes: 45)
+        try expect(reopen().minutes == 30, "Only supported choices persist")
+        for (index, depth) in [12, 9, 6, 3, 0].enumerated() {
+            date = start.addingTimeInterval(Double(max(5, index * 900)))
+            drink.refresh()
+            try expect(drink.picture.depth == depth && drink.picture.steam == [2, 1, 1, 0, 0][index],
+                       "Coffee and steam follow original deadline")
+            try expect(reopen().picture == drink.picture && drink.picture.reaction == nil, "Late wake and reopen")
+        }
+        try expect(drink.picture.grounds && !drink.hasCoffee, "Brief grounds on empty")
+        date.addTimeInterval(15)
+        drink.refresh()
+        try expect(drink.picture == CoffeePicture() && drink.title == tr("再来一杯", "Brew again"), "Empty and refill")
+        try expect(drink.brew() && drink.picture.reaction == .refill, "First greeting happens once")
+        date.addTimeInterval(1800)
+        drink.refresh()
+        try expect(!drink.hasCoffee, "Next cup lasts 30 minutes")
+        date = start.addingTimeInterval(5 * 3600)
+        drink.choose(minutes: 90)
+        try expect(drink.brew() && drink.picture.reaction == .afternoon, "Afternoon head lift")
+        date.addTimeInterval(5399)
+        try expect(reopen().picture.depth == 1, "90 minute cup keeps its last drop")
+        date.addTimeInterval(1)
+        try expect(!reopen().hasCoffee, "90 minute deadline")
+        date = start.addingTimeInterval(12 * 3600)
+        try expect(drink.brew() && drink.picture.reaction == .night, "Sleepy night")
+        date = start.addingTimeInterval(24 * 3600)
+        let tomorrow = reopen()
+        try expect(!tomorrow.hasCoffee && tomorrow.title == tr("来杯咖啡", "Brew coffee") &&
+                   tomorrow.brew() && tomorrow.picture.reaction == .morning, "Next morning is manual")
+        date = start
+        tomorrow.refresh()
+        try expect(!reopen().hasCoffee, "Backward clock cannot extend the cup")
+        print("PASS coffee: first morning, rain, refill, afternoon, night, still mode, 30/60/90, wake and restart")
+    }
+
     private static func progress() throws {
         let expect = Companion30Acceptance.require
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("brew-" + UUID().uuidString)
@@ -164,18 +225,18 @@ import UniformTypeIdentifiers
         try expect(read().level == 3, "Three quarters")
         advance(7.5)
         try expect(read().level == 3 && read().caption == (uiEnglish ? "Saving…" : "等待保存"), "Zero has no completion before commit")
-        try expect(studio.settleDueSessions() == 1 && read().level == 4, "Full cup on commit")
+        try expect(studio.settleDueSessions() == 1 && read().level == 4, "Four saucer lights on commit")
         guard let response = studio.response, let done = studio.records.first else {
             throw Failure(reason: "Missing committed response")
         }
         let expired = response.date.addingTimeInterval(6)
         try expect(BrewProgress.read(studio, breakLeft: 0, at: expired).level == 0 &&
-                   BrewProgress.read(studio, breakLeft: 60, at: expired).level == 4,
-                   "Six-second feedback expires, active break remains full")
-        try expect(studio.quickStart(seconds: 30) && read().level == 0, "New round clears previous cup")
+                   BrewProgress.read(studio, breakLeft: 60, at: expired).level == 0,
+                   "Six-second feedback expires, break does not light saucer")
+        try expect(studio.quickStart(seconds: 30) && read().level == 0, "New round clears saucer")
         guard let next = studio.active?.id else { throw Failure(reason: "Missing second session") }
         advance(20)
-        try expect(studio.finish(next) && read().level == 0, "Early finish never fills the cup")
+        try expect(studio.finish(next) && read().level == 0, "Early finish never lights the full saucer")
         let before = try Data(contentsOf: studio.file)
         DesktopCompanion.shared.peek()
         try expect(DesktopCompanion.shared.peeking && before == (try Data(contentsOf: studio.file)),
@@ -189,7 +250,7 @@ import UniformTypeIdentifiers
     private static func artwork() throws {
         let expect = Companion30Acceptance.require
         let empty = PetMetrics.silhouette(art: BrewFrame())
-        let hot = PetMetrics.silhouette(art: BrewFrame(level: 4))
+        let hot = PetMetrics.silhouette(art: BrewFrame(coffee: CoffeePicture(depth: 12)))
         for scale in [0.5, 1.6, 2.3, 3] {
             let size = CGSize(width: 125 * scale, height: 72 * scale + 10)
             func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
@@ -206,22 +267,25 @@ import UniformTypeIdentifiers
         }
         try expect(PetMetrics.silhouette(art: BrewFrame(charm: .star)) != empty,
                    "Star accessory updates the hit silhouette")
+        let drinks = try (0...12).map { try render(BrewFrame(coffee: CoffeePicture(depth: $0))) }
+        let pours = try (0..<20).map { try render(BrewFrame(coffee: CoffeePicture(depth: 12, pour: $0))) }
+        try expect(Set(drinks).count == 13 && Set(pours).count >= 16, "12 rows and moving kettle")
         let levels = try (0...4).map { try render(BrewFrame(level: $0)) }
         let charms = try BrewCharm.allCases.map { try render(BrewFrame(charm: $0)) }
         let cups = try BrewCup.allCases.map { try render(BrewFrame(cup: $0)) }
         try expect(Set(levels).count == 5 && Set(charms).count == 4 && Set(cups).count == 3,
-                   "Every liquid level, accessory and cup has distinct pixels")
+                   "Every saucer count, accessory and cup has distinct pixels")
         if let folder = ProcessInfo.processInfo.environment["GARDEN_ART_DIR"] {
             let output = URL(fileURLWithPath: folder, isDirectory: true)
             try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
             let samples: [(String, BrewFrame)] = [
                 ("idle", BrewFrame(pose: .accompany)),
-                ("quarter", BrewFrame(pose: .working, level: 1)),
-                ("half", BrewFrame(pose: .working, level: 2)),
-                ("paused", BrewFrame(pose: .paused, level: 2)),
+                ("quarter", BrewFrame(pose: .working, level: 1, coffee: CoffeePicture(depth: 11))),
+                ("half", BrewFrame(pose: .working, level: 2, coffee: CoffeePicture(depth: 9))),
+                ("paused", BrewFrame(pose: .paused, level: 2, coffee: CoffeePicture(depth: 8))),
                 ("last", BrewFrame(pose: .focus, level: 3)),
-                ("done", BrewFrame(pose: .growth, growth: 1, level: 4)),
-                ("break", BrewFrame(pose: .accompany, growth: 1, level: 4)),
+                ("done", BrewFrame(pose: .growth, growth: 1, level: 4, coffee: CoffeePicture(depth: 7))),
+                ("break", BrewFrame(pose: .accompany, growth: 1, coffee: CoffeePicture(depth: 9))),
                 ("scarf", BrewFrame(growth: 1, charm: .scarf, level: 4)),
                 ("smoke", BrewFrame(coat: .smoke, growth: 2, cup: .mint, charm: .flower, level: 4)),
                 ("calico", BrewFrame(coat: .calico, growth: 6, cup: .midnight, charm: .star, level: 4))
@@ -230,7 +294,7 @@ import UniformTypeIdentifiers
                 try render(art).write(to: output.appendingPathComponent(name + ".png"), options: .atomic)
             }
         }
-        print("PASS brew art: 4 scales, pass-through gaps, dynamic mask, 5 levels, 4 charms, 3 cups")
+        print("PASS brew art: 4 scales, pass-through gaps, dynamic mask, 13 coffee depths, animated pour, 5 saucer states, 4 charms, 3 cups")
     }
 
     private static func dayCycle() throws {

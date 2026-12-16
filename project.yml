@@ -53,8 +53,8 @@ targets:
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: GardenMac
-        MARKETING_VERSION: "3.5.0"
-        CURRENT_PROJECT_VERSION: 14
+        MARKETING_VERSION: "3.6.0"
+        CURRENT_PROJECT_VERSION: 15
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_ENTITLEMENTS: System/GardenMac.entitlements
         ENABLE_HARDENED_RUNTIME: YES

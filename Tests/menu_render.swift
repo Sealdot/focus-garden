@@ -77,6 +77,20 @@ import Network
         clock.wall += 810
         clock.uptime += 810
         try render("active")
+        let coffee = DeskCoffee.shared
+        let receipt = try Data(contentsOf: studio.file)
+        let builder = DesktopCompanion.shared
+        let caption = DesktopCompanion.peekLabel(BrewProgress.read(studio, breakLeft: 0, at: Date()), studio: studio)
+        let cupMenu = builder.cupMenu(caption: caption)
+        guard cupMenu.items.count == 2, !cupMenu.items[0].isEnabled, cupMenu.items[0].title == caption,
+              cupMenu.items[1].isEnabled, cupMenu.items[1].title == coffee.title, !coffee.hasCoffee
+        else { throw Failure("Empty cup offers one explicit action below the clock") }
+        let pouredAt = Date()
+        cupMenu.performActionForItem(at: 1)
+        guard coffee.hasCoffee, !builder.cupMenu(caption: caption).items[1].isEnabled,
+              try Data(contentsOf: studio.file) == receipt else { throw Failure("Menu pour must preserve focus") }
+        try render("pour")
+        print("PASS native cup menu: clock, explicit brew, unchanged focus, no manual sip or refill")
         let pet = DesktopCompanion.shared
         let evidence = try Data(contentsOf: studio.file)
         let audio = AudioActivity(bundle: "com.apple.Music", input: false, output: true)
@@ -124,7 +138,24 @@ import Network
         try render("done")
         rest.start(minutes: 5, studio: studio)
         guard rest.isRunning else { throw Failure("Break did not start") }
+        // The peek expires at three seconds. The greeting lasts four and
+        // must clear via its own timer even with the desktop window hidden.
+        let limitForGreeting = pouredAt.addingTimeInterval(5.5)
+        while coffee.picture.reaction != nil && Date() < limitForGreeting {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        guard coffee.picture.depth == 12, coffee.picture.pour == nil, coffee.picture.reaction == nil else {
+            throw Failure("Coffee should outlast the completed focus round without replay")
+        }
+        print("PASS pour and reaction expire independently of focus, break and hidden panel",
+              String(format: "%.2f s", Date().timeIntervalSince(pouredAt)))
         try render("break")
+        let original = AppLanguage.shared.choice
+        AppLanguage.shared.choice = .zhHans
+        if original.usesEnglish { try render("coffee-zh") }
+        AppLanguage.shared.choice = .english
+        try render("coffee-en", dark: true)
+        AppLanguage.shared.choice = original
         rest.skip()
         style.charm = .flower
         try render("dress", dressing: true)
@@ -209,7 +240,7 @@ import Network
               BrewProgress.read(store, breakLeft: 0, at: Date()).level == 4 else {
             throw Failure("Retry should settle the original session exactly once")
         }
-        print("PASS offline settlement: atomic write failed, cup stayed at 3/4, retry saved one session and reward")
+        print("PASS offline settlement: atomic write failed, saucer stayed at 3/4, retry saved one session and reward")
 
         store.select(b.id)
         let suite = "studio.offline.qa." + UUID().uuidString
@@ -261,7 +292,7 @@ import Network
             let progress = BrewProgress.read(trial, breakLeft: 0, at: Date())
             if levels.last != progress.level {
                 levels.append(progress.level)
-                print("Real-time trial", String(format: "%.2f s", elapsed), "cup", progress.level, "of 4")
+                print("Real-time trial", String(format: "%.2f s", elapsed), "saucer", progress.level, "of 4")
             }
             if trial.active == nil { break }
             guard elapsed < 50 else { throw Failure("Automatic settlement timed out") }
@@ -274,7 +305,7 @@ import Network
               let photo = done.scenePhoto, let file = trial.fileURL(for: photo),
               try digest(Data(contentsOf: file)) == photo,
               !trial.menuClockTimerActive, trial.settleDueSessions() == 0 else {
-            throw Failure("Expected one automatically saved round, one intact photo and a full cup")
+            throw Failure("Expected one automatically saved round, one intact photo and four lit saucer marks")
         }
         let disk = try JSONDecoder().decode(LocalState.self, from: Data(contentsOf: trial.file))
         guard disk.snapshot.sessions == [done], disk.snapshot.rewards == trial.data.snapshot.rewards else {
