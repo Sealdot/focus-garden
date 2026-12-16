@@ -11,14 +11,26 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.4.5/FocusGarden-3.4.5-Mac.zip">Download for Mac · 下载</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.4.5">What's new</a>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.5.0/FocusGarden-3.5.0-Mac.zip">Download 3.5.0 · 下载 Mac 版</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.5.0">What's new</a>
   · <a href="docs/focus-companion.md">中文使用指南</a>
   · <a href="#install-on-mac">Install</a>
   · <a href="#build-locally">Build from source</a>
 </p>
 
-<p align="center">3.4.5 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
+<p align="center">3.5.0 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
+
+## Music and meetings · 环境感知
+
+<img src="docs/screenshots/companion/listening.gif" align="right" width="250" alt="The cat wears mint headphones as pixel notes float by, sitting during desk work and lying down during focus">
+
+**Mac 3.5.0** · Open **paw menu → gear → Environment**. The cat puts on headphones during sustained playback from supported music apps. During a call it slips away and the timer keeps running. Choose **Show for this call** to bring it back early. Both features start on. You can turn them off separately.
+
+The app checks local audio stream activity, without recording sound or reading track or page titles. Add a running player or calling app if yours is missing. Browser music is optional because videos also count. Calls without an active microphone may go undetected. Voice messages and apps that keep streams open may trigger the effect.
+
+**菜单栏爪印 → 齿轮 → 环境感知**。听歌时猫咪戴上耳机，开会时暂时隐藏。工作和专注时都能用。[如何添加应用、识别网页音乐和控制会议隐藏](docs/focus-companion.md#环境感知)。
+
+<br clear="right">
 
 <p align="center">
   <img src="docs/screenshots/companion/local-sky.png" width="750" alt="The same cat at sunrise, noon and sunset, in rain, snow and a thunderstorm, then under first quarter, full and last quarter moons">
@@ -72,15 +84,15 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 <br clear="right">
 
-**Privacy by default.** No account is required. App reminders, idle check-ins, website rules and on-device topic matching are all off by default. The optional website beta requests the front tab URL from Safari or Chrome during focus, matches your domains locally and keeps no browsing log. The optional language model compares your task with a work topic you supply. See the [3.4 guide](docs/focus-companion.md) for permissions and sync details.
+**Privacy by default.** No account is required. App reminders, idle check-ins, website rules and on-device topic matching are all off by default. The optional website beta requests the front tab URL from Safari or Chrome during focus, matches your domains locally and keeps no browsing log. The optional language model compares your task with a work topic you supply. See the [Mac guide](docs/focus-companion.md) for permissions and sync details.
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.4.5/FocusGarden-3.4.5-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.5.0/FocusGarden-3.5.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Start** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.4.5/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.5.0/SHA256SUMS.txt).
 
 ## Daily paw prints
 

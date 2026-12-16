@@ -35,6 +35,7 @@
 		49B3D958512315D252626AB6 /* SystemProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 478B3C3D4E8FB49D11929CDF /* SystemProjection.swift */; };
 		49DF346BD54E0B26256CB16C /* companion30_acceptance.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1207377148556747DD65832 /* companion30_acceptance.swift */; };
 		4A57830E104705853743298D /* CompanionPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A643EAF17644D1C7E688221 /* CompanionPreferences.swift */; };
+		4B6128E56C212DD11150E092 /* PetEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B525F3C1DC6E05411A31BA0 /* PetEnvironment.swift */; };
 		4F47C9E0E0653E55B546663D /* LibraryProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = E39F2D518E2B8EA8B38A6AFA /* LibraryProfile.swift */; };
 		508C42CA826A82ADFEF030FA /* SkyPosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05A4912ED1C0C1D5A3509F3E /* SkyPosition.swift */; };
 		51BFF4EF1D3B0A68461ABAC1 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A988C8A886B124023D01F17 /* WorkspaceView.swift */; };
@@ -102,6 +103,7 @@
 		F9F76C3174C8E4383A995E93 /* LibraryConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 725083217CDF6030A7F7B903 /* LibraryConnection.swift */; };
 		FA08B1F1E8CD64A678CEA256 /* Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = 925927976641F39F047C2179 /* Language.swift */; };
 		FA0FC70550B9DFDBD061A51A /* RecordForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = A09BF3AA100392A1EE39D4A7 /* RecordForm.swift */; };
+		FB90A04F26E3CEDADD6D81CC /* PetEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B525F3C1DC6E05411A31BA0 /* PetEnvironment.swift */; };
 		FBE1E1F04742B42B24362253 /* PetDisplayScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E82C0069061F1978FCC89CE /* PetDisplayScope.swift */; };
 		FD2A5C1364391CF784A2980D /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A3D7C12AA4EDFC0582ED52 /* SyncEngine.swift */; };
 /* End PBXBuildFile section */
@@ -152,6 +154,7 @@
 		2D34EDD102613DDBB190A5A9 /* QuickFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickFocus.swift; sourceTree = "<group>"; };
 		2EFF49F271C6C1F55815EF9D /* PawBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PawBook.swift; sourceTree = "<group>"; };
 		384DD3743E906BB9F08C6894 /* Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appearance.swift; sourceTree = "<group>"; };
+		3B525F3C1DC6E05411A31BA0 /* PetEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetEnvironment.swift; sourceTree = "<group>"; };
 		478B3C3D4E8FB49D11929CDF /* SystemProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemProjection.swift; sourceTree = "<group>"; };
 		4861A2558FAC9EADB1E016B0 /* GardenSystemUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GardenSystemUITests.swift; sourceTree = "<group>"; };
 		4C73DE16D1E534242EE8A509 /* ProjectSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectSettings.swift; sourceTree = "<group>"; };
@@ -238,6 +241,7 @@
 				2EFF49F271C6C1F55815EF9D /* PawBook.swift */,
 				62E0BEEDB86037BF6EECEAAA /* PawCalendar.swift */,
 				4E82C0069061F1978FCC89CE /* PetDisplayScope.swift */,
+				3B525F3C1DC6E05411A31BA0 /* PetEnvironment.swift */,
 				4ED76D0701CFB0DE7D5EFBBD /* Photos.swift */,
 				4C73DE16D1E534242EE8A509 /* ProjectSettings.swift */,
 				2D34EDD102613DDBB190A5A9 /* QuickFocus.swift */,
@@ -517,6 +521,7 @@
 				A9E1D66EF14C38D1A3A67E9F /* PawBook.swift in Sources */,
 				3B42E5EC55DE85047B556D57 /* PawCalendar.swift in Sources */,
 				FBE1E1F04742B42B24362253 /* PetDisplayScope.swift in Sources */,
+				FB90A04F26E3CEDADD6D81CC /* PetEnvironment.swift in Sources */,
 				A3758EC4F67B3A59823A745A /* Photos.swift in Sources */,
 				25C8BB591D965F2AC1CAE81F /* ProjectSettings.swift in Sources */,
 				A92E3E52E1A7DC8891BDE23B /* QuickFocus.swift in Sources */,
@@ -569,6 +574,7 @@
 				00F69FEAD27009F0FC531F48 /* PawBook.swift in Sources */,
 				63BAB3E3E9C6843FF06B4F47 /* PawCalendar.swift in Sources */,
 				4372A75CF79A19C048223166 /* PetDisplayScope.swift in Sources */,
+				4B6128E56C212DD11150E092 /* PetEnvironment.swift in Sources */,
 				DA4DD454874337F20C7C48F5 /* Photos.swift in Sources */,
 				2C7B482472C875620616FBB9 /* ProjectSettings.swift in Sources */,
 				0E561A7CED3FD7AE9DA69773 /* QuickFocus.swift in Sources */,
@@ -812,7 +818,7 @@
 				CODE_SIGN_ENTITLEMENTS = System/GardenMac.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
@@ -822,7 +828,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.4.5;
+				MARKETING_VERSION = 3.5.0;
 				SDKROOT = macosx;
 			};
 			name = Release;
@@ -854,7 +860,7 @@
 				CODE_SIGN_ENTITLEMENTS = System/GardenMac.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
@@ -864,7 +870,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.4.5;
+				MARKETING_VERSION = 3.5.0;
 				SDKROOT = macosx;
 			};
 			name = Debug;
@@ -991,7 +997,7 @@
 				CODE_SIGN_ENTITLEMENTS = System/GardenMac.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
@@ -1001,7 +1007,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.4.5;
+				MARKETING_VERSION = 3.5.0;
 				SDKROOT = macosx;
 			};
 			name = Acceptance;

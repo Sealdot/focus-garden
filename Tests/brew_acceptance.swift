@@ -10,11 +10,87 @@ import UniformTypeIdentifiers
 
     static func run() throws {
         try preferences()
+        try environment()
         try progress()
         try artwork()
         try dayCycle()
         try localSky()
         try weatherAccess()
+    }
+
+    private static func environment() throws {
+        let expect = Companion30Acceptance.require
+        let suite = "studio.ambient.qa." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var options = PetAwareness.load(defaults)
+        try expect(options.music && options.meetings && !options.browserAudio && !options.anyInput,
+                   "Default player and meeting rules")
+        func output(_ id: String) -> AudioActivity { .init(bundle: id, input: false, output: true) }
+        func mic(_ id: String) -> AudioActivity { .init(bundle: id, input: true, output: false) }
+        var sensor = PetEnvironment()
+        func check(_ t: Double, _ apps: [AudioActivity], _ mode: PetEnvironment.Mode) throws {
+            let result = sensor.update(apps, options: options, now: t)
+            try expect(result == mode, "At \(t) expected \(mode), got \(result)")
+        }
+        let song = output("com.spotify.client.helper")
+        let meeting = mic("com.microsoft.teams2.helper")
+        try check(0, [song], .normal)
+        try check(2, [], .normal)
+        try check(4, [song], .normal)
+        try check(6, [song], .listening)
+        try check(8, [], .listening)
+        try check(10, [song, meeting], .meeting)
+        try check(12, [song, output("com.microsoft.teams2")], .meeting)
+        try check(18, [song], .meeting)
+        try check(20, [song], .listening)
+        try check(24, [], .normal)
+        try check(26, [output("com.tencent.meeting")], .normal)
+        try check(30, [output("com.tencent.meeting")], .meeting)
+        try check(32, [mic("us.zoom.xos")], .meeting)
+        try check(38, [], .meeting)
+        try check(40, [], .normal)
+        let web = output("com.google.Chrome.helper")
+        try check(42, [web, output("com.apple.MusicExtra")], .normal)
+        try check(44, [web, output("com.apple.MusicExtra")], .normal)
+        try check(46, [mic("com.google.Chrome.helper")], .meeting)
+        try check(54, [web], .normal)
+        options.browserAudio = true
+        try check(56, [web], .normal)
+        try check(58, [web], .listening)
+        options.music = false
+        try check(60, [web], .normal)
+        try check(62, [mic("org.example.Recorder")], .normal)
+        options.anyInput = true
+        try check(64, [mic("org.example.Recorder")], .meeting)
+        options.meetings = false
+        try check(65, [meeting], .normal)
+        options = PetAwareness(extraPlayers: ["org.Example.Mix": "Mix"],
+                               extraCallers: ["org.example.Calls": "Calls"])
+        options.save(defaults)
+        try expect(PetAwareness.load(defaults) == options, "Custom rules survive restart")
+        try check(66, [output("org.example.mix")], .normal)
+        try check(68, [output("org.example.mix.helper")], .listening)
+        try check(70, [mic("org.example.calls")], .meeting)
+        try check(78, [], .normal)
+        for id in ["com.apple.Music", "com.netease.163music", "com.tencent.QQMusicMac"] {
+            sensor = PetEnvironment()
+            try check(0, [output(id)], .normal)
+            try check(2, [output(id)], .listening)
+        }
+        print("PASS awareness rules: debounce, concurrent playback, muted and overlapping calls, browser, custom rules, opt-outs")
+
+        for pose in [CatPose.accompany, .working, .paused, .pet] {
+            let art = BrewFrame(pose: pose, charm: .scarf, level: 2, listening: true)
+            let withNotes = try render(art, notes: 0)
+            let later = try render(art, notes: 2)
+            let mask = PetMetrics.silhouette(art: art)
+            let plain = PetMetrics.silhouette(art: BrewFrame(pose: pose, charm: .scarf, level: 2))
+            try expect(withNotes != later && mask != plain, "Notes move independently of headphones")
+            try expect(mask[31 * 125 + 113] == 0 && mask[51 * 125 + 40] != 0,
+                       "Notes pass through, cup remains clickable")
+        }
+        print("PASS listening artwork: four poses, moving notes, headphones and pointer mask")
     }
 
     private static func preferences() throws {
@@ -368,7 +444,7 @@ import UniformTypeIdentifiers
         print("PASS local sky: rounded HTTPS request, stale readings, seven weather scenes, solar and lunar arcs, polar day/night, USNO phases, tilt, apparent sizes")
     }
 
-    private static func render(_ art: BrewFrame, sky: DeskSky? = nil,
+    private static func render(_ art: BrewFrame, sky: DeskSky? = nil, notes: Int? = nil,
                                expectedLight: DeskSky.Light? = nil) throws -> Data {
         let width = 750, height = 432
         guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
@@ -377,7 +453,7 @@ import UniformTypeIdentifiers
         else { throw Failure(reason: "Offscreen bitmap") }
         cg.translateBy(x: 0, y: CGFloat(height))
         cg.scaleBy(x: 1, y: -1)
-        StudioPicture.PetPicture.draw(cg, size: CGSize(width: width, height: height), art: art, sky: sky)
+        StudioPicture.PetPicture.draw(cg, size: CGSize(width: width, height: height), art: art, sky: sky, notes: notes)
         if let expectedLight, let pixels = cg.data?.assumingMemoryBound(to: UInt8.self) {
             var sun = false, moon = false
             // The sky strip is above the ears. Look for the actual disk palettes,

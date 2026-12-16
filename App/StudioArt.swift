@@ -139,7 +139,7 @@ private struct Pixels {
             rect(x,y,2 + i%4,1,0xAE8C67)
         }
     }
-    func cat(coat: Coat, resting: Bool, frame: Int, pleased: Bool, alert: Bool = false) {
+    func cat(coat: Coat, resting: Bool, frame: Int, pleased: Bool, alert: Bool = false, headphones: Bool = false) {
         let fur: Int, shade: Int, patch: Int
         switch coat {
         case .honey: (fur,shade,patch) = (0xDEAA69,0xA77449,0xBC844E)
@@ -176,7 +176,7 @@ private struct Pixels {
         rect(hx-12,hy+8,4,1,shade); rect(hx+9,hy+9,4,1,shade)
         oval(78,116,10,4,cream); oval(91,116,11,4,cream)
         if pleased {
-            let dy = frame%3
+            let dy = frame%3 + (headphones ? 12 : 0)
             poly([(79,89-dy),(82,89-dy),(84,91-dy),(86,89-dy),(89,89-dy),(89,93-dy),(84,98-dy),(79,93-dy)],0xB7614C)
         }
     }
@@ -488,6 +488,62 @@ private extension Pixels {
         }
     }
 
+    func headphones(resting: Bool) {
+        let y = resting ? 104 : 96
+        let ink = 0x293C40, teal = 0x407578, mint = 0x91D6BF
+        // Leave the triangular ears visible inside the padded headband.
+        rect(78, y-11, 13, 4, ink)
+        rect(78, y-10, 13, 1, mint)
+        rect(78, y-9, 13, 1, teal)
+        for side in [-1, 1] {
+            func band(_ offset: Int, _ dy: Int, _ w: Int, _ h: Int, _ color: Int) {
+                rect(side < 0 ? 85 - offset - w : 84 + offset, y + dy, w, h, color)
+            }
+            band(7, -10, 4, 4, ink)
+            band(10, -8, 3, 4, ink)
+            band(12, -6, 3, 10, ink)
+            band(7, -9, 3, 1, mint)
+            band(10, -7, 2, 1, mint)
+            band(13, -5, 1, 7, teal)
+            band(13, -2, 1, 2, 0xFAD991)
+            band(10, 1, 6, 11, ink)
+            band(9, 3, 8, 7, ink)
+            band(11, 2, 4, 9, teal)
+            band(12, 3, 4, 6, mint)
+            band(13, 4, 2, 4, 0xFFF1BF)
+            band(10, 4, 1, 5, 0x506269)
+        }
+    }
+
+    // Decorative notes share the existing six animation frames. Only the
+    // headphones participate in the hit mask, so notes never intercept clicks.
+    func notes(_ frame: Int, pose: CatPose) {
+        func note(_ x: Int, _ y: Int, paired: Bool, color: Int) {
+            func glyph(_ dx: Int, _ dy: Int, _ shade: Int) {
+                let a = x + dx, b = y + dy
+                oval(a, b+7, 5, 4, shade)
+                rect(a+3, b+1, 2, 8, shade)
+                if paired {
+                    rect(a+4, b+1, 4, 2, shade)
+                    rect(a+7, b, 5, 2, shade)
+                    rect(a+10, b, 2, 8, shade)
+                    oval(a+7, b+6, 5, 4, shade)
+                } else {
+                    rect(a+5, b+2, 2, 2, shade)
+                    rect(a+7, b+3, 1, 2, shade)
+                }
+            }
+            for (dx, dy) in [(-1,0), (1,0), (0,-1), (0,1)] { glyph(dx, dy, 0x39434C) }
+            glyph(0, 0, color)
+        }
+        let step = frame % 6
+        let drift = [0, 1, 2, 2, 1, 0]
+        if pose != .paused && pose != .due {
+            note(104 + drift[step], 86 - 2 * drift[step], paired: true, color: 0xFFD47C)
+        }
+        note(120 + drift[(step+2)%6], 78 + 2 * drift[step], paired: false, color: 0x92E4CD)
+    }
+
     func charm(_ item: BrewCharm, resting: Bool) {
         let y = resting ? 104 : 96
         switch item {
@@ -565,7 +621,7 @@ enum StudioPicture {
     /// The standalone companion is framed in room coordinates x 10..<135, y 55..<127.
     /// Desktop accessories are intentionally excluded from the scene photo renderer.
     enum PetPicture {
-        static func draw(_ context: CGContext, size: CGSize, art: BrewFrame, sky: DeskSky? = nil) {
+        static func draw(_ context: CGContext, size: CGSize, art: BrewFrame, sky: DeskSky? = nil, notes: Int? = nil) {
             context.saveGState()
             defer { context.restoreGState() }
             context.setShouldAntialias(false)
@@ -583,7 +639,7 @@ enum StudioPicture {
             p.plant(x: 20, base: 118, stage: art.growth)
             p.cat(coat: art.coat, resting: resting, frame: frame,
                   pleased: art.pose == .finished || art.pose == .pet || art.pose == .growth,
-                  alert: art.pose == .focus)
+                  alert: art.pose == .focus, headphones: art.listening)
             // Stretch toward the first print with both forepaws, then settle
             // back on the mat when the saved-session pose ends.
             if art.dailyStage == 2 && (art.pose == .growth || art.pose == .finished) {
@@ -594,6 +650,10 @@ enum StudioPicture {
                 p.rect(78 - reach, 118, 1, 2, 0xBA946E)
             }
             p.pawKeepsakes(art)
+            if art.listening {
+                p.headphones(resting: resting)
+                if let notes { p.notes(notes, pose: art.pose) }
+            }
             p.charm(art.charm, resting: resting)
             p.coffee(cup: art.cup, level: art.level, frame: frame)
             switch art.pose {

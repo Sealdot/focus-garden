@@ -294,7 +294,11 @@ struct MenuContent: View {
                 desktopMenu
             }
             HStack(spacing: 6) {
-                if let title = newlyUnlocked(invested: invested) {
+                if companion.meetingHidden {
+                    Button(companion.meetingOverrideTitle) { companion.setShowDuringMeeting(true) }
+                        .foregroundStyle(tint).fontWeight(.semibold)
+                    Spacer(minLength: 0)
+                } else if let title = newlyUnlocked(invested: invested) {
                     Button(tr("新解锁 \(title) · 去装扮 ›", "New · \(title) ›")) { dressing = true }
                         .fontWeight(.semibold).foregroundStyle(tint)
                     Spacer(minLength: 0)
@@ -312,7 +316,12 @@ struct MenuContent: View {
         Menu {
             Toggle(tr("空闲时仅显示爪印", "Icon only when idle"), isOn: $style.iconOnly)
             Divider()
-            Button(companion.petHidden ? tr("显示桌面伙伴", "Show companion") : tr("隐藏桌面伙伴", "Hide companion")) {
+            if companion.environment == .meeting {
+                Button(companion.meetingOverrideTitle) {
+                    companion.setShowDuringMeeting(!companion.showDuringMeeting)
+                }
+            }
+            Button(companion.visibilityTitle) {
                 companion.setPetHidden(!companion.petHidden)
             }
             Button(companion.mouseThrough ? tr("关闭鼠标穿透", "Disable click-through") : tr("整宠鼠标穿透", "Enable click-through")) {
@@ -341,7 +350,7 @@ struct MenuContent: View {
                 }
             }
         } label: {
-            Text(companion.petHidden ? tr("已隐藏", "Hidden") : companion.mouseThrough ? tr("穿透中", "Click-through") : tr("桌面", "Desktop"))
+            Text(companion.meetingHidden ? tr("会议中", "In a call") : companion.petHidden ? tr("已隐藏", "Hidden") : companion.mouseThrough ? tr("穿透中", "Click-through") : tr("桌面", "Desktop"))
         }
         .fixedSize().help(tr("显示范围、鼠标穿透与伙伴大小", "Display scope, click-through and size"))
     }
@@ -389,10 +398,10 @@ struct MenuContent: View {
                     get: { weather.enabled }, set: { weather.setEnabled($0) }
                 ))
                 .toggleStyle(.checkbox)
-                .disabled(companion.petHidden && !weather.enabled)
+                .disabled(companion.panelHidden && !weather.enabled)
                 .accessibilityIdentifier("style.localWeather")
                 Spacer(minLength: 4)
-                Text(companion.petHidden ? tr("桌宠已隐藏", "Pet hidden") : weather.summary)
+                Text(companion.panelHidden ? tr("桌宠已隐藏", "Pet hidden") : weather.summary)
                     .font(.caption).foregroundStyle(muted)
             }
             HStack(spacing: 3) {
