@@ -101,26 +101,6 @@ import SwiftUI
     }
 
     @MainActor private static func checkScope(_ panel: CompanionWindow) throws {
-        func window(_ pid: pid_t, layer: Int = 0, alpha: Double = 1, width: CGFloat = 500) -> [String: Any] {
-            let rect = CGRect(x: -650, y: -440, width: width, height: 400)
-            return [kCGWindowOwnerPID as String: NSNumber(value: pid), kCGWindowLayer as String: NSNumber(value: layer),
-                    kCGWindowAlpha as String: NSNumber(value: alpha), kCGWindowBounds as String: rect.dictionaryRepresentation]
-        }
-        let ignored = [window(41), window(42, layer: 3), window(42, alpha: 0), window(42, width: 50)]
-        try expect(PetPlacement.frontFrame(in: ignored, pid: 42, primaryTop: 900) == nil, "Skip overlays and other apps")
-        let frame = PetPlacement.frontFrame(in: ignored + [window(42), window(42, width: 580)], pid: 42, primaryTop: 900)
-        try expect(frame == CGRect(x: -650, y: 940, width: 500, height: 400), "First front window, above and left")
-        let screens = [CGRect(x: 0, y: 40, width: 1400, height: 840), CGRect(x: -1000, y: 900, width: 1000, height: 800)]
-        let size = CGSize(width: 186, height: 107)
-        func corner(_ window: CGRect) -> CGPoint? {
-            PetPlacement.origin(for: size, window: window, screens: screens)
-        }
-        try expect(corner(frame!) == CGPoint(x: -352, y: 952), "Top-left monitor")
-        try expect(corner(CGRect(x: -50, y: -20, width: 1700, height: 1100)) == CGPoint(x: 1198, y: 52),
-                   "Largest visible section, clipped to visible frame")
-        try expect(corner(CGRect(x: 0, y: 820, width: 140, height: 100)) == CGPoint(x: 0, y: 773),
-                   "Clamp small window at display edge")
-        try expect(corner(CGRect(x: -800, y: 100, width: 240, height: 300)) == nil, "Gap between displays")
         let saved = DesktopCompanion.persistedFrame()
         let old = panel.frame
         for scope in PetDisplayScope.allCases {
@@ -128,33 +108,73 @@ import SwiftUI
             try expect(panel.collectionBehavior.contains(.canJoinAllSpaces) == (scope != .current),
                        "Panel uses the expected Space policy")
         }
-        var point: CGPoint? = CGPoint(x: 222, y: 212)
+        let main = PetScreen(frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+                             visible: CGRect(x: 0, y: 0, width: 1440, height: 870))
+        let external = PetScreen(frame: CGRect(x: 1440, y: -37, width: 1920, height: 1080),
+                                 visible: CGRect(x: 1440, y: -37, width: 1920, height: 1050))
+        let above = PetScreen(frame: CGRect(x: -1024, y: 900, width: 1024, height: 768),
+                              visible: CGRect(x: -1024, y: 930, width: 1024, height: 710))
+        var screens = [main, external, above]
+        let start = CGRect(x: 1191, y: 102, width: 186, height: 107)
+        panel.setFrame(start, display: false)
+        var point = CGPoint(x: 120, y: 85)
         var reads = 0
-        let follower = PetWindowFollower { _ in reads += 1; return point }
+        let prefs = LibraryProfile.defaults
+        defer { prefs.removeObject(forKey: PetDisplayFollower.anchorKey) }
+        let follower = PetDisplayFollower(screens: { screens }, pointer: { reads += 1; return point })
         follower.update(panel: panel, scope: .all, hidden: false) {}
         try expect(!follower.running && reads == 0, "No sampling on all desktops")
         follower.update(panel: panel, scope: .follow, hidden: false) {}
-        follower.place(panel, dragging: false)
-        try expect(follower.running && panel.frame.origin == point, "Follow a new window")
-        panel.setFrameOrigin(CGPoint(x: 70, y: 80))
-        try expect(!follower.place(panel, dragging: false), "Keep a manual drag while target is unchanged")
-        point = CGPoint(x: 310, y: 170)
-        try expect(!follower.place(panel, dragging: true), "Wait for mouse up")
-        try expect(follower.place(panel, dragging: false) && panel.frame.origin == point, "Move with window")
-        point = nil
-        try expect(!follower.place(panel, dragging: false) && panel.frame.origin == CGPoint(x: 310, y: 170),
-                   "Stay put without a front window")
+        func tick(_ time: Double, held: Bool = false) -> Bool {
+            follower.place(panel, dragging: held, now: time)
+        }
+        try expect(follower.running && !tick(0) && panel.frame == start, "Keep existing desktop position")
+        point = CGPoint(x: 1439, y: 895)
+        try expect(!tick(1) && !tick(2) && panel.frame == start, "Toolbar and menu bar on the same screen")
+        point = CGPoint(x: 1600, y: 1000)
+        try expect(!tick(3) && !tick(3.2), "No jump while crossing")
+        point = CGPoint(x: 500, y: 85)
+        try expect(!tick(3.3) && panel.frame == start, "Cancel transient crossing")
+        point = CGPoint(x: 1700, y: 1035)
+        try expect(!tick(4) && !tick(5, held: true) && !tick(6), "Dragging cancels the dwell")
+        try expect(tick(6.5) && external.visible.contains(panel.frame) &&
+                   panel.frame.origin == CGPoint(x: 3087, y: 89), "Follow pointer without an app window")
+        let moved = panel.frame
+        point = CGPoint(x: -50, y: 100)
+        try expect(!tick(7) && !tick(8) && panel.frame == moved, "Ignore a gap in the desktop layout")
+        point = CGPoint(x: 2300, y: 600)
+        panel.setFrameOrigin(CGPoint(x: 2307, y: 435))
+        follower.didDrag(panel)
+        try expect(!tick(9) && panel.frame.origin == CGPoint(x: 2307, y: 435), "Manual position stays put")
+        point = CGPoint(x: 100, y: 20)
+        try expect(!tick(10) && tick(10.5) && panel.frame.origin == CGPoint(x: 627, y: 382),
+                   "Drag changes relative position on other displays")
+        point = CGPoint(x: -100, y: 1000)
+        try expect(!tick(11) && tick(11.5) && above.visible.contains(panel.frame), "Display above and left")
+        screens = [main]
+        point = CGPoint(x: 720, y: 400)
+        follower.update(panel: panel, scope: .follow, hidden: false) {}
+        try expect(main.visible.contains(panel.frame), "Reclaim after display removal")
         follower.update(panel: panel, scope: .follow, hidden: true) {}
         let sampleCount = reads
-        try expect(!follower.running && !follower.place(panel, dragging: false) && reads == sampleCount,
-                   "Stop tracking when hidden")
-        follower.update(panel: panel, scope: .follow, hidden: false) {}
-        follower.update(panel: panel, scope: .current, hidden: false) {}
-        try expect(!follower.running && !panel.isVisible && DesktopCompanion.persistedFrame() == saved,
+        try expect(!follower.running && !tick(12) && reads == sampleCount, "Stop tracking when hidden")
+        panel.setFrame(start, display: false)
+        let restarted = PetDisplayFollower(screens: { screens }, pointer: { point })
+        restarted.update(panel: panel, scope: .follow, hidden: false) {}
+        try expect(panel.frame.origin == CGPoint(x: 627, y: 382), "Restore dragged position on relaunch")
+        panel.setFrameOrigin(CGPoint(x: -80, y: 850))
+        point = CGPoint(x: 1, y: 868)
+        restarted.didDrag(panel)
+        try expect(panel.frame.origin == CGPoint(x: 0, y: 763), "Keep the entire pet in the visible area")
+        panel.setContentSize(CGSize(width: 375, height: 216))
+        restarted.update(panel: panel, scope: .follow, hidden: false) {}
+        try expect(panel.frame.origin == CGPoint(x: 0, y: 654), "Reapply edge anchor after scaling")
+        restarted.update(panel: panel, scope: .current, hidden: false) {}
+        try expect(!restarted.running && !panel.isVisible && DesktopCompanion.persistedFrame() == saved,
                    "Switching back leaves fixed geometry intact")
         panel.collectionBehavior = PetDisplayScope.current.behavior
         panel.setFrame(old, display: false)
-        print("PASS display scope: Space flags, multiple displays, drag, no window, stop when hidden, fixed geometry")
+        print("PASS display scope: same screen, dwell, no window, drag, restart, unplug, scale, hidden, fixed geometry")
     }
 
     @MainActor private static func mount(store: Studio, prefs: UserDefaults) -> CompanionWindow {
