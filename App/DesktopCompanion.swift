@@ -67,6 +67,11 @@ enum PetMetrics {
 final class CompanionWindow: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    func redrawPet() {
+        contentView?.needsDisplay = true
+        displayIfNeeded()
+    }
 }
 
 /// Hosting view that owns pointer handling so a nonactivating panel can still be dragged,
@@ -79,6 +84,10 @@ final class PetHost<Content: View>: NSHostingView<Content> {
         sizingOptions = []
     }
     required init?(coder: NSCoder) { fatalError("PetHost is created in code") }
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsDisplay = true
+    }
     var onTap: (Bool) -> Void = { _ in }
     var onMoved: () -> Void = {}
     var onMenu: (NSEvent) -> Void = { _ in }
@@ -304,7 +313,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     private var studioTitle: AnyCancellable?
     private var observers: [NSObjectProtocol] = []
     private var passTimer: Timer?
-    private let follower = PetWindowFollower(target: PetPlacement.activeOrigin)
+    private let follower = PetDisplayFollower()
     @Published private(set) var displayScope = PetDisplayScope.load()
 
     /// Only an explicit hide persists. A call can temporarily suppress the panel
@@ -368,12 +377,26 @@ final class DesktopCompanion: NSObject, ObservableObject {
             NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                    object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in
-                    self?.reclaim()
-                    self?.syncFollowing()
+                    guard let self else { return }
+                    self.reclaim()
+                    self.syncFollowing()
+                    self.refreshFollowDisplay()
                 }
+            },
+            NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in self?.refreshFollowDisplay() }
             },
         ]
         syncAwareness(initial: true)
+    }
+
+    private func refreshFollowDisplay() {
+        guard displayScope == .follow, !panelHidden, !NSScreen.screens.isEmpty, let window else { return }
+        window.redrawPet()
+        if !window.isVisible { window.orderFrontRegardless() }
+        refreshPointerPass()
     }
 
     private func ensureWindow() {
@@ -384,6 +407,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
+        panel.animationBehavior = .none
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.isMovable = false
@@ -395,8 +419,13 @@ final class DesktopCompanion: NSObject, ObservableObject {
             else if cup { self?.tapCup() } else { self?.pet() }
         }
         host.onMoved = { [weak self] in
-            guard let self, self.displayScope != .follow, let frame = self.window?.frame else { return }
-            Self.persistFrame(frame)
+            guard let self, let window = self.window else { return }
+            if self.displayScope == .follow {
+                self.follower.didDrag(window)
+                self.refreshPointerPass()
+            } else {
+                Self.persistFrame(window.frame)
+            }
         }
         host.onMenu = { [weak self] event in
             guard let view = self?.window?.contentView else { return }

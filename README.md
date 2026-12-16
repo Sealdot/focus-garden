@@ -11,14 +11,14 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.6.0/FocusGarden-3.6.0-Mac.zip">Download 3.6.0 · 下载 Mac 版</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.6.0">What's new</a>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.6.1/FocusGarden-3.6.1-Mac.zip">Download 3.6.1 · 下载 Mac 版</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.6.1">What's new</a>
   · <a href="docs/focus-companion.md">中文使用指南</a>
   · <a href="#install-on-mac">Install</a>
   · <a href="#build-locally">Build from source</a>
 </p>
 
-<p align="center">3.6.0 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
+<p align="center">3.6.1 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
 
 ## Morning coffee · 来杯咖啡
 
@@ -68,11 +68,13 @@ Open the **paw menu → gear → Display scope** or right-click the cat and choo
 
 - **This desktop** is the default. Choose it again on another desktop to move the cat there. On launch, the cat uses the current desktop.
 - **All desktops** keeps one cat in the same screen position across Spaces.
-- **Follow active window** moves the cat near the lower right of the front window. If the window spans displays, the cat uses the largest visible section. Switching out of follow mode restores your saved position.
+- **Follow current screen** keeps the cat in place when you open, move or resize apps. Leave the pointer on another screen for about half a second and the cat follows, even onto an empty desktop.
 
-Follow mode uses window geometry locally. It stops when the cat is hidden, never captures the screen and never uses window titles. If there is no matching window, the cat stays put. Full-screen visibility depends on macOS and the app.
+Drag the cat to choose its relative position across screens. The cat remembers that spot on restart. Leaving follow mode restores your separate fixed position. If you used **Follow active window**, the new behavior takes effect automatically.
 
-从**菜单栏爪印 → 齿轮 → 显示范围**选择「固定当前桌面」「所有桌面显示」或「跟随当前活跃窗口」。[查看中文图解](docs/focus-companion.md#桌宠显示范围)。
+Tracking stops while the cat is hidden. This feature uses only the pointer position and display layout. Full-screen visibility depends on macOS and the app.
+
+从**菜单栏爪印 → 齿轮 → 显示范围**选择「跟随当前屏幕」。同屏打开或缩放应用时，猫咪留在原位。鼠标移到另一屏停留约半秒，猫咪就会跟过去。[查看中文图解](docs/focus-companion.md#桌宠显示范围)。
 
 <br clear="right">
 
@@ -102,11 +104,11 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.6.0/FocusGarden-3.6.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.6.1/FocusGarden-3.6.1-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Start** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.6.0/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.6.1/SHA256SUMS.txt).
 
 ## Daily paw prints
 
