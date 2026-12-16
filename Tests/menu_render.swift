@@ -77,10 +77,30 @@ import Network
         clock.wall += 810
         clock.uptime += 810
         try render("active")
+        let pet = DesktopCompanion.shared
+        let evidence = try Data(contentsOf: studio.file)
+        let audio = AudioActivity(bundle: "com.apple.Music", input: false, output: true)
+        let call = AudioActivity(bundle: "us.zoom.xos", input: true, output: true)
+        pet.receiveAudio([audio], now: 0)
+        pet.receiveAudio([audio], now: 2)
+        guard pet.environment == .listening else { throw Failure("Music not reflected in pet") }
+        pet.receiveAudio([audio, call], now: 4)
+        try render("meeting")
+        guard pet.panelHidden && !pet.petHidden && !LibraryProfile.defaults.bool(forKey: DesktopCompanion.Keys.hidden)
+        else { throw Failure("Call must hide temporarily") }
+        pet.setShowDuringMeeting(true)
+        guard !pet.panelHidden else { throw Failure("One-call override") }
+        pet.receiveAudio([audio], now: 12)
+        guard !pet.showDuringMeeting && pet.environment == .listening else { throw Failure("Call ended") }
+        pet.receiveAudio([call], now: 14)
+        guard pet.panelHidden else { throw Failure("Second call must hide") }
+        pet.receiveAudio([], now: 22)
+        guard !pet.panelHidden && pet.environment == .normal && studio.active?.id == session.id,
+              try Data(contentsOf: studio.file) == evidence else { throw Failure("Focus changed across call") }
+        print("PASS meeting visibility: temporary hide, override reset, original focus and defaults intact")
         guard studio.pause(session.id) else { throw Failure("Could not pause") }
         try render("paused")
         let paused = try Data(contentsOf: studio.file)
-        let pet = DesktopCompanion.shared
         pet.peek()
         pet.peek()
         guard pet.peeking, pet.window == nil else { throw Failure("Expected an in-place time peek") }
@@ -115,6 +135,19 @@ import Network
             throw Failure("Break or wardrobe changed the saved session")
         }
         print("PASS offscreen menu preserves the saved session")
+        // Keep the real panel hidden throughout. Inject the first sample before
+        // yielding the main actor, then cancel the reader via manual hide.
+        pet.attach(studio)
+        pet.receiveAudio([call], now: 30)
+        guard let panel = pet.window, !panel.isVisible, pet.meetingHidden else { throw Failure("Startup call") }
+        let frame = DesktopCompanion.persistedFrame()
+        pet.setDisplayScope(.follow)
+        pet.setPetHidden(true)
+        pet.receiveAudio([], now: 40)
+        guard pet.petHidden && pet.panelHidden && !panel.isVisible && pet.displayScope == .follow,
+              DesktopCompanion.persistedFrame() == frame, try Data(contentsOf: studio.file) == before
+        else { throw Failure("Manual hide or scope lost") }
+        print("PASS startup call: offscreen panel, manual hide survives hangup, fixed position and follow mode intact")
         try failedWriteTrial(at: root.appendingPathComponent("offline", isDirectory: true))
         try realTimeTrial(at: root.appendingPathComponent("trial", isDirectory: true))
     }

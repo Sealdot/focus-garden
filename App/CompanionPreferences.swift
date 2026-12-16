@@ -7,6 +7,7 @@ struct CompanionPreferences: View {
     @State private var minutes = ""
     @State private var error = false
     @State private var websites = false
+    @State private var awareness = false
     let close: () -> Void
 
     private var apps: [String: String] {
@@ -25,7 +26,9 @@ struct CompanionPreferences: View {
     }
 
     var body: some View {
-        if websites {
+        if awareness {
+            AwarenessSettings { awareness = false }
+        } else if websites {
             WebsitePreferences { websites = false }
         } else {
             primary
@@ -58,6 +61,16 @@ struct CompanionPreferences: View {
                     .foregroundStyle(.secondary).font(.caption)
             }
             Toggle(tr("点杯子时显示任务", "Show task on cup tap"), isOn: $guide.options.showGoal)
+            Divider()
+            Button { awareness = true } label: {
+                HStack {
+                    Label(tr("环境感知", "Environment"), systemImage: "headphones")
+                    Spacer()
+                    Text(tr("听歌与会议", "Music & calls")).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                }.contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("preferences.awareness")
             Divider()
             PetScopeSettings()
             Divider()
@@ -113,6 +126,103 @@ struct CompanionPreferences: View {
         }
         .toggleStyle(.switch).controlSize(.small)
         .onAppear { minutes = String((studio.personalPreset.seconds ?? 1500) / 60) }
+    }
+}
+
+struct AwarenessSettings: View {
+    @ObservedObject private var companion = DesktopCompanion.shared
+    @Environment(\.colorScheme) private var scheme
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(tr("环境感知", "Environment")).font(.headline)
+                Spacer()
+                Button(tr("返回", "Back"), action: close).buttonStyle(.bordered)
+            }
+            Toggle(isOn: $companion.awareness.music) {
+                HStack {
+                    Label(tr("听歌时戴上耳机", "Headphones while listening"), systemImage: "headphones")
+                    Spacer()
+                }
+            }
+            .accessibilityIdentifier("awareness.music")
+            if companion.awareness.music {
+                hint(tr("Apple Music、网易云音乐、QQ 音乐、Spotify 等播放时，猫咪会戴上耳机，身边飘起音符。",
+                        "The cat wears headphones and music notes float by when Apple Music, Spotify and other players are active."))
+                Toggle(tr("也跟随浏览器音频（含视频）", "Include browser audio and video"),
+                       isOn: $companion.awareness.browserAudio).toggleStyle(.checkbox)
+                extraApps(tr("添加播放器", "Add a player"), selected: $companion.awareness.extraPlayers,
+                          builtIn: AudioApps.players.union(AudioApps.browsers))
+            }
+            Divider()
+            Toggle(isOn: $companion.awareness.meetings) {
+                HStack {
+                    Label(tr("开会时自动隐藏", "Hide during calls"), systemImage: "video")
+                    Spacer()
+                }
+            }
+            .accessibilityIdentifier("awareness.meetings")
+            if companion.awareness.meetings {
+                hint(tr("会议应用或浏览器使用麦克风时，桌宠会暂时隐藏，专注照常计时。部分会议客户端只收听也可识别。",
+                        "When a calling app or browser uses the mic, the cat hides. Focus continues. Some meeting apps also support listen-only calls."))
+                Toggle(tr("任何应用使用麦克风时都隐藏", "Hide for any microphone use"),
+                       isOn: $companion.awareness.anyInput).toggleStyle(.checkbox)
+                if !companion.awareness.anyInput {
+                    extraApps(tr("添加通话应用", "Add a calling app"), selected: $companion.awareness.extraCallers,
+                              builtIn: AudioApps.conference.union(AudioApps.chat).union(AudioApps.browsers))
+                }
+            }
+            Divider()
+            if companion.audioUnavailable {
+                hint(tr("当前无法获取音频状态，桌宠照常显示。", "Audio status unavailable. The cat will appear as usual."))
+            } else if companion.environment == .meeting {
+                Button(companion.meetingOverrideTitle) {
+                    companion.setShowDuringMeeting(!companion.showDuringMeeting)
+                }.buttonStyle(.bordered)
+            }
+            hint(tr("只在本机判断应用的音频活动。不录音，不读歌名或网页，不保存活动记录。",
+                    "Audio activity is checked on this Mac. No recording, track titles, web pages or activity history."))
+        }
+        .toggleStyle(.switch).controlSize(.small)
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text).font(.caption)
+            .foregroundStyle(scheme == .dark ? Color(hex: 0xBDCCBF) : .muted)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func extraApps(_ label: String, selected: Binding<[String: String]>, builtIn: Set<String>) -> some View {
+        Menu {
+            ForEach(selected.wrappedValue.keys.sorted(), id: \.self) { id in
+                Button(tr("移除 ", "Remove ") + (selected.wrappedValue[id] ?? id)) {
+                    selected.wrappedValue.removeValue(forKey: id)
+                }
+            }
+            if !selected.wrappedValue.isEmpty { Divider() }
+            Text(tr("从正在运行的应用中选择", "Choose a running app"))
+            let choices = NSWorkspace.shared.runningApplications.filter { app in
+                guard app.activationPolicy == .regular, let id = app.bundleIdentifier else { return false }
+                return id != Bundle.main.bundleIdentifier && selected.wrappedValue[id] == nil &&
+                    AudioApps.family(id, in: builtIn) == nil
+            }.sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
+            ForEach(choices, id: \.processIdentifier) { app in
+                if let id = app.bundleIdentifier, let name = app.localizedName {
+                    Button(name) { selected.wrappedValue[id] = name }
+                }
+            }
+        } label: {
+            HStack {
+                Label(label, systemImage: "plus.circle")
+                Spacer()
+                Text(selected.wrappedValue.values.sorted().joined(separator: " · "))
+                    .foregroundStyle(.secondary).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption)
+            }
+        }
+        .menuIndicator(.hidden)
     }
 }
 

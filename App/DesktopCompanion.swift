@@ -212,11 +212,13 @@ struct DesktopPetView: View {
             let progress = BrewProgress.read(studio, breakLeft: rest.remaining, at: date)
             let pose = Self.pose(studio: studio, petAt: companion.petAt,
                                  inputIdle: DesktopCompanion.inputIdle, at: date)
+            let listening = companion.environment == .listening
             let art = BrewFrame(coat: style.coat ?? studio.personalProject?.coat ?? .honey,
                                 pose: pose, frame: StudioArt.frame(at: tick.date, animated: animated),
                                 growth: growth.stage, cup: style.cup,
                                 charm: style.equipped(invested: growth.investedSeconds), level: progress.level,
-                                dailyStage: day.stage, decor: decor, liveSky: style.showDayCycle)
+                                dailyStage: day.stage, decor: decor, liveSky: style.showDayCycle,
+                                listening: listening)
             let sky = DeskSky.scene(at: staticSky ? stillDate : date, enabled: style.showDayCycle,
                                     moving: animated && !lowPower, focusing: studio.active != nil,
                                     site: weather.site, weather: weather.reading?.condition(at: date))
@@ -225,7 +227,8 @@ struct DesktopPetView: View {
             let detail = art.charm.title + tr("，", ", ") + String(art.level * 25) + "%"
             Canvas { context, size in
                 context.withCGContext { cg in
-                    StudioPicture.PetPicture.draw(cg, size: size, art: art, sky: sky)
+                    StudioPicture.PetPicture.draw(cg, size: size, art: art, sky: sky,
+                                                  notes: listening ? (animated && !lowPower ? art.frame : 0) : nil)
                 }
             }
             .onChange(of: art, initial: true) { _, current in
@@ -246,7 +249,7 @@ struct DesktopPetView: View {
             }
             .accessibilityElement()
             .accessibilityLabel(style.name(fallback: studio.personalProject?.cat) + tr("，", ", ") + progress.caption)
-            .accessibilityValue(cup + detail + " · " + day.countText + skyDetail + (message.map { " · " + $0 } ?? ""))
+            .accessibilityValue(cup + detail + " · " + day.countText + skyDetail + (listening ? tr(" · 听歌中", " · Listening") : "") + (message.map { " · " + $0 } ?? ""))
         }
         .aspectRatio(PetMetrics.grid.width / PetMetrics.grid.height, contentMode: .fit)
         .background(CompanionVisibilityProbe(visible: $visible))
@@ -298,7 +301,23 @@ final class DesktopCompanion: NSObject, ObservableObject {
     private let follower = PetWindowFollower(target: PetPlacement.activeOrigin)
     @Published private(set) var displayScope = PetDisplayScope.load()
 
+    /// Only an explicit hide persists. A call can temporarily suppress the panel
+    /// without changing its position, Space, click-through or focus session.
     @Published private(set) var petHidden: Bool
+    @Published private(set) var environment = PetEnvironment.Mode.normal
+    @Published private(set) var audioUnavailable = false
+    @Published private(set) var showDuringMeeting = false
+    @Published var awareness = PetAwareness.load(LibraryProfile.defaults) {
+        didSet {
+            awareness.save(LibraryProfile.defaults)
+            syncAwareness()
+        }
+    }
+    var meetingHidden: Bool { environment == .meeting && !showDuringMeeting }
+    var panelHidden: Bool { petHidden || meetingHidden || awaitingFirstCheck }
+    private var awaitingFirstCheck = false
+    private var audioTask: Task<Void, Never>?
+    private var signals = PetEnvironment()
     @Published private(set) var mouseThrough: Bool
     @Published private(set) var scale: Double
     @Published private(set) var petAt = Date.distantPast
@@ -337,7 +356,6 @@ final class DesktopCompanion: NSObject, ObservableObject {
     func attach(_ studio: Studio) {
         guard self.studio == nil else { return }
         self.studio = studio
-        if !petHidden && BrewStyle.shared.showDayCycle { LocalWeather.shared.start() }
         ensureWindow()
         observers = [
             NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
@@ -348,9 +366,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
                 }
             },
         ]
-        syncFollowing()
-        if petHidden { window?.orderOut(nil) } else { window?.orderFrontRegardless() }
-        syncPointerPass()
+        syncAwareness(initial: true)
     }
 
     private func ensureWindow() {
@@ -472,7 +488,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     func magnify(by factor: Double) { setScale(scale * (1 + factor)) }
 
     private func syncFollowing() {
-        follower.update(panel: window, scope: displayScope, hidden: petHidden) { [weak self] in
+        follower.update(panel: window, scope: displayScope, hidden: panelHidden) { [weak self] in
             self?.refreshPointerPass()
         }
     }
@@ -498,7 +514,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
             }
         }
         syncFollowing()
-        if !petHidden { window?.orderFrontRegardless() }
+        if !panelHidden { window?.orderFrontRegardless() }
         syncPointerPass()
     }
 
@@ -512,19 +528,74 @@ final class DesktopCompanion: NSObject, ObservableObject {
 
     func setPetHidden(_ hide: Bool) {
         petHidden = hide
-        if hide { LocalWeather.shared.stop() }
-        else if BrewStyle.shared.showDayCycle { LocalWeather.shared.start() }
         LibraryProfile.defaults.set(hide, forKey: Keys.hidden)
+        syncAwareness(initial: true)
+    }
+
+    private func syncAwareness(initial: Bool = false) {
+        guard studio != nil else { return }
+        audioTask?.cancel()
+        audioTask = nil
+        if petHidden || (!awareness.meetings && !awareness.music) {
+            signals = PetEnvironment()
+            applyEnvironment(.normal, unavailable: false, refresh: true)
+            return
+        }
+        // Avoid flashing the pet at launch in a meeting already in progress.
+        if initial {
+            awaitingFirstCheck = awareness.meetings
+            if !awaitingFirstCheck { syncVisibility() }
+        }
+        audioTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let sample = await PetAudioSource.read()
+                guard !Task.isCancelled else { return }
+                self?.receiveAudio(sample, now: ProcessInfo.processInfo.systemUptime)
+                do { try await Task.sleep(for: .seconds(sample == nil ? 10 : 2)) }
+                catch { return }
+            }
+        }
+    }
+
+    func receiveAudio(_ sample: [AudioActivity]?, now: TimeInterval) {
+        guard !petHidden else { return }
+        let mode = signals.update(sample ?? [], options: awareness, now: now)
+        applyEnvironment(mode, unavailable: sample == nil, refresh: awaitingFirstCheck)
+    }
+
+    private func applyEnvironment(_ mode: PetEnvironment.Mode, unavailable: Bool, refresh: Bool) {
+        let wasHidden = panelHidden
+        awaitingFirstCheck = false
+        if audioUnavailable != unavailable { audioUnavailable = unavailable }
+        if environment != mode {
+            environment = mode
+            showDuringMeeting = false
+        }
+        if refresh || wasHidden != panelHidden { syncVisibility() }
+    }
+
+    private func syncVisibility() {
+        guard window != nil else { return }
+        if panelHidden { LocalWeather.shared.stop() }
+        else if BrewStyle.shared.showDayCycle { LocalWeather.shared.start() }
         syncFollowing()
-        if hide { window?.orderOut(nil) } else { window?.orderFrontRegardless(); reclaim() }
+        if panelHidden { window?.orderOut(nil) }
+        else { reclaim(); window?.orderFrontRegardless() }
         syncPointerPass()
     }
 
-    /// Menu entry from the studio workspace: make the pet reachable and visible again.
+    func setShowDuringMeeting(_ show: Bool) {
+        guard environment == .meeting else { return }
+        showDuringMeeting = show
+        syncVisibility()
+    }
+
+    /// Menu entry from the studio workspace.
     func revealPet() {
-        setPetHidden(false)
+        if petHidden { setPetHidden(false) }
+        if meetingHidden { setShowDuringMeeting(true) }
         setMouseThrough(false)
-        window?.orderFrontRegardless()
+        if !panelHidden { window?.orderFrontRegardless() }
     }
 
     /// Reliable click-through: `hitTest` returning nil never forwards the click to the app
@@ -533,7 +604,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     /// the console mouse location keeps this working without event taps or permissions.
     /// The poll only runs while an interactive pet is actually on screen.
     private func syncPointerPass() {
-        if !petHidden && !mouseThrough && window != nil {
+        if !panelHidden && !mouseThrough && window != nil {
             if passTimer == nil {
                 passTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.refreshPointerPass() }
@@ -547,7 +618,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     }
 
     func refreshPointerPass() {
-        guard let window, !petHidden, !mouseThrough, let view = window.contentView else { return }
+        guard let window, !panelHidden, !mouseThrough, let view = window.contentView else { return }
         // Never switch while a button is held: a drag keeps its route, and a drag that
         // began on the desktop or in another app is never captured by the pet.
         guard NSEvent.pressedMouseButtons == 0 else { return }
@@ -681,7 +752,10 @@ final class DesktopCompanion: NSObject, ObservableObject {
         menu.addItem(item(tr("查看杯子", "Check cup"), #selector(menuPeek)))
         menu.addItem(item(tr("抚摸 ", "Pet ") + catName, #selector(menuPet)))
         menu.addItem(item(mouseThrough ? tr("关闭鼠标穿透", "Disable click-through") : tr("整宠鼠标穿透", "Enable click-through"), #selector(menuThrough), checked: mouseThrough))
-        menu.addItem(item(petHidden ? tr("显示桌面伙伴", "Show companion") : tr("隐藏桌面伙伴", "Hide companion"), #selector(menuHide)))
+        menu.addItem(item(visibilityTitle, #selector(menuHide)))
+        if environment == .meeting {
+            menu.addItem(item(meetingOverrideTitle, #selector(menuMeeting)))
+        }
         menu.addItem(displayScopeItem())
         let sizeItem = NSMenuItem(title: tr("伙伴大小", "Companion size"), action: nil, keyEquivalent: "")
         let sizes = NSMenu()
@@ -710,6 +784,17 @@ final class DesktopCompanion: NSObject, ObservableObject {
         return root
     }
 
+    var visibilityTitle: String {
+        if petHidden { return tr("显示桌面伙伴", "Show companion") }
+        if meetingHidden { return tr("会后也保持隐藏", "Keep hidden after call") }
+        return tr("隐藏桌面伙伴", "Hide companion")
+    }
+
+    var meetingOverrideTitle: String {
+        showDuringMeeting ? tr("本次会议继续隐藏", "Hide for this call") : tr("本次会议显示桌宠", "Show for this call")
+    }
+
+    @objc private func menuMeeting() { setShowDuringMeeting(!showDuringMeeting) }
     @objc private func menuScope(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let scope = PetDisplayScope(rawValue: raw) else { return }
         setDisplayScope(scope)

@@ -185,6 +185,7 @@ struct BrewFrame: Equatable {
     var dailyStage = 0
     var decor = Set<PawDecor>()
     var liveSky = false // Exclude the fixed Twilight moon from both the live art and its hit mask.
+    var listening = false
 }
 
 struct BrewPreview: View {
