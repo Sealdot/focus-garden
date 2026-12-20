@@ -28,6 +28,27 @@ import Foundation
         check("scheduled exact deadline and staleness boundaries", active.boundaries(after: clock) == [end,clock.addingTimeInterval(300)])
         check("stale sync source switches at five minutes", !active.isStale(at: clock.addingTimeInterval(299)) && active.isStale(at: clock.addingTimeInterval(300)))
         check("progress route targets historical record", active.link(forProgress: true) == .session("logged") && active.link(forProgress: false) == .session("active"))
+        var countUp = active
+        countUp.countUpStart = clock.addingTimeInterval(-83)
+        check("count-up shows credited time, caps at deadline and never runs backwards before capture",
+              countUp.displaySeconds(at: clock.addingTimeInterval(7.2)) == 90 &&
+              countUp.displaySeconds(at: clock.addingTimeInterval(-30)) == 83 &&
+              countUp.displaySeconds(at: end.addingTimeInterval(3600)) == 103 &&
+              countUp.phaseLabel(at: clock) == "正计时 ↑" && !countUp.sameContent(as: active))
+        var frozen = paused
+        frozen.countUpStart = clock.addingTimeInterval(-90)
+        frozen.localOnly = true
+        check("paused count-up and offline-only status stay stable",
+              frozen.displaySeconds(at: clock.addingTimeInterval(3600)) == 90 &&
+              !frozen.isStale(at: clock.addingTimeInterval(3600)) && frozen.phaseLabel(at: clock).contains("已暂停"))
+        check("legacy countdown snapshots decode without a count-up origin",
+              try JSONDecoder().decode(SystemSnapshot.self, from: JSONEncoder().encode(active)).displaySeconds(at: clock) == 20)
+        var daily = frozen
+        daily.todaySummary = "今日 35 分钟 · 1 枚爪印"
+        let midnight = Calendar.current.dateInterval(of: .day, for: clock)!.end
+        check("daily label expires at midnight, and a new total refreshes the widget",
+              daily.dailyText(at: clock) == daily.todaySummary && daily.dailyText(at: midnight) == nil &&
+              daily.boundaries(after: clock).contains(midnight) && !daily.sameContent(as: frozen))
         let target = SystemLink.project("书 #4/a?")
         let url = target.url(scope: scope)!
         check("deep link round-trip for reserved characters", SystemLink.parse(url, scope: scope) == target)

@@ -58,6 +58,22 @@ struct SystemSnapshot: Codable, Equatable {
     let savedAt: Date
     let lastSyncedAt: Date?
     let pending: Bool
+    // Optional so a widget can still decode an older app's last projection.
+    // The deadline remains the safety limit, independent of credited time.
+    var countUpStart: Date?
+    var localOnly: Bool?
+    var todaySummary: String?
+
+    func dailyText(at date: Date) -> String? {
+        guard let todaySummary else { return nil }
+        return Calendar.current.isDate(savedAt, inSameDayAs: date) ? todaySummary : nil
+    }
+
+    func displaySeconds(at date: Date) -> Int {
+        guard let countUpStart else { return seconds(at: date) }
+        let current = phase == .running ? max(savedAt, min(date, deadline ?? savedAt)) : savedAt
+        return max(0, Int(current.timeIntervalSince(countUpStart).rounded(.down)))
+    }
 
     func seconds(at date: Date) -> Int {
         if phase == .running, let deadline {
@@ -69,12 +85,15 @@ struct SystemSnapshot: Codable, Equatable {
     func phaseLabel(at date: Date) -> String {
         switch phase {
         case .idle: return "待开工"
-        case .running: return seconds(at: date) == 0 ? "已到时，准备收工" : "专注中"
-        case .paused: return "已暂停"
+        case .running:
+            if seconds(at: date) == 0 { return "已到时，准备收工" }
+            return countUpStart == nil ? "专注中" : "正计时 ↑"
+        case .paused: return countUpStart == nil ? "已暂停" : "正计时 · 已暂停"
         }
     }
 
     func isStale(at date: Date) -> Bool {
+        if localOnly == true { return false }
         guard let lastSyncedAt else { return true }
         let age = date.timeIntervalSince(lastSyncedAt)
         return age < -5 || age >= Self.freshSeconds
@@ -82,7 +101,8 @@ struct SystemSnapshot: Codable, Equatable {
 
     func boundaries(after date: Date) -> [Date] {
         let staleDate = lastSyncedAt?.addingTimeInterval(Self.freshSeconds)
-        return Array(Set([phase == .running ? deadline : nil, staleDate].compactMap { $0 }.filter { $0 > date })).sorted()
+        let midnight = dailyText(at: date) == nil ? nil : Calendar.current.dateInterval(of: .day, for: date)?.end
+        return Array(Set([phase == .running ? deadline : nil, staleDate, midnight].compactMap { $0 }.filter { $0 > date })).sorted()
     }
 
     func link(forProgress: Bool) -> SystemLink? {
@@ -94,7 +114,10 @@ struct SystemSnapshot: Codable, Equatable {
     func sameContent(as other: Self) -> Bool {
         guard scope == other.scope, projects == other.projects, projectID == other.projectID, projectName == other.projectName,
               sessionId == other.sessionId, revision == other.revision, phase == other.phase, task == other.task,
-              latestId == other.latestId, latestNote == other.latestNote, pending == other.pending else { return false }
+              latestId == other.latestId, latestNote == other.latestNote, pending == other.pending, localOnly == other.localOnly,
+              todaySummary == other.todaySummary,
+              todaySummary == nil || Calendar.current.isDate(savedAt, inSameDayAs: other.savedAt),
+              (countUpStart == nil) == (other.countUpStart == nil) else { return false }
         if let deadline, let priorDeadline = other.deadline { return abs(deadline.timeIntervalSince(priorDeadline)) < 1 }
         return deadline == other.deadline && frozenSeconds == other.frozenSeconds
     }

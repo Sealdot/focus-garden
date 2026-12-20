@@ -10,6 +10,18 @@ import Foundation
         guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
         return args[i+1]
     }
+    #if os(iOS) && targetEnvironment(simulator)
+    // Illustrate the phone header without changing the library or initiating a connection.
+    static var headerPreview: SaveStatus? {
+        guard arg("--profile")?.hasPrefix("qa-") == true else { return nil }
+        switch arg("--preview-header") {
+        case "connected": return SaveStatus(kind: .synced, title: "已连接", detail: "已存本机", icon: "wifi")
+        case "offline": return SaveStatus(kind: .offline, title: "已存本机", detail: "", icon: "wifi.slash")
+        default: return nil
+        }
+    }
+    #endif
+
     static func makeStudio() -> Studio {
         guard let profile = arg("--profile") else { return Studio() }
         #if os(macOS)
@@ -26,6 +38,18 @@ import Foundation
     static func attach(to store: Studio) {
         guard arg("--profile") != nil else { return }
         store.activate()
+        #if os(iOS) && targetEnvironment(simulator)
+        // Prepare two real completed sessions in a fresh, isolated UI-test library.
+        if arg("--profile")?.hasPrefix("qa-") == true, arg("--preview-album") == "two", store.projects.isEmpty {
+            Task { @MainActor in
+                for task in ["读一章书", "整理笔记"] {
+                    guard store.quickStart(seconds: 2, task: task) else { return }
+                    try? await Task.sleep(for: .milliseconds(2300))
+                    store.settleDueSessions()
+                }
+            }
+        }
+        #endif
         let request = store.directory.appendingPathComponent("command.json")
         let response = store.directory.appendingPathComponent("response.json")
         Task {

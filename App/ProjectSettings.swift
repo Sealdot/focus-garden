@@ -42,7 +42,7 @@ struct PreferenceDraft: Codable, Equatable {
         get {
             if let typedDuration { return typedDuration }
             guard let n = Int(seconds), (1...86400).contains(n) else { return seconds }
-            return n % 60 == 0 ? String(n / 60) : String(format: "%d:%02d", n / 60, n % 60)
+            return Self.durationText(for: n)
         }
         set {
             if let parsed = Self.durationSeconds(newValue) {
@@ -59,7 +59,11 @@ struct PreferenceDraft: Codable, Equatable {
         return seconds.trimmed.isEmpty || (1...86400).contains(Int(seconds.trimmed) ?? 0)
     }
 
-    private static func durationSeconds(_ entry: String) -> String? {
+    static func durationText(for n: Int) -> String {
+        n % 60 == 0 ? String(n / 60) : String(format: "%d:%02d", n / 60, n % 60)
+    }
+
+    static func durationSeconds(_ entry: String) -> String? {
         let text = entry.trimmed.replacingOccurrences(of: "：", with: ":")
         if text.isEmpty { return "" }
         let parts = text.split(separator: ":", omittingEmptySubsequences: false)
@@ -237,7 +241,7 @@ struct ProjectSettings: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(tr("工作室设置", "Studio settings")).font(.title2.weight(.semibold))
+                    Text(tr("项目设置", "Project settings")).font(.title2.weight(.semibold))
                     Spacer()
                     Button {
                         draft.persist(in: studio, projectID: projectID)

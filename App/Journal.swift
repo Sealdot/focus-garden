@@ -6,58 +6,114 @@ struct DurationForm: View {
     @Binding var seconds: Int
     var saveDefault: ((Int) -> Bool)? = nil
     @State private var value = ""
-    private var parsed: Int? {
-        guard let n = Int(value.trimmed) else { return nil }
-        #if os(macOS)
-        return (1...1440).contains(n) ? n * 60 : nil
-        #else
-        return (1...86400).contains(n) ? n : nil
-        #endif
+    @FocusState private var editing: Bool
+
+    #if os(iOS)
+    @State private var makeDefault = false
+    @State private var failed = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private func durationLabel(_ seconds: Int) -> String {
+        if seconds < 60 { return "\(seconds) 秒" }
+        return "\(seconds / 60) 分钟" + (seconds % 60 == 0 ? "" : " \(seconds % 60) 秒")
     }
+
+    private var phonePicker: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            let columns = typeSize.isAccessibilitySize ? [GridItem(.adaptive(minimum: 125))] :
+                Array(repeating: GridItem(.flexible()), count: 3)
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach([5, 10, 15, 20, 25, 30, 45, 50, 60], id: \.self) { minutes in
+                    let chosen = parsed == minutes * 60
+                    Button {
+                        value = String(minutes)
+                        editing = false
+                    } label: {
+                        HStack(spacing: 3) {
+                            if chosen { Image(systemName: "checkmark").font(.caption.bold()) }
+                            Text("\(minutes) 分").font(.body.weight(.medium))
+                        }
+                        .foregroundStyle(chosen ? Color.white : Color.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(chosen ? Color.moss : Color(hex: 0xE8EADF), in: Capsule())
+                        .contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("\(minutes) 分钟")
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
+                        .accessibilityIdentifier("duration.preset.\(minutes)")
+                }
+            }
+            StudioField(label: "自定义时长", prompt: "分钟或分:秒", value: $value)
+                .focused($editing).keyboardType(.numbersAndPunctuation)
+                .submitLabel(.done).onSubmit { editing = false }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(parsed.map { "本次 " + durationLabel($0) } ?? "请输入 1 秒至 1440 分钟的时长")
+                    .font(.callout.bold()).foregroundStyle(parsed == nil ? Color.terra : Color.moss)
+                    .accessibilityIdentifier("duration.preview")
+                Text("数字按分钟计算，例如 3 是 3 分钟，0:03 是 3 秒。")
+                    .font(.footnote).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            if saveDefault != nil {
+                Toggle("同时设为项目默认时长", isOn: $makeDefault)
+                    .font(.callout).tint(Color.moss).frame(minHeight: 44)
+                    .accessibilityIdentifier("duration.default")
+            }
+            if failed { Text("未能更改项目默认时长，请重试。").foregroundStyle(Color.terra) }
+            Button(parsed.map { "使用 " + durationLabel($0) } ?? "使用这个时长") {
+                guard let n = parsed else { return }
+                if makeDefault && saveDefault?(n) != true { failed = true; return }
+                seconds = n
+                dismiss()
+            }.buttonStyle(ActionStyle()).disabled(parsed == nil).opacity(parsed == nil ? 0.5 : 1)
+                .accessibilityIdentifier("duration.apply")
+        }.onChange(of: value) { _, _ in failed = false }
+    }
+    #endif
+
+    private var parsed: Int? { PreferenceDraft.durationSeconds(value).flatMap(Int.init) }
+
     var body: some View {
         FormPanel(title: tr("专注时长", "Focus duration")) {
-            #if os(macOS)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4)) {
-                ForEach(FocusSession.presets, id: \.self) { n in
-                    Button(uiDuration(n)) { value = String(n / 60) }.buttonStyle(.bordered)
-                }
-            }
-            StudioField(label: tr("自定义分钟数（1–1440）", "Duration in minutes (1–1,440)"),
-                        prompt: tr("输入分钟数", "Enter minutes"), value: $value)
+            #if os(iOS)
+            phonePicker
             #else
-            HStack {
-                ForEach([30, 300, 1500, 3000], id: \.self) { n in
-                    Button(uiDuration(n)) { value = String(n) }.buttonStyle(.bordered)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], spacing: 8) {
+                ForEach(FocusSession.presets, id: \.self) { n in
+                    Button { value = String(n / 60); editing = false } label: {
+                        Text(uiDuration(n)).frame(maxWidth: .infinity, minHeight: 32)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(parsed == n ? Color.moss : Color.muted)
+                    .accessibilityAddTraits(parsed == n ? .isSelected : [])
                 }
             }
-            StudioField(label: tr("自定义秒数（1–86400）", "Duration in seconds (1–86,400)"),
-                        prompt: tr("输入秒数", "Enter seconds"), value: $value)
-                .keyboardType(.numberPad)
-            #endif
+            StudioField(label: tr("自定义时长（分钟）", "Duration (minutes)"),
+                        prompt: tr("例如 40 或 1:30", "40 or 1:30"), value: $value)
+                .focused($editing)
+            Text(parsed == nil
+                 ? tr("请输入 1 秒至 1440 分钟，可填 17 或 1:30。", "Enter 1 second to 1,440 minutes, such as 17 or 1:30.")
+                 : tr("输入 40 表示 40 分钟，1:30 表示 1 分 30 秒。", "40 means 40 minutes. 1:30 means 1 minute 30 seconds."))
+                .font(.caption).foregroundStyle(parsed == nil ? Color.terra : Color.muted)
             Button(tr("使用这个时长", "Use this duration")) {
                 if let n = parsed { seconds = n; dismiss() }
-            }.buttonStyle(ActionStyle()).disabled(parsed == nil)
+            }.buttonStyle(ActionStyle()).disabled(parsed == nil).accessibilityIdentifier("duration.apply")
             if let saveDefault {
                 Button(tr("设为项目默认并用于本次", "Use and set as project default")) {
                     if let n = parsed, saveDefault(n) { seconds = n; dismiss() }
                 }.buttonStyle(.bordered).disabled(parsed == nil)
             }
-        }.onAppear {
-            #if os(macOS)
-            value = seconds.isMultiple(of: 60) ? String(seconds / 60) : ""
-            #else
-            value = String(seconds)
             #endif
-        }
+        }.onAppear { value = PreferenceDraft.durationText(for: seconds) }
     }
 }
 
 struct RecordRow: View {
     @ObservedObject private var language = AppLanguage.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
     let record: FocusSession
     let project: String?
     var body: some View {
-        HStack(alignment: .top, spacing: 13) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .top, spacing: 13))
+        layout {
             #if os(macOS)
             Image(systemName: record.stopwatch ? "stopwatch" : record.phase == .completed ? "checkmark" : "stop.fill")
                 .font(.system(size: 12, weight: .semibold))
@@ -65,21 +121,19 @@ struct RecordRow: View {
                 .foregroundStyle(record.stopwatch || record.phase == .completed ? Color.moss : Color.terra)
                 .background(record.stopwatch || record.phase == .completed ? Color(hex: 0xE5ECD9) : Color(hex: 0xF4E5D9), in: Circle())
             #else
-            Image(systemName: record.stopwatch ? "stopwatch" : record.phase == .completed ? "photo" : "bookmark")
-                .frame(width: 36,height: 42)
-                .foregroundStyle(record.stopwatch || record.phase == .completed ? Color.moss : Color.terra)
-                .background(Color(hex: 0xE8EADD), in: RoundedRectangle(cornerRadius: 5))
+            if record.scenePhoto == nil {
+                Image(systemName: record.stopwatch ? "stopwatch" : record.phase == .completed ? "checkmark" : "bookmark")
+                    .frame(width: 64, height: 39)
+                    .foregroundStyle(record.stopwatch || record.phase == .completed ? Color.moss : Color.terra)
+                    .background(Color(hex: 0xE8EADD), in: RoundedRectangle(cornerRadius: 6))
+            }
             #endif
             VStack(alignment: .leading, spacing: 6) {
                 Text(record.task.isEmpty ? tr("自由专注", "Free focus") : record.task).font(.headline)
-                    #if os(macOS)
                     .lineLimit(2)
-                    #endif
                 if !record.note.isEmpty {
                     Text(record.note).font(.body)
-                        #if os(macOS)
-                        .lineLimit(2)
-                        #endif
+                        .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let next = record.nextStep, !next.trimmed.isEmpty {
@@ -97,8 +151,8 @@ struct RecordRow: View {
                         #endif
                 }
             }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 5) {
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
+            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 5) {
                 Text(uiDuration(record.invested)).font(.callout.monospacedDigit())
                 Text(record.stopwatch ? tr("正计时", "Count up") : record.phase == .completed ? tr("已完成", "Completed") : tr("提前结束", "Ended early"))
                     .font(.caption).foregroundStyle(Color.muted)
@@ -122,9 +176,14 @@ struct Journal: View {
     @ObservedObject private var language = AppLanguage.shared
     @Binding var filter: JournalFilter
     var edit: (String) -> Void
-    #if os(macOS)
     var focus: () -> Void
+    #if os(macOS)
     @State private var filtering = false
+    #else
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var completedID: String?
+    var openPhoto: (FocusSession) -> Void
+    var addNote: (String) -> Void
     #endif
 
     private var projectRecords: [FocusSession] { studio.records.filter { filter.projectID.isEmpty || $0.projectID == filter.projectID } }
@@ -184,28 +243,76 @@ struct Journal: View {
             }
             #else
             Heading(title: "专注记录")
-            filterControls
-            Separator()
-            Text("\(results.count) 场专注  ·  共 \(total)")
-                .font(.caption).foregroundStyle(Color.muted)
+            if studio.records.isEmpty {
+                Text("每次结束都会自动保存实际用时，之后还可以补写进展。").foregroundStyle(Color.muted)
+                Button(studio.active == nil ? "去专注" : "回到本次专注", action: focus)
+                    .buttonStyle(ActionStyle()).accessibilityIdentifier("history.focus")
+            } else {
+                filterControls
+                Separator()
+                Text("\(results.count) 场专注  ·  共 \(total)")
+                    .font(.caption).foregroundStyle(Color.muted)
+            }
             #endif
             LazyVStack(alignment: .leading, spacing: 12) {
                 ForEach(results) { record in
                     VStack(alignment: .leading, spacing: 6) {
-                        Button { edit(record.id) } label: {
-                            RecordRow(record: record, project: studio.projects.first { $0.id == record.projectID }?.name)
+                        #if os(iOS)
+                        if let hash = record.scenePhoto {
+                            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .top, spacing: 13))
+                            layout {
+                                Button { openPhoto(record) } label: {
+                                    PhoneSceneThumbnail(hash: hash).frame(width: 64, height: 39)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .frame(minHeight: 44).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                                    .accessibilityLabel("查看房间相片，" + (record.task.isEmpty ? "自由专注" : record.task) + "，" + uiDuration(record.invested))
+                                    .accessibilityIdentifier("history.photo." + record.id)
+                                recordLink(record)
+                            }
+                        } else {
+                            recordLink(record)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("history.row." + record.id)
+                        #else
+                        recordLink(record)
+                        #endif
+                        #if os(iOS)
+                        if record.id == completedID || (record.id == studio.records.first?.id && record.note.trimmed.isEmpty) {
+                            let fresh = record.id == completedID
+                            Button { addNote(record.id) } label: {
+                                Label(fresh ? "写一句进展" : "补写进展", systemImage: "pencil")
+                                    .font(.callout.weight(.medium)).foregroundStyle(Color.moss)
+                                    .frame(minHeight: 44).padding(.horizontal, 14)
+                                    .background(Color(hex: 0xE7EDE2), in: RoundedRectangle(cornerRadius: 10))
+                            }.buttonStyle(.plain)
+                                .accessibilityIdentifier(fresh ? "history.addNote" : "history.editNote")
+                                .background {
+                                    if fresh {
+                                        GeometryReader { geo in
+                                            Color.clear.preference(key: CompletionRowBounds.self,
+                                                value: geo.frame(in: .named("journal.viewport")))
+                                        }
+                                    }
+                                }
+                        }
+                        #endif
                         Separator()
                     }.id(record.id)
                 }
             }.scrollTargetLayout()
             #if os(iOS)
-            if results.isEmpty { Text(studio.records.isEmpty ? "收工后的每次进展，都会记在这里。" : "当前筛选下还没有记录。").foregroundStyle(Color.muted) }
+            if !studio.records.isEmpty && results.isEmpty { Text("当前筛选下还没有记录。").foregroundStyle(Color.muted) }
             if results.isEmpty && filter != JournalFilter() { Button("清除筛选") { filter = JournalFilter() } }
             #endif
         }
+    }
+
+    private func recordLink(_ record: FocusSession) -> some View {
+        Button { edit(record.id) } label: {
+            RecordRow(record: record, project: studio.projects.first { $0.id == record.projectID }?.name)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("history.row." + record.id)
     }
 
     #if os(macOS)
@@ -229,8 +336,8 @@ struct Journal: View {
 
     @ViewBuilder private var filters: some View {
         Menu {
-            Button(tr("全部项目", "All projects")) { filter = JournalFilter() }
-            ForEach(studio.projects) { p in Button(p.name) { filter = JournalFilter(projectID: p.id) } }
+            Button(tr("全部项目", "All projects")) { filter = JournalFilter(query: filter.query) }
+            ForEach(studio.projects) { p in Button(p.name) { filter = JournalFilter(projectID: p.id, query: filter.query) } }
         } label: { Label(studio.projects.first { $0.id == filter.projectID }?.name ?? tr("全部项目", "All projects"), systemImage: "folder") }
         Menu {
             Button(tr("全部任务", "All tasks")) { filter.task = "" }

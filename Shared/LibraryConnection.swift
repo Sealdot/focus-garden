@@ -14,11 +14,9 @@ extension Studio {
               !host.isEmpty, parts.user == nil, parts.password == nil, parts.query == nil,
               parts.fragment == nil, ["", "/"].contains(parts.path), let url = parts.url
         else { throw SyncFailure("请输入完整的服务地址。") }
-        let octets = host.split(separator: ".").compactMap { UInt8($0) }
-        let localIP = host.split(separator: ".", omittingEmptySubsequences: false).count == 4 && octets.count == 4 && (octets[0] == 10 || octets[0] == 127 ||
-            (octets[0] == 192 && octets[1] == 168) || (octets[0] == 172 && (16...31).contains(octets[1])))
-        let local = localIP || host.hasSuffix(".local") || !host.contains(".") && !host.contains(":") ||
-            host == "::1" || host == "[::1]"
+        // Keep the legacy development service on loopback. Cleartext LAN
+        // addresses would expose the code, bearer token and journal content.
+        let local = ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host)
         let production = Bundle.main.object(forInfoDictionaryKey: "ShijingEnvironment") as? String == "production"
         guard scheme == "https" || (scheme == "http" && local && !production)
         else { throw SyncFailure("远程服务需要 HTTPS；HTTP 仅用于本地开发。") }
@@ -88,7 +86,7 @@ extension Studio {
     }
     // Compatibility for selecting the address of a fresh, as-yet-unpaired test/client store.
     @discardableResult func setEndpoint(_ raw: String) -> Bool {
-        guard let url = try? Self.endpointURL(raw) else { return false }
+        guard data.nearby == nil, let url = try? Self.endpointURL(raw) else { return false }
         if data.endpoint == raw { return true }
         guard data.identity == nil, data.snapshot.projects.isEmpty, data.pending.isEmpty else { return false }
         var next = data
@@ -101,8 +99,8 @@ extension Studio {
         return archiveDirectory.appendingPathComponent(key + ".json")
     }
     func archiveCurrent() throws {
-        try FileManager.default.createDirectory(at: archiveDirectory, withIntermediateDirectories: true)
-        try JSONEncoder().encode(data).write(to: archiveURL(data), options: .atomic)
+        try FileManager.default.createDirectory(at: archiveDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try JSONEncoder().encode(data).write(to: archiveURL(data), options: .privateLibrary)
     }
     func archivedStates() -> [LocalState] {
         let urls = (try? FileManager.default.contentsOfDirectory(at: archiveDirectory, includingPropertiesForKeys: nil)) ?? []
@@ -112,13 +110,16 @@ extension Studio {
     }
     func openArchive(_ archived: LocalState) throws {
         guard storageReady else { throw SyncFailure("先恢复本地损坏的数据文件。") }
+        guard data.nearby == nil else { throw SyncFailure("请先解除附近设备的连接。") }
         try archiveCurrent()
         let bytes = try Data(contentsOf: archiveURL(archived))
-        let next = try JSONDecoder().decode(LocalState.self, from: bytes)
+        var next = try JSONDecoder().decode(LocalState.self, from: bytes)
+        next.nearby = nil
         try switchState(next)
         retry()
     }
     private func switchState(_ next: LocalState) throws {
+        nearby.stop()
         let oldAnchor = anchor
         generation = UUID()
         restoreClock(next)
@@ -130,10 +131,13 @@ extension Studio {
         mustRead = true
         retryAt = .distantPast
         connection = "正在连接"
+        nearby.resume()
     }
 
     func pair(address: String, code: String, attachCurrent: Bool) async throws {
         guard storageReady else { throw SyncFailure("先恢复本地损坏的数据文件。") }
+        guard data.nearby == nil else { throw SyncFailure("请先解除附近设备的连接。") }
+        nearby.cancelInvitation()
         let root = try Self.endpointURL(address)
         let launchGeneration = generation
         let (hello, hr) = try await exchange(request("v1/identity", at: root))
@@ -158,7 +162,7 @@ extension Studio {
         let (bytes, r) = try await exchange(req)
         guard r.statusCode == 200 || r.statusCode == 201 else { throw SyncFailure("配对码无效、已使用或已过期（\(r.statusCode)）") }
         let result = try JSONDecoder().decode(PairResult.self, from: bytes)
-        guard result.identity == identity, generation == launchGeneration else { throw SyncFailure("连接目标已变化，请重新配对。") }
+        guard data.nearby == nil, result.identity == identity, generation == launchGeneration else { throw SyncFailure("连接目标已变化，请重新配对。") }
         let (stateBytes, sr) = try await exchange(request("v1/state", at: root, identity: identity, token: result.token))
         guard sr.statusCode == 200, try JSONDecoder().decode(Handshake.self, from: stateBytes).identity == identity,
               generation == launchGeneration else { throw SyncFailure("服务身份校验失败，本地工作区仍保留。") }
@@ -184,6 +188,8 @@ extension Studio {
             target = LocalState()
             target.spaceID = UUID().uuidString
         }
+        guard data.nearby == nil else { throw CancellationError() }
+        nearby.cancelInvitation()
         try archiveCurrent()
         let newKey = credentialKey(identity, root)
         try secrets.write(result.token, for: newKey)
@@ -204,14 +210,21 @@ extension Studio {
         guard !bytes.isEmpty && bytes.count <= 16 * 1024 * 1024 else { throw SyncFailure("文件须在 16 MiB 以内且有内容。") }
         let hash = digest(bytes)
         guard let url = fileURL(for: hash) else { throw SyncFailure("本机文件目录不可用。") }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         if let old = try? Data(contentsOf: url), digest(old) == hash { return hash }
-        try bytes.write(to: url, options: .atomic)
+        try bytes.write(to: url, options: .privateLibrary)
         return hash
     }
     func fetchFile(_ hash: String) async throws -> URL {
         guard let url = fileURL(for: hash) else { throw SyncFailure("文件编号有误。") }
         if let bytes = try? Data(contentsOf: url), digest(bytes) == hash { return url }
+        if let pair = data.nearby, !nearby.host {
+            let reply = try await nearby.call(NearbyRequest(hash: hash))
+            guard data.nearby == pair, reply.library == pair.library, reply.hash == hash,
+                  let bytes = reply.bytes, digest(bytes) == hash else { throw SyncFailure("文件尚未取回或校验失败。") }
+            _ = try storeFile(bytes)
+            return url
+        }
         guard let identity = data.identity else { throw SyncFailure("请配对后恢复此文件。") }
         let gen = generation
         let root = try Self.endpointURL(data.endpoint)
@@ -227,6 +240,7 @@ extension Studio {
     func recoverLocalState(from source: URL) throws {
         let bytes = try Data(contentsOf: source)
         var recovered = try JSONDecoder().decode(LocalState.self, from: bytes)
+        recovered.nearby = nil
         guard (recovered.schemaVersion ?? 1) <= 2 else { throw SyncFailure("恢复文件来自更高版本。") }
         let projects = Set(recovered.snapshot.projects.map(\.id))
         let sessions = Set(recovered.snapshot.sessions.map(\.id))
@@ -237,7 +251,7 @@ extension Studio {
               recovered.pending.allSatisfy({ ($0.project == nil) != ($0.session == nil) })
         else { throw SyncFailure("恢复文件内的场次、操作或奖励关联有误。") }
         if let old = try? Data(contentsOf: file) {
-            try old.write(to: directory.appendingPathComponent("before-restore-" + digest(old) + ".json"), options: .atomic)
+            try old.write(to: directory.appendingPathComponent("before-restore-" + digest(old) + ".json"), options: .privateLibrary)
         }
         if recovered.spaceID == nil { recovered.spaceID = UUID().uuidString }
         let previous = storageReady

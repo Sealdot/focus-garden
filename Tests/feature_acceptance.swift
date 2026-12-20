@@ -13,6 +13,17 @@ import ImageIO
     }
 
     static func run(directory: URL) throws {
+        try require(PreferenceDraft.durationSeconds("40") == "2400" &&
+                    PreferenceDraft.durationSeconds("1:30") == "90" &&
+                    PreferenceDraft.durationSeconds("0：01") == "1" &&
+                    PreferenceDraft.durationSeconds("1440") == "86400" &&
+                    PreferenceDraft.durationSeconds("1440:01") == nil &&
+                    PreferenceDraft.durationSeconds("1:60") == nil &&
+                    PreferenceDraft.durationSeconds("0") == nil, "分钟与分秒输入边界")
+        try require((1...86400).allSatisfy { value in
+            PreferenceDraft.durationSeconds(PreferenceDraft.durationText(for: value)) == String(value)
+        }, "所有已保存时长都能以分钟或分秒重新打开")
+        print("PASS duration input uses minutes and round-trips all 86400 valid values")
         let fm = FileManager.default
         try require(!fm.fileExists(atPath: directory.path), "验收必须使用全新的目录")
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)

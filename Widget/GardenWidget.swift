@@ -6,13 +6,13 @@ enum GardenWidgetMode: String, AppEnum {
     case time, task, progress
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "小组件内容"
     static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .time: "剩余时间", .task: "当前任务", .progress: "最近进展"
+        .time: "专注时间", .task: "当前任务", .progress: "最近进展"
     ]
 }
 
 struct GardenWidgetConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "工作室"
-    static var description = IntentDescription("选择看倒计时、任务或最近一条手记。")
+    static var description = IntentDescription("选择看专注时间、任务或最近一条手记。")
     @Parameter(title: "显示", default: .time) var mode: GardenWidgetMode
 }
 
@@ -53,12 +53,20 @@ struct GardenWidgetView: View {
                 case .time:
                     if state.phase == .idle {
                         Text("待开工").font(.title2.bold())
+                    } else if let start = state.countUpStart, state.phase == .running,
+                              let end = state.deadline, end > displayDate {
+                        Text(timerInterval: min(start, end)...end, pauseTime: end, countsDown: false)
+                            .font(.system(.title, design: .rounded).weight(.semibold)).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.65)
                     } else if state.phase == .running, let end = state.deadline, end > displayDate {
                         Text(timerInterval: min(end, max(state.savedAt, displayDate))...end, pauseTime: end, countsDown: true)
                             .font(.system(.title, design: .rounded).weight(.semibold)).monospacedDigit()
                     } else {
-                        let n = state.seconds(at: displayDate)
-                        Text(String(format: "%02d:%02d", n / 60, n % 60)).font(.system(.title, design: .rounded).bold()).monospacedDigit()
+                        let n = state.displaySeconds(at: displayDate)
+                        Text(n < 3600 ? String(format: "%02d:%02d", n / 60, n % 60)
+                             : String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60))
+                            .font(.system(.title, design: .rounded).bold()).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.65)
                     }
                     if state.phase != .idle { Text(state.phaseLabel(at: displayDate)).font(.caption) }
                 case .task:
@@ -73,9 +81,13 @@ struct GardenWidgetView: View {
                 Group {
                     if state.pending { Text("本机已存 · 待同步") }
                     else if state.isStale(at: displayDate) { Text("最近记录 · 点开更新") }
-                    if let stamp = state.lastSyncedAt {
-                        Text("同步于 \(stamp.formatted(.dateTime.month().day().hour().minute()))")
-                    } else { Text("尚未收到同步确认") }
+                    if state.pending || state.isStale(at: displayDate) {
+                        if let stamp = state.lastSyncedAt {
+                            Text("同步于 \(stamp.formatted(.dateTime.month().day().hour().minute()))")
+                        } else if state.localOnly != true { Text("尚未收到同步确认") }
+                    } else if let summary = state.dailyText(at: displayDate) {
+                        Label(summary, systemImage: "pawprint.fill").minimumScaleFactor(0.85)
+                    }
                 }.font(.system(size: 10)).foregroundStyle(secondary).lineLimit(1)
             } else {
                 Label("时景", systemImage: "sun.and.horizon").font(.headline)
@@ -101,7 +113,7 @@ struct GardenWidget: Widget {
             GardenWidgetView(entry: entry)
         }
         .configurationDisplayName("时景工作室")
-        .description("看剩余时间、当前任务或最近进展，点开接续。")
+        .description("看专注时间、当前任务或最近进展，点开接续。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

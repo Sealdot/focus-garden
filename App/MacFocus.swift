@@ -194,22 +194,7 @@ struct WorkspaceView: View {
                     .progressViewStyle(.linear).tint(Color.moss).frame(maxWidth: 280)
             }
             GuidePrompt().frame(maxWidth: 304)
-            HStack(spacing: 10) {
-                if left > 0 {
-                    Button {
-                        if paused { studio.resume(session.id) } else { studio.pause(session.id) }
-                    } label: {
-                        Label(paused ? tr("继续", "Resume") : tr("暂停", "Pause"),
-                              systemImage: paused ? "play.fill" : "pause.fill")
-                    }
-                    .buttonStyle(ActionStyle()).accessibilityIdentifier("focus.pause")
-                }
-                Button(left > 0 && !session.stopwatch ? tr("提前结束", "End early") : tr("保存记录", "Save session")) {
-                    studio.finish(session.id)
-                }
-                .buttonStyle(ActionStyle(secondary: left > 0))
-                .accessibilityIdentifier("focus.finish")
-            }.frame(width: 280)
+            FocusActions(session: session, scope: "focus").id(session.id).frame(width: 280)
         }.frame(maxWidth: 410)
     }
 
@@ -229,8 +214,21 @@ struct WorkspaceView: View {
             ?? studio.selected
         return HStack(spacing: 14) {
             if let current {
-                Label(current.name, systemImage: "folder")
-                    .lineLimit(1).truncationMode(.middle).help(current.name)
+                if studio.active == nil {
+                    Menu {
+                        ForEach(studio.projects) { project in
+                            Button(project.name) { studio.select(project.id) }
+                        }
+                        Divider()
+                        Button(tr("新建项目", "New project")) { navigation.panel = .newProject }
+                    } label: {
+                        Label(current.name, systemImage: "folder").lineLimit(1).truncationMode(.middle)
+                    }
+                    .menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true)
+                    .help(tr("切换项目", "Switch project")).accessibilityIdentifier("focus.switchProject")
+                } else {
+                    Label(current.name, systemImage: "folder").lineLimit(1).truncationMode(.middle).help(current.name)
+                }
             }
             Spacer(minLength: 0)
             if studio.active == nil && !rest.isRunning {

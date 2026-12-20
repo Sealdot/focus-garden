@@ -9,8 +9,9 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = ["System/Shared/SystemProjection.swift", "System/App/FocusFilter.swift", "Tests/system_entries.swift"]
-WIDGET = ["System/Shared/SystemProjection.swift", "Widget/GardenWidget.swift"]
+PROJECTION = ["Shared/LibraryProfile.swift", "System/Shared/SystemProjection.swift"]
+SOURCES = [*PROJECTION, "System/App/FocusFilter.swift", "Tests/system_entries.swift"]
+WIDGET = [*PROJECTION, "Widget/GardenWidget.swift"]
 RENDER = "Tests/system_widget_render.swift"
 
 

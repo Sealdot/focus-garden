@@ -164,6 +164,10 @@ struct LocalState: Codable {
     var endpoint = "http://127.0.0.1:8743"
     var schemaVersion: Int?
     var identity: LibraryIdentity?
+    var nearby: NearbyPair?
+    var nearbyLibrary: String?
+    // Local navigation only. Never included in NearbyReply or the shared Snapshot.
+    var priorPhoneSpaceID: String?
     var spaceID: String?
     var lastSyncedAt: Double?
     var issues: [SyncIssue]?

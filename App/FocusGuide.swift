@@ -340,6 +340,7 @@ struct GuidePrompt: View {
     @ObservedObject var guide = FocusGuide.shared
     @EnvironmentObject private var studio: Studio
     @State private var error = false
+    @State private var confirmEndID: String?
 
     var body: some View {
         if let notice = guide.notice, let session = studio.data.snapshot.sessions.first(where: { $0.id == notice.id }),
@@ -372,13 +373,27 @@ struct GuidePrompt: View {
                         }.accessibilityIdentifier("guide.exclude")
                         if session.active {
                             Button(tr("保留并结束", "Keep & end")) {
-                                if studio.finish(session.id) { guide.resolve(notice) } else { error = true }
+                                if !session.stopwatch && session.remaining(at: studio.now) > 0 {
+                                    confirmEndID = session.id
+                                } else if studio.finish(session.id) { guide.resolve(notice) }
+                                else { error = true }
                             }
                         }
                     }
                 }
+                if confirmEndID == session.id && session.active {
+                    Text(tr("提前结束会保留实际专注时间，但不会生成相片。", "Keep your focus time and end without a photo?"))
+                    HStack {
+                        Button(tr("确认结束", "Confirm end")) {
+                            if studio.finish(session.id) { guide.resolve(notice) } else { error = true }
+                            confirmEndID = nil
+                        }
+                        Button(tr("取消", "Cancel")) { confirmEndID = nil }
+                    }
+                }
                 if error { Text(tr("操作失败，请重试", "Couldn't save. Try again.")).foregroundStyle(Color.terra) }
-            }.font(.callout).buttonStyle(.bordered).controlSize(.small)
+            }.onDisappear { confirmEndID = nil }
+            .font(.callout).buttonStyle(.bordered).controlSize(.small)
                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.moss.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
         }

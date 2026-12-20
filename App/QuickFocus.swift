@@ -36,16 +36,6 @@ extension Studio {
     }
 }
 
-extension FocusOutcome {
-    var title: String {
-        switch self {
-        case .done: return tr("完成了", "Done")
-        case .progress: return tr("有进展", "Progress")
-        case .interrupted: return tr("被打断", "Interrupted")
-        }
-    }
-}
-
 struct OutcomeButtons: View {
     @EnvironmentObject private var studio: Studio
     let record: FocusSession

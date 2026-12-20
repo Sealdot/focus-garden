@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 /// A local, read-only projection of the existing ledger. Days use local civil
@@ -120,6 +119,7 @@ struct PawBook {
     }
 }
 
+#if os(macOS)
 enum PawDecor: String, CaseIterable, Identifiable {
     case rug, shelf, dusk
     var id: String { rawValue }

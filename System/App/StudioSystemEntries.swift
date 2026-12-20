@@ -119,13 +119,29 @@ final class StudioSystemEntries {
                let expired = priorInScope.deadline, expired <= captured { return expired }
             return captured.addingTimeInterval(left)
         }
+        let localOnly = studio.data.identity == nil && studio.data.nearby == nil
+        let countUpStart = session.flatMap { active in
+            active.stopwatch ? captured.addingTimeInterval(-Double(active.displaySeconds(at: now))) : nil
+        }
+        let todaySummary: String?
+        #if os(iOS)
+        let midnight = Calendar.current.startOfDay(for: captured).timeIntervalSince1970
+        let saved = studio.data.snapshot.sessions.filter { ($0.ended ?? 0) > midnight }
+        let today = PawBook(saved, at: captured).current
+        todaySummary = today.prints > 0 ? "今日 " + today.duration + " · " + today.countText :
+            (today.seconds > 0 ? "今日已专注 " + today.duration : "每 25 分钟一枚爪印")
+        #else
+        todaySummary = nil
+        #endif
         let state = SystemSnapshot(scope: scope, projects: projects.map { SystemProject(id: $0.id, name: $0.name) },
                                    projectID: project?.id, projectName: project?.name ?? "工作室",
                                    sessionId: session?.id, revision: session?.version ?? recent?.version ?? project?.version ?? 0,
                                    phase: running ? .running : (session == nil ? .idle : .paused),
                                    task: String((session?.task ?? recent?.task ?? "").prefix(160)), latestId: recent?.id,
                                    latestNote: String((recent?.note ?? "").prefix(200)), frozenSeconds: session?.remaining(at: now) ?? 0,
-                                   deadline: deadline, savedAt: captured, lastSyncedAt: lastSync, pending: !studio.data.pending.isEmpty)
+                                   deadline: deadline, savedAt: captured, lastSyncedAt: localOnly ? nil : lastSync,
+                                   pending: !localOnly && !studio.data.pending.isEmpty,
+                                   countUpStart: countUpStart, localOnly: localOnly, todaySummary: todaySummary)
         if let prior, prior.sameContent(as: state) {
             let changed = abs((lastSync?.timeIntervalSince1970 ?? 0) - (prior.lastSyncedAt?.timeIntervalSince1970 ?? 0))
             if changed < 120 { return }

@@ -36,6 +36,16 @@ struct SyncFailure: LocalizedError {
     init(_ message: String) { self.message = message }
 }
 
+extension Data.WritingOptions {
+    static var privateLibrary: Self {
+        #if os(iOS)
+        return [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        #else
+        return .atomic
+        #endif
+    }
+}
+
 protocol DeviceSecrets {
     func read(_ key: String) throws -> String?
     func write(_ value: String, for key: String) throws

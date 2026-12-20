@@ -48,6 +48,8 @@ func uiQueue(_ count: Int) -> String {
 }
 
 private let messages: [String: String] = [
+    "连接需处理": "Connection needs attention",
+    "未能连接 Mac。请检查两端的 Wi-Fi 和本地网络权限，再用新的匹配码重试。": "Couldn't connect. Check Wi-Fi and local network access, then use a new code.",
     "已存本机": "Saved locally",
     "本机无记录": "No local records",
     "本机资料读取失败 · 已暂停同步": "Cannot open local data · Sync paused",
@@ -64,6 +66,16 @@ private let messages: [String: String] = [
     "等待同步": "Sync pending",
     "正在等待服务确认。": "Waiting for the server to confirm.",
     "已同步": "Synced",
+    "已连接": "Connected",
+    "请使用 HTTPS 或附近连接": "Use HTTPS or a nearby connection",
+    "请先保存本机资料。": "Save your work before pairing.",
+    "无法保存连接，请检查钥匙串及本机资料后重试。": "Could not save this connection. Check Keychain and local storage, then try again.",
+    "匹配码已过期，请在 Mac 上重新生成。": "Code expired. Create another one on your Mac.",
+    "匹配失败次数过多，请在 Mac 上重新生成匹配码。": "Too many attempts. Create a new code on your Mac.",
+    "连接凭据不可用，请解除连接后重新匹配。": "Connection key unavailable. Disconnect and pair again.",
+    "连接已停用，钥匙串清理失败。": "Disconnected. The old key could not be removed from Keychain.",
+    "无法创建连接。": "Could not create the connection.",
+    "请在系统设置中允许时景访问本地网络，然后重试。": "Allow Local Network access in System Settings, then try again.",
     "服务已确认，本机没有待同步的更改。": "The server confirmed all changes.",
     "正在核对同步": "Checking sync",
     "正在核对当前资料库和已确认的记录。": "Checking the library against confirmed records.",

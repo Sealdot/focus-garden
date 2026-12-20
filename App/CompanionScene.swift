@@ -38,7 +38,14 @@ struct CompanionScene: View {
                         }
                     }
                 if !closeUp {
+                    #if os(iOS)
+                    let caption = project.map { $0.cat + " · " + pose.caption } ?? pose.caption
+                    Text(caption).font(.caption).foregroundStyle(Color.muted)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .accessibilityIdentifier("room.caption")
+                    #else
                     Text(pose.caption).font(.caption).foregroundStyle(Color.muted).padding(.horizontal, 12).padding(.top, 6)
+                    #endif
                 }
             }.accessibilityElement(children: .contain).environment(\.locale, language.locale)
         }

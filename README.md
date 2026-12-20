@@ -11,14 +11,22 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.6.1/FocusGarden-3.6.1-Mac.zip">Download 3.6.1 · 下载 Mac 版</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.6.1">What's new</a>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.8.0/FocusGarden-3.8.0-Mac.zip">Download 3.8.0 · 下载 Mac 版</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.8.0">What's new</a>
   · <a href="docs/focus-companion.md">中文使用指南</a>
   · <a href="#install-on-mac">Install</a>
   · <a href="#build-locally">Build from source</a>
 </p>
 
-<p align="center">3.6.1 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
+<p align="center">3.8.0 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
+
+## Continue on iPhone · 在手机上接着专注
+
+Start on Mac and pause on iPhone. On a trusted Wi-Fi network, choose **Paw menu → Connect iPhone** on the Mac and enter the six digits on your phone. Pairing is optional. The Mac app works on its own.
+
+Mac 端打开 **爪印 → 连接手机**，在 iPhone 的 **连接 Mac** 中输入匹配码。连上后可以接着计时、查看相片和补写进展。手机原有资料单独保留。[配对与断开连接](docs/nearby-sync.md) · [iPhone 使用指南](docs/phone-focus.md)
+
+The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.8.0/FocusGarden-3.8.0-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
 
 ## Morning coffee · 来杯咖啡
 
@@ -104,11 +112,11 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.6.1/FocusGarden-3.6.1-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.8.0/FocusGarden-3.8.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Start** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.6.1/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.8.0/SHA256SUMS.txt).
 
 ## Daily paw prints
 
@@ -124,7 +132,7 @@ This build is locally signed and has no Apple notarization. macOS may block the 
 
 **One click from the menu to Studio.** Choosing **Open Studio** closes the menu and brings back the same window, including when it was minimized. The menu opens again on the next click.
 
-**Focus and history.** Studio opens on **Focus**. Click the digits to change the timer and add a task if you like. **History** automatically records time spent, excluding pauses. End early and those minutes still count. Open any session to write a note or plan your next step.
+**Focus and history.** Studio opens on **Focus**. Before starting, click the project name at the bottom to switch projects or create one. Click the digits to change the timer and add a task if you like. **History** automatically records time spent, excluding pauses. End early and those minutes still count. Open any session to write a note or plan your next step.
 
 | Focus | History |
 | :---: | :---: |
@@ -194,6 +202,7 @@ The optional `--library brew-preview` flag keeps the trial separate from the def
 
 ```sh
 Tests/check_mac.sh
+Tests/check_nearby.sh
 python3 -m unittest discover -s Tests -p 'test_server*.py' -v
 ```
 
@@ -201,7 +210,13 @@ The Mac suite runs an isolated client, checks the clock and companion, drives na
 
 ### Data and optional sync
 
-The client saves sessions, notes, queued changes and original images locally. Pairing is optional. The development server uses Python and SQLite. For a local experiment, use this checkout's mock profile and a new named client library.
+The client saves sessions, notes, queued changes and original images locally. Pairing is optional.
+
+[iPhone 使用指南](docs/phone-focus.md) · 本地开发版可直接开始 25 分钟专注、接续正计时和补写进展。
+
+**Mac 3.8.0 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
+
+**Optional development server.** For a separate Python and SQLite experiment, use this checkout's mock profile and a new named client library.
 
 ```sh
 Scripts/studioctl validate --config Config/mock.json
@@ -211,7 +226,7 @@ Scripts/studioctl pair-code --config Config/mock.json
 Scripts/studioctl stop --config Config/mock.json
 ```
 
-Open **Studio → More → Sync and library** and use the loopback address `http://127.0.0.1:8743` and the one-time code. Keep the service local. Keep pairing codes, data folders and backups private. The coffee, break and desktop appearance stay on this Mac. The existing iPhone and widget targets are included for continuity and are outside this Mac release’s validation scope.
+Open **Studio → More → Sync and library → Advanced · Connect to a server** and use the loopback address `http://127.0.0.1:8743` and the one-time code. Keep the service local. Keep pairing codes, data folders and backups private. The coffee, break and desktop appearance stay on this Mac. The iPhone and widget targets are available in source. Pairing tests use two isolated libraries on one Mac. Physical device pairing remains unverified.
 
 ## Design and validation
 

@@ -728,6 +728,18 @@ final class DesktopCompanion: NSObject, ObservableObject {
         MenuPresentation.shared.openStudio { [weak self] in self?.showStudio() }
     }
 
+    func openNearby() {
+        MenuPresentation.shared.openStudio { [weak self] in
+            guard let self, let studio = self.studio else { return }
+            self.showStudio()
+            guard self.navigation.panel == nil else { return }
+            self.navigation.panel = .sync
+            if studio.data.identity == nil && studio.data.nearby == nil {
+                studio.nearby.begin(String(format: "%06d", Int.random(in: 0...999999)))
+            }
+        }
+    }
+
     func openPaws() {
         MenuPresentation.shared.openStudio { [weak self] in
             guard let self else { return }
@@ -786,7 +798,19 @@ final class DesktopCompanion: NSObject, ObservableObject {
             if remaining > 0 {
                 menu.addItem(item(session.phase == .paused ? tr("继续", "Resume") : tr("暂停", "Pause"), #selector(menuTogglePause)))
             }
-            menu.addItem(item(remaining > 0 && !session.stopwatch ? tr("提前结束", "End early") : tr("保存记录", "Save session"), #selector(menuFinish)))
+            let early = remaining > 0 && !session.stopwatch
+            let finish = item(early ? tr("确认结束，不生成相片", "End without a photo") : tr("保存记录", "Save session"), #selector(menuFinish))
+            finish.representedObject = session.id
+            if early {
+                let parent = NSMenuItem(title: tr("提前结束", "End early"), action: nil, keyEquivalent: "")
+                let choices = NSMenu()
+                choices.addItem(withTitle: tr("保留实际专注时间", "Your focus time will be kept"), action: nil, keyEquivalent: "")
+                choices.addItem(finish)
+                parent.submenu = choices
+                menu.addItem(parent)
+            } else {
+                menu.addItem(finish)
+            }
         } else {
             let defaultTime = studio.defaultTime
             menu.addItem(item(tr("开始专注 · ", "Start focus · ") + uiDuration(defaultTime), #selector(menuStart), tag: defaultTime))
@@ -881,7 +905,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
         if studio?.active?.phase == .paused { _ = studio?.resume(id) } else { _ = studio?.pause(id) }
     }
     @objc private func menuFinish(_ item: NSMenuItem) {
-        guard let id = studio?.active?.id else { return }
+        guard let id = item.representedObject as? String, id == studio?.active?.id else { return }
         _ = studio?.finish(id)
     }
     @objc private func menuBrew(_ item: NSMenuItem) { DeskCoffee.shared.brew() }

@@ -25,8 +25,16 @@ struct UnsavedProgress: Identifiable {
 
 @MainActor
 final class Studio: ObservableObject {
+    @Published var nearbyPhase: NearbyPhase = .idle
+    var nearbyRevision = UUID()
+    #if os(macOS)
+    lazy var nearby = NearbyLink(studio: self, host: true)
+    #else
+    lazy var nearby = NearbyLink(studio: self, host: false)
+    #endif
     @Published var data = LocalState() {
         didSet {
+            if data.snapshot != oldValue.snapshot || data.spaceID != oldValue.spaceID { nearbyRevision = UUID() }
             #if os(macOS)
             if data.snapshot.sessions != oldValue.snapshot.sessions || data.spaceID != oldValue.spaceID {
                 refreshPaws()
@@ -124,7 +132,7 @@ final class Studio: ObservableObject {
         if let address = builtEndpoint, !address.trimmed.isEmpty { data.endpoint = address.trimmed }
         else if production { data.endpoint = "" }
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             if FileManager.default.fileExists(atPath: file.path) {
                 let old = try Data(contentsOf: file)
                 let decoded = try JSONDecoder().decode(LocalState.self, from: old)
@@ -135,7 +143,7 @@ final class Studio: ObservableObject {
                 // old library untouched and reports storage paused.
                 try preserveUpgradeSnapshot(original: old)
                 if decoded.schemaVersion == nil {
-                    try old.write(to: directory.appendingPathComponent("legacy-" + digest(old) + ".json"), options: .atomic)
+                    try old.write(to: directory.appendingPathComponent("legacy-" + digest(old) + ".json"), options: .privateLibrary)
                 }
                 data = decoded
                 hasSavedLocally = true
@@ -143,14 +151,14 @@ final class Studio: ObservableObject {
                 // A library created by 3.0 carries a light marker so its second launch is
                 // never mistaken for an upgrade and never snapshots itself.
                 try Data(#"{"createdBy":"focusgarden-3.0"}"#.utf8).write(
-                    to: directory.appendingPathComponent("fresh-30.marker"), options: .atomic)
+                    to: directory.appendingPathComponent("fresh-30.marker"), options: .privateLibrary)
             }
             if data.spaceID == nil { data.spaceID = UUID().uuidString }
             restoreClock(data)
             if data.schemaVersion != 2 || requiresCalibration != (data.needsClockCalibration ?? false) { _ = save(data) }
         } catch {
             if let bytes = try? Data(contentsOf: file) {
-                try? bytes.write(to: directory.appendingPathComponent("unreadable-" + digest(bytes) + ".json"), options: .atomic)
+                try? bytes.write(to: directory.appendingPathComponent("unreadable-" + digest(bytes) + ".json"), options: .privateLibrary)
             }
             storageReady = false
             storageError = error.localizedDescription
@@ -212,9 +220,24 @@ final class Studio: ObservableObject {
         if !openIssues.isEmpty {
             return SaveStatus(kind: .conflict, title: local + " · 同步有冲突", detail: "有 \(openIssues.count) 项需要核对，双方的进展都已保留。", icon: "arrow.triangle.branch")
         }
+        if data.nearby != nil {
+            if case .failed(let reason) = nearbyPhase {
+                return SaveStatus(kind: .needsAttention, title: "连接需处理", detail: reason, icon: "exclamationmark.triangle")
+            }
+            let attached = nearbyPhase == .online
+            let sending = !nearby.host && !data.pending.isEmpty
+            let ready = nearby.host || confirmedAt != nil
+            if !attached || credentialsNeeded {
+                return SaveStatus(kind: .offline, title: local,
+                                  detail: "连接恢复后可继续同步，也可立即重试。", icon: "wifi.slash")
+            }
+            return SaveStatus(kind: sending ? .pending : .synced,
+                              title: sending ? "等待同步" : (ready ? "已连接" : "正在连接"),
+                              detail: sending ? queue : local, icon: "wifi")
+        }
         if data.identity == nil {
-            return SaveStatus(kind: .unpaired, title: local + " · 未配对",
-                              detail: queue + "配对后可在另一台设备继续。", icon: "iphone")
+            return SaveStatus(kind: .unpaired, title: local,
+                              detail: "配对后可在另一台设备继续。", icon: "internaldrive")
         }
         if credentialsNeeded || ["请配对正式资料库", "需要重新配对", "需要配对", "资料库身份已变化", "资料库只读", "服务缺少已确认历史"].contains(connection) {
             return SaveStatus(kind: .needsAttention, title: local + " · " + connection, detail: queue + "请核对当前资料库和配对。", icon: "person.crop.circle.badge.exclamationmark")
@@ -257,6 +280,7 @@ final class Studio: ObservableObject {
                 if restored { self.retry() }
             }
         }
+        nearby.resume()
         monitor.start(queue: DispatchQueue(label: "studio.network"))
         loop = Task { [weak self] in
             while !Task.isCancelled {
@@ -322,7 +346,7 @@ final class Studio: ObservableObject {
         }
         guard storageReady else { return false }
         do {
-            try JSONEncoder().encode(next).write(to: file, options: .atomic)
+            try JSONEncoder().encode(next).write(to: file, options: .privateLibrary)
             data = next
             #if os(macOS)
             refreshMenuClock()
@@ -542,7 +566,7 @@ final class Studio: ObservableObject {
         let staging = directory.appendingPathComponent(".preupgrade-staging", isDirectory: true)
         if fm.fileExists(atPath: staging.path) { try fm.removeItem(at: staging) }
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        try original.write(to: staging.appendingPathComponent("studio.json"), options: .atomic)
+        try original.write(to: staging.appendingPathComponent("studio.json"), options: .privateLibrary)
         var captured = ["studio.json"]
         for name in ["files", "workspaces"] {
             captured += try mirrorContents(directory.appendingPathComponent(name, isDirectory: true),
@@ -555,7 +579,7 @@ final class Studio: ObservableObject {
             "studioBytes": original.count,
             "entries": captured,
         ] as [String: Any], options: [.sortedKeys])
-        try manifest.write(to: staging.appendingPathComponent("manifest.json"), options: .atomic)
+        try manifest.write(to: staging.appendingPathComponent("manifest.json"), options: .privateLibrary)
         try fm.moveItem(at: staging, to: target)
     }
 

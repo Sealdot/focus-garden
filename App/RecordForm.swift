@@ -40,7 +40,10 @@ private struct RecordDraft: Codable {
 struct RecordForm: View {
     @EnvironmentObject private var studio: Studio
     @ObservedObject private var language = AppLanguage.shared
+    @Environment(\.dismiss) private var dismiss
     let id: String
+    private let closeOnSave: Bool
+    @State private var confirmDiscard = false
     @State private var editing: Bool
     @State private var base: RecordFields?
     @State private var fields = RecordFields()
@@ -56,8 +59,19 @@ struct RecordForm: View {
     private var key: String { "studio.draft.record.\(studio.data.spaceID ?? studio.systemLibraryID).\(id)" }
     private var record: FocusSession? { studio.data.snapshot.sessions.first { $0.id == id && !$0.active } }
 
-    init(id: String, startEditing: Bool = false) {
+    private var dirty: Bool {
+        guard editing, let base else { return false }
+        return fields != base || !additions.isEmpty || !progressText.isEmpty || retainedAtOpen != nil
+    }
+
+    private var hasDraft: Bool {
+        DraftStorage.read(RecordDraft.self, key: key) != nil ||
+        DraftStorage.read(String.self, key: key + ".progress") != nil || studio.unsavedProgressText(for: id) != nil
+    }
+
+    init(id: String, startEditing: Bool = false, closeOnSave: Bool = false) {
         self.id = id
+        self.closeOnSave = closeOnSave
         _editing = State(initialValue: startEditing)
     }
 
@@ -76,9 +90,22 @@ struct RecordForm: View {
             }
             .overlay {
                 if let openedPhoto {
-                    RecordPhotoViewer(photo: openedPhoto, task: record?.task ?? "", backTitle: editing ? tr("返回编辑", "Back to editor") : tr("返回记录", "Back to record")) { self.openedPhoto = nil }
+                    RecordPhotoViewer(photo: openedPhoto, task: record?.task ?? "", backTitle: editing ? tr("返回编辑", "Back to editor") : tr("返回记录", "Back to record"),
+                                      session: record) { self.openedPhoto = nil }
                 }
             }
+            .interactiveDismissDisabled(dirty || busy)
+            .alert(tr("放弃未保存的修改？", "Discard unsaved changes?"), isPresented: $confirmDiscard) {
+                Button(tr("继续编辑", "Keep editing"), role: .cancel) {}
+                Button(tr("放弃修改", "Discard changes"), role: .destructive) { endEditing() }
+            } message: {
+                Text(tr("本次专注时间已保存，放弃后无法恢复这些修改。", "Your focus time is saved. Discarded changes cannot be recovered."))
+            }
+    }
+
+    private func requestClose() {
+        guard !busy else { return }
+        if dirty { confirmDiscard = true } else { endEditing() }
     }
 
     private var reader: some View {
@@ -90,11 +117,15 @@ struct RecordForm: View {
                     Text(record.task.isEmpty ? tr("自由专注", "Free focus") : record.task)
                         .font(.system(.title2, design: .serif).weight(.semibold))
                         .accessibilityIdentifier("journal.read.task")
-                    let phase = record.stopwatch ? tr("正计时", "Count up") : record.phase == .completed ? tr("已完成", "Completed") : tr("提前收工", "Ended early")
+                    let phase = record.stopwatch ? tr("正计时", "Count up") : record.phase == .completed ? tr("已完成", "Completed") : tr("提前结束", "Ended early")
                     let ended = Date(timeIntervalSince1970: record.ended ?? record.started)
                     Text(phase + " · " + uiDuration(record.invested) + " · " +
                          ended.formatted(.dateTime.year().month().day().hour().minute().locale(language.locale)))
                         .font(.caption).foregroundStyle(Color.muted)
+                }
+                if !editing && hasDraft {
+                    Button(tr("有未保存草稿 · 继续编辑", "Unsaved draft · Continue editing")) { editing = true }
+                        .buttonStyle(.bordered).accessibilityIdentifier("record.restoreDraft")
                 }
                 Separator()
                 VStack(alignment: .leading, spacing: 6) {
@@ -109,22 +140,22 @@ struct RecordForm: View {
                     Text(tr("下一步", "Next step")).font(.headline)
                     Text((record.nextStep ?? "").trimmed.isEmpty ? tr("可选，留空也能继续专注。", "Optional. Add a reminder for next time.") : (record.nextStep ?? "")).textSelection(.enabled)
                 }
-                #if os(macOS)
                 if studio.saveStatus.kind != .unpaired { SaveStatusControl() }
-                #else
-                SaveStatusControl()
-                #endif
                 Separator()
                 #if os(macOS)
                 OutcomeButtons(record: record, inDetail: true).id(record.id)
+                #else
+                if let outcome = record.outcome {
+                    Label(outcome.title, systemImage: "flag").font(.callout)
+                }
+                #endif
                 if let exclusions = record.exclusions {
                     let seconds = Int(exclusions.reduce(0) { $0 + (($1.end ?? $1.start) - $1.start) })
                     Text(tr("已扣除离开时间 ", "Time away excluded · ") + uiDuration(seconds)).font(.caption)
                 }
-                #endif
                 if let photo = record.scenePhoto { attachment(scene: true, hash: photo) }
                 else if record.phase == .early && !record.stopwatch {
-                    Text(tr("提前收工只记录实际投入，不生成相片。", "Early finishes keep your time without a photo."))
+                    Text(tr("提前结束只记录实际投入，不生成相片。", "Early finishes keep your time without a photo."))
                         .font(.caption).foregroundStyle(Color.muted)
                 }
                 if let hash = record.attachment { attachment(scene: false, hash: hash) }
@@ -166,7 +197,7 @@ struct RecordForm: View {
     }
 
     private var editor: some View {
-        FormPanel(title: tr("编辑记录", "Edit record"), onClose: { if !busy { endEditing() } }) {
+        FormPanel(title: tr("编辑记录", "Edit record"), onClose: requestClose) {
             if let record {
                 multiline(tr("做了什么（可选）", "What you did (optional)"), tr("写下本次进展", "Add a brief note"), $fields.note)
                 multiline(tr("下一步（可选）", "Next step (optional)"), tr("下次从哪里继续？", "Where will you pick up?"), $fields.nextStep)
@@ -202,9 +233,11 @@ struct RecordForm: View {
                 }
                 if !message.isEmpty { Text(uiMessage(message)).font(.callout).foregroundStyle(Color.terra) }
                 HStack {
-                    Button(tr("取消", "Cancel")) { endEditing() }.buttonStyle(.bordered).disabled(busy)
+                    #if os(macOS)
+                    Button(tr("取消", "Cancel"), action: requestClose).buttonStyle(.bordered).disabled(busy)
+                    #endif
                     Button(tr("保存记录", "Save record")) { save() }.buttonStyle(ActionStyle())
-                        .disabled(busy || remoteConflict != nil || base == nil)
+                        .disabled(busy || remoteConflict != nil || base == nil).accessibilityIdentifier("record.save")
                 }
             }
         }
@@ -281,11 +314,13 @@ struct RecordForm: View {
         message = ""
         DraftStorage.remove(key)
         DraftStorage.remove(key + ".progress")
+        if closeOnSave { dismiss() }
     }
 
     private func multiline(_ title: String, _ prompt: String, _ value: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(Color.muted)
+                .accessibilityHidden(true)
             TextField(prompt, text: value, axis: .vertical).lineLimit(2...8).textFieldStyle(.plain)
                 .padding(10).background(Color.white, in: RoundedRectangle(cornerRadius: 7))
                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.rule)).accessibilityLabel(title)

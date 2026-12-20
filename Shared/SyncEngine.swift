@@ -10,6 +10,7 @@ struct ProblemBody: Decodable { let reason: String? }
 extension Studio {
     func setVisible(_ foreground: Bool) {
         visible = foreground
+        if foreground { nearby.resume() } else { nearby.suspend() }
         if foreground { retry() }
     }
     func retry() {
@@ -66,7 +67,7 @@ extension Studio {
             guard receipt.sha256 == hash, receipt.identity == identity, receipt.size == bytes.count else { throw SyncFailure("文件回执与本地内容不符") }
         }
     }
-    private func ingest(_ remoteSnapshot: Snapshot, reply: ServerReply, op: Change?, conflict: String? = nil, calibrationChanged: Bool = false) throws {
+    func ingest(_ remoteSnapshot: Snapshot, reply: ServerReply, op: Change?, conflict: String? = nil, calibrationChanged: Bool = false) throws {
         try verifyHistory(remoteSnapshot)
         var remote = remoteSnapshot, next = data
         if let op {
@@ -109,7 +110,7 @@ extension Studio {
     }
     /// Compare the known durable prefix before accepting a whole-library replacement.
     /// This also catches an empty restore deployed with the old configured instance IDs.
-    private func verifyHistory(_ remote: Snapshot) throws {
+    func verifyHistory(_ remote: Snapshot) throws {
         let p = Dictionary(remote.projects.map { ($0.id, $0.version) }, uniquingKeysWith: max)
         let s = Dictionary(remote.sessions.map { ($0.id, $0.version) }, uniquingKeysWith: max)
         var floors: [String:Int] = [:]
@@ -150,6 +151,13 @@ extension Studio {
             clockWarning = "设备时间发生变化，当前工时继续按运行基准计算。"
             _ = save(data)
         }
+        if data.nearby != nil {
+            guard !credentialsNeeded else { return }
+            do { try await nearby.synchronize() }
+            catch let error as SyncFailure { publishSaveNotice(error.localizedDescription) }
+            catch { /* The channel reconnects without discarding the queue. */ }
+            return
+        }
         guard let identity = data.identity else {
             if connection != "未配对" { connection = "未配对" }
             return
@@ -158,7 +166,12 @@ extension Studio {
             connection = "请配对正式资料库"
             return
         }
-        guard !credentialsNeeded, Date() >= retryAt, let root = try? Self.endpointURL(data.endpoint) else { return }
+        guard !credentialsNeeded, Date() >= retryAt else { return }
+        guard let root = try? Self.endpointURL(data.endpoint) else {
+            credentialsNeeded = true
+            connection = "请使用 HTTPS 或附近连接"
+            return
+        }
         if !networkUp && !["localhost","127.0.0.1","[::1]","::1"].contains(root.host ?? "") {
             connection = "离线"
             return

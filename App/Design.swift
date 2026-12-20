@@ -3,7 +3,12 @@ import SwiftUI
 struct ActionStyle: ButtonStyle {
     var secondary = false
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: 14, weight: .semibold))
+        configuration.label
+            #if os(iOS)
+            .font(.body.weight(.semibold))
+            #else
+            .font(.system(size: 14, weight: .semibold))
+            #endif
             .frame(maxWidth: .infinity).padding(.vertical, 10).frame(minHeight: 44)
             .foregroundStyle(secondary ? Color.ink : Color.white)
             .background(secondary ? Color(hex: 0xE7EADF) : Color.moss, in: RoundedRectangle(cornerRadius: 9))
@@ -15,7 +20,13 @@ struct ActionStyle: ButtonStyle {
 struct Heading: View {
     var title: String
     var body: some View {
-        Text(title).font(.system(size: 23, weight: .semibold, design: .serif)).foregroundStyle(Color.ink)
+        Text(title)
+            #if os(iOS)
+            .font(.system(.title2, design: .serif).weight(.semibold))
+            #else
+            .font(.system(size: 23, weight: .semibold, design: .serif))
+            #endif
+            .foregroundStyle(Color.ink)
     }
 }
 
@@ -31,6 +42,7 @@ struct StudioField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(.caption.weight(.medium)).foregroundStyle(Color.muted)
+                .accessibilityHidden(true)
             TextField(prompt, text: $value, axis: axis).textFieldStyle(.plain).font(.body)
                 .lineLimit(axis == .vertical ? 4 : 1)
                 .padding(.horizontal, 11).padding(.vertical, 9)
@@ -63,12 +75,20 @@ struct FormPanel<Content: View>: View {
                 HStack {
                     Heading(title: title)
                     Spacer()
-                    Button { if let onClose { onClose() } else { dismiss() } } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
-                        .buttonStyle(.plain).foregroundStyle(Color.muted).accessibilityLabel(tr("关闭", "Close"))
+                    Button {
+                        if let onClose { onClose() } else { dismiss() }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").font(.title3)
+                            #if os(iOS)
+                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                            #endif
+                    }.buttonStyle(.plain).foregroundStyle(Color.muted).accessibilityLabel(tr("关闭", "Close"))
                 }
                 content
             }.padding(24)
-        }.frame(maxWidth: .infinity).background(Color.paper).foregroundStyle(Color.ink)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .frame(maxWidth: .infinity).background(Color.paper).foregroundStyle(Color.ink)
         #if os(macOS)
         .frame(minWidth: 390, idealWidth: 430, maxWidth: 530, minHeight: 420, idealHeight: 550, maxHeight: 650)
         #else
@@ -126,3 +146,121 @@ struct ProjectForm: View {
     }
 }
 
+
+/// Keep a running session alive until the user explicitly confirms ending it early.
+/// A new session (including a replacement from sync) must never inherit confirmation.
+struct FocusActions: View {
+    @EnvironmentObject private var studio: Studio
+    let session: FocusSession
+    let scope: String
+    #if os(iOS)
+    @Binding var confirming: Bool
+    #else
+    @State private var confirming = false
+    #endif
+    var didFinish: (String) -> Void = { _ in }
+
+    var body: some View {
+        let remaining = session.remaining(at: studio.now)
+        let paused = session.phase == .paused
+        let early = remaining > 0 && !session.stopwatch
+        VStack(spacing: 8) {
+            if confirming && early {
+                #if os(iOS)
+                let state = paused ? "仍在暂停。" : "计时继续。"
+                let warning = state + (size.isAccessibilitySize ? "保留用时，不生成相片。" : "提前结束只保留实际用时，不生成相片。")
+                #else
+                let warning = tr("提前结束会保留实际专注时间，但不会生成相片。", "Keep your focus time and end without a photo?")
+                #endif
+                Text(warning)
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(scope + ".finishWarning")
+                    #if os(iOS)
+                    // Even if the text fits one line, clear the old End button's tap area.
+                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                    .preference(key: FinishConfirmationVisible.self, value: true)
+                    #endif
+            }
+            buttons {
+                if confirming && early {
+                    #if os(iOS)
+                    // After the scroll, keep the lower tap target safe for a repeated tap.
+                    if size.isAccessibilitySize { confirmEnd }
+                    Button("取消") { confirming = false }
+                        .buttonStyle(ActionStyle()).accessibilityIdentifier(scope + ".cancelFinish")
+                    if !size.isAccessibilitySize { confirmEnd }
+                    #else
+                    Button(tr("确认结束", "Confirm end")) { finish() }
+                        .buttonStyle(ActionStyle(secondary: true)).accessibilityIdentifier(scope + ".confirmFinish")
+                    Button(tr("取消", "Cancel")) { confirming = false }
+                        .buttonStyle(ActionStyle()).accessibilityIdentifier(scope + ".cancelFinish")
+                    #endif
+                } else {
+                    if remaining > 0 {
+                        Button {
+                            if paused { studio.resume(session.id) } else { studio.pause(session.id) }
+                        } label: {
+                            Label(paused ? tr("继续", "Resume") : tr("暂停", "Pause"),
+                                  systemImage: paused ? "play.fill" : "pause.fill")
+                        }.buttonStyle(ActionStyle()).accessibilityIdentifier(scope + ".pause")
+                    }
+                    Button(early ? tr("提前结束", "End early") : tr("保存记录", "Save session")) {
+                        if early { confirming = true } else { finish() }
+                    }.buttonStyle(ActionStyle(secondary: remaining > 0))
+                        .accessibilityIdentifier(scope + ".finish")
+                }
+            }
+        }
+        .onDisappear { confirming = false }
+    }
+
+    @Environment(\.dynamicTypeSize) private var size
+    private func buttons<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout { content() }
+    }
+
+    #if os(iOS)
+    private var confirmEnd: some View {
+        ConfirmEarlyEnd(action: finish).accessibilityIdentifier(scope + ".confirmFinish")
+    }
+    #endif
+
+    private func finish() {
+        guard studio.active?.id == session.id, studio.finish(session.id) else { return }
+        didFinish(session.id)
+    }
+}
+
+#if os(iOS)
+/// This view is created for each new confirmation. Cancelling removes its delay task.
+private struct ConfirmEarlyEnd: View {
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
+    @State private var ready = false
+
+    var body: some View {
+        Button(role: .destructive) {
+            guard ready else { return }
+            action()
+        } label: {
+            Text("确认结束").font(.body.weight(.semibold))
+                .frame(maxWidth: .infinity).padding(.vertical, 10).frame(minHeight: 44)
+                .foregroundStyle(Color(hex: 0x9C372A))
+                .background(Color(hex: 0xF9E9E2), in: RoundedRectangle(cornerRadius: 9))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!ready)
+        .opacity(ready ? 1 : 0.7)
+        .task {
+            // With large text, scrolling before End can put Confirm under the same finger
+            // when the clock scrolls back into view. Allow time for that movement too.
+            let delay: Duration = .milliseconds(size.isAccessibilitySize ? 900 : 650)
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard !Task.isCancelled else { return }
+            ready = true
+        }
+    }
+}
+#endif

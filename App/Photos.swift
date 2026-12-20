@@ -35,20 +35,60 @@ enum PhotoFile {
     }
 }
 
+#if os(iOS)
+/// Browsing records should never request remote files or put a retry button inside a row button.
+/// Opening the full photo still offers download and retry through MediaPhoto.
+struct PhoneSceneThumbnail: View {
+    @EnvironmentObject private var studio: Studio
+    let hash: String
+    @State private var picture: CGImage?
+
+    nonisolated private static func read(_ url: URL, hash: String) async -> CGImage? {
+        guard !Task.isCancelled, let bytes = try? Data(contentsOf: url), digest(bytes) == hash,
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
+        return PhotoFile.thumbnail(source, size: 240)
+    }
+
+    var body: some View {
+        let url = studio.fileURL(for: hash)
+        Group {
+            if let picture {
+                Image(decorative: picture, scale: 1).resizable().interpolation(.none).scaledToFit()
+            } else {
+                Image(systemName: "photo").foregroundStyle(Color.moss)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(hex: 0xE8EADD))
+            }
+        }.task(id: url) {
+            picture = nil
+            guard let url else { return }
+            let thumbnail = await Self.read(url, hash: hash)
+            if !Task.isCancelled { picture = thumbnail }
+        }
+    }
+}
+#endif
+
 struct MediaPhoto: View {
     @EnvironmentObject private var studio: Studio
     @ObservedObject var language = AppLanguage.shared
     let hash: String
     var small = false
     var maxPixelSize = 960
+    var openPhoto: (() -> Void)?
     @State private var picture: CGImage?
     @State private var failure: String?
     @State private var attempt = 0
     var body: some View {
         Group {
             if let picture {
-                Image(decorative: picture, scale: 1).resizable().interpolation(.none).scaledToFit()
-                    .accessibilityLabel(tr("相片，可查看", "View photo"))
+                let image = Image(decorative: picture, scale: 1).resizable().interpolation(.none).scaledToFit()
+                if let openPhoto {
+                    Button(action: openPhoto) { image }
+                        .buttonStyle(.plain).accessibilityLabel("查看房间相片")
+                        .accessibilityIdentifier("album.photo")
+                } else {
+                    image.accessibilityLabel(tr("相片，可查看", "View photo"))
+                }
             } else if let failure {
                 VStack(spacing: 5) {
                     Text(tr("相片需要恢复", "Photo unavailable")).font(.caption.weight(.semibold))
@@ -79,16 +119,53 @@ struct MediaPhoto: View {
 struct RecordPhoto {
     let scene: Bool
     let hash: String
-    var title: String { scene ? tr("场景相片", "Scene photo") : tr("成果截图", "Screenshot") }
+    var title: String {
+        #if os(iOS)
+        return scene ? "房间相片" : "成果截图"
+        #else
+        return scene ? tr("场景相片", "Scene photo") : tr("成果截图", "Screenshot")
+        #endif
+    }
 }
 
 struct RecordPhotoViewer: View {
     let photo: RecordPhoto
     let task: String
     let backTitle: String
+    var session: FocusSession? = nil
     let back: () -> Void
+    @EnvironmentObject private var studio: Studio
 
     var body: some View {
+        #if os(iOS)
+        if photo.scene, let session {
+            FormPanel(title: photo.title, onClose: back) {
+                let date = Date(timeIntervalSince1970: session.ended ?? session.started)
+                let timestamp = date.formatted(.dateTime.month().day().hour().minute().locale(AppLanguage.shared.locale))
+                let project = session.scene?.projectName ?? studio.projects.first { $0.id == session.projectID }?.name
+                let details = [timestamp, project, uiDuration(session.invested)].compactMap { $0 }.joined(separator: " · ")
+                VStack(alignment: .leading, spacing: 12) {
+                    MediaPhoto(hash: photo.hash, maxPixelSize: 2400)
+                        .id(photo.hash).frame(maxWidth: .infinity, minHeight: 84)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                    Text(details).font(.subheadline.weight(.medium)).foregroundStyle(Color.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("photo.details")
+                    if !task.isEmpty { Text(task).font(.headline) }
+                }
+                .padding(12)
+                .background(Color(hex: 0xFDFCF7), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.rule))
+            }
+        } else {
+            originalViewer
+        }
+        #else
+        originalViewer
+        #endif
+    }
+
+    private var originalViewer: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button(action: back) { Label(backTitle, systemImage: "chevron.backward") }
             Heading(title: photo.title)
@@ -109,6 +186,9 @@ struct AlbumView: View {
     @ObservedObject var language = AppLanguage.shared
     let projectID: String
     @State private var detail: FocusSession?
+    #if os(iOS)
+    @State private var openedPhoto: FocusSession?
+    #endif
     var body: some View {
         FormPanel(title: tr("项目相册", "Project album")) {
             if let project = studio.projects.first(where: { $0.id == projectID }) {
@@ -120,8 +200,13 @@ struct AlbumView: View {
                     ForEach(photos) { session in
                         VStack(alignment: .leading, spacing: 7) {
                             if let hash = session.scenePhoto {
+                                #if os(iOS)
+                                MediaPhoto(hash: hash, openPhoto: { openedPhoto = session })
+                                    .frame(maxHeight: 190).clipShape(RoundedRectangle(cornerRadius: 8))
+                                #else
                                 MediaPhoto(hash: hash).frame(maxHeight: 190).clipShape(RoundedRectangle(cornerRadius: 8))
                                     .onTapGesture { detail = session }
+                                #endif
                             } else { Label(tr("历史记录未保存场景画面", "No scene saved for this session"), systemImage: "calendar").font(.caption) }
                             HStack {
                                 Text(session.scene?.projectName ?? project.name).font(.headline)
@@ -138,5 +223,13 @@ struct AlbumView: View {
                 }
             }
         }.environment(\.locale, language.locale).sheet(item: $detail) { RecordForm(id: $0.id) }
+        #if os(iOS)
+        .sheet(item: $openedPhoto) { session in
+            if let hash = session.scenePhoto {
+                RecordPhotoViewer(photo: RecordPhoto(scene: true, hash: hash), task: session.task,
+                                  backTitle: "返回项目相册", session: session) { openedPhoto = nil }
+            }
+        }
+        #endif
     }
 }

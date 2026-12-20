@@ -181,17 +181,7 @@ struct MenuContent: View {
             timeLeft(session.displaySeconds(at: studio.now), up: session.stopwatch)
         }
         RunningTask(session: session).id(session.id)
-        HStack(spacing: 8) {
-            if remaining > 0 {
-                Button {
-                    if paused { studio.resume(session.id) } else { studio.pause(session.id) }
-                } label: {
-                    Label(paused ? tr("继续", "Resume") : tr("暂停", "Pause"), systemImage: paused ? "play.fill" : "pause.fill")
-                }.buttonStyle(BrewAction())
-            }
-            Button(remaining > 0 && !session.stopwatch ? tr("提前结束", "End early") : tr("保存记录", "Save session")) { studio.finish(session.id) }
-                .buttonStyle(BrewAction(secondary: remaining > 0))
-        }
+        FocusActions(session: session, scope: "menu").id(session.id)
         if remaining == 0, let message = studio.presentedNotice {
             Text(uiMessage(message)).lineLimit(2).font(.caption).foregroundStyle(warning).help(uiMessage(message))
         }
@@ -400,6 +390,12 @@ struct MenuContent: View {
                 Button(tr("打开工作室", "Open Studio")) { companion.openStudio() }
                     .accessibilityIdentifier("menu.openStudio")
                 Spacer()
+                if studio.data.identity == nil {
+                    Button(studio.data.nearby == nil ? tr("连接手机", "Connect iPhone") : tr("我的手机", "My iPhone")) {
+                        companion.openNearby()
+                    }.accessibilityIdentifier("menu.nearby")
+                    Spacer()
+                }
                 Button(tr("退出时景", "Quit Focus Garden")) { NSApp.terminate(nil) }.foregroundStyle(muted)
             }
             if alert || save.kind == .offline || save.kind == .pending {
