@@ -43,6 +43,7 @@ struct CompanionPreferences: View {
                 Button(tr("返回", "Back"), action: close).buttonStyle(.bordered)
                     .accessibilityIdentifier("guide.back")
             }
+            StartupControl()
             HStack {
                 Text(tr("个人默认", "Default"))
                 TextField("1–1440", text: $minutes).textFieldStyle(.roundedBorder).frame(width: 72)

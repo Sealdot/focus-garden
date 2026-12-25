@@ -165,6 +165,8 @@ private struct CompanionVisibilityProbe: NSViewRepresentable {
 struct DesktopPetView: View {
     @ObservedObject private var guide = FocusGuide.shared
     var isPreview = false
+    @ObservedObject private var desk = TaskDesk.shared
+    @ObservedObject private var inbox = LiveInbox.shared
     @ObservedObject private var language = AppLanguage.shared
     @ObservedObject private var style = BrewStyle.shared
     @ObservedObject private var weather = LocalWeather.shared
@@ -248,6 +250,12 @@ struct DesktopPetView: View {
             .onChange(of: art, initial: true) { _, current in
                 if !isPreview { companion.displayedArt = current }
             }
+            .overlay(alignment: .topTrailing) {
+                if !isPreview && (desk.pending || inbox.badge > 0) {
+                    Image(systemName: "envelope.badge.fill").foregroundStyle(Color.terra, Color.ink)
+                        .padding(4).background(Color.paper, in: Circle()).allowsHitTesting(false)
+                }
+            }
             .overlay(alignment: .top) {
                 let peek = DesktopCompanion.peekLabel(progress, studio: studio)
                 let greeting = coffee.picture.reaction == .morning && !isPreview
@@ -329,7 +337,14 @@ final class DesktopCompanion: NSObject, ObservableObject {
         }
     }
     var meetingHidden: Bool { environment == .meeting && !showDuringMeeting }
-    var panelHidden: Bool { petHidden || meetingHidden || awaitingFirstCheck }
+    private var anotherEdition = false
+    var panelHidden: Bool { petHidden || meetingHidden || awaitingFirstCheck || anotherEdition }
+    func shareDesktop(_ occupied: Bool) {
+        anotherEdition = occupied
+        guard window != nil else { return }
+        if occupied { TaskDesk.shared.dismissBubble() }
+        syncVisibility()
+    }
     private var awaitingFirstCheck = false
     private var audioTask: Task<Void, Never>?
     private var signals = PetEnvironment()
@@ -416,10 +431,12 @@ final class DesktopCompanion: NSObject, ObservableObject {
         let host = PetHost(rootView: DesktopPetView().environmentObject(studio))
         host.onTap = { [weak self] cup in
             if cup && FocusGuide.shared.notice != nil { MenuPresentation.shared.showGuide?() }
-            else if cup { self?.tapCup() } else { self?.pet() }
+            else if cup { self?.tapCup() }
+            else { self?.pet(); TaskDesk.shared.petGreeting(cup: false) }
         }
         host.onMoved = { [weak self] in
             guard let self, let window = self.window else { return }
+            TaskDesk.shared.dismissBubble()
             if self.displayScope == .follow {
                 self.follower.didDrag(window)
                 self.refreshPointerPass()
@@ -487,12 +504,13 @@ final class DesktopCompanion: NSObject, ObservableObject {
         return progress.caption + (task.isEmpty ? "" : " · " + String(task.prefix(18)))
     }
 
-    /// Keep a full cup read-only. For an empty cup the same time and optional
-    /// task appear above a single explicit action, with no new key window.
+    /// The normal cup bubble links to the same card as the cat. Option-click
+    /// retains the original compact brew menu when the cup is empty.
     private func tapCup() {
         let coffee = DeskCoffee.shared
         coffee.refresh()
-        guard !coffee.hasCoffee, let studio else { peek(); return }
+        guard NSApp.currentEvent?.modifierFlags.contains(.option) == true,
+              !coffee.hasCoffee, let studio else { TaskDesk.shared.petGreeting(cup: true); return }
         let progress = BrewProgress.read(studio, breakLeft: CoffeeBreak.shared.remaining, at: Date())
         let menu = cupMenu(caption: Self.peekLabel(progress, studio: studio))
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
@@ -559,6 +577,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     }
 
     func setDisplayScope(_ scope: PetDisplayScope) {
+        TaskDesk.shared.dismissBubble()
         let wasFollowing = displayScope == .follow
         displayScope = scope
         LibraryProfile.defaults.set(scope.rawValue, forKey: PetDisplayScope.key)
@@ -585,6 +604,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
 
     /// Whole-pet pass-through; the menu bar item is the undo path while the pet is unreachable.
     func setMouseThrough(_ on: Bool) {
+        TaskDesk.shared.dismissBubble()
         mouseThrough = on
         window?.ignoresMouseEvents = on
         LibraryProfile.defaults.set(on, forKey: Keys.through)
@@ -640,6 +660,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     }
 
     private func syncVisibility() {
+        TaskDesk.shared.dismissBubble()
         guard window != nil else { return }
         if panelHidden { LocalWeather.shared.stop() }
         else if BrewStyle.shared.showDayCycle { LocalWeather.shared.start() }

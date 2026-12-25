@@ -1,0 +1,155 @@
+#if os(macOS)
+import SwiftUI
+
+private final class BubbleHost: NSHostingView<BubbleLabel> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// A transient, non-key panel. Only explicit clicks open the existing popover.
+/// No dismissal path acknowledges or alters the underlying turn.
+@MainActor final class DeskBubble {
+    enum Kind { case hello, cup, report, automatic, preview, invitation, interest, chat }
+    private var panel: CompanionWindow?
+    private var expiry: Task<Void, Never>?
+
+    static func position(_ size: CGSize, anchor: CGRect, screen: CGRect, below: Bool) -> CGPoint {
+        let above = anchor.maxY + 4
+        let y = below || above + size.height > screen.maxY ? anchor.minY - size.height - 4 : above
+        return CGPoint(x: min(max(anchor.midX - size.width / 2, screen.minX), screen.maxX - size.width),
+                       y: min(max(y, screen.minY), screen.maxY - size.height))
+    }
+
+    @discardableResult
+    func present(_ kind: Kind, desk: TaskDesk, alert: TaskAlert? = nil, question: String? = nil) -> Bool {
+        if (kind == .invitation || kind == .interest) && panel != nil { return false }
+        dismiss()
+        let pet = DesktopCompanion.shared
+        guard let studio = pet.studio, pet.environment != .meeting else { return false }
+        let menu = pet.panelHidden || pet.mouseThrough
+        if menu && kind != .report && kind != .automatic && kind != .preview { return false }
+        let parent = menu ? MenuPresentation.shared.paw?.window : pet.window
+        guard let parent, parent.isVisible, parent.isOnActiveSpace, let screen = parent.screen else { return false }
+        let view = BubbleLabel(kind: kind, desk: desk, studio: studio, close: { [weak self] in self?.dismiss() }, alert: alert, question: question)
+        let host = BubbleHost(rootView: view)
+        let size = host.fittingSize
+        let origin = Self.position(size, anchor: parent.frame, screen: screen.visibleFrame, below: menu)
+        let window = CompanionWindow(contentRect: CGRect(origin: origin, size: size),
+            styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        window.level = .floating
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hidesOnDeactivate = false
+        window.animationBehavior = .none
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        if !menu { parent.addChildWindow(window, ordered: .above) }
+        window.orderFrontRegardless()
+        panel = window
+        expiry = Task { [weak self, weak window] in
+            var remaining = kind == .report || kind == .automatic ? 12 : 8
+            while remaining > 0 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled, let window else { return }
+                if let alert, !LiveInbox.shared.feed.updates.contains(where: { $0.id == alert.id }) { break }
+                if !window.frame.contains(NSEvent.mouseLocation) { remaining -= 1 }
+            }
+            self?.dismiss()
+        }
+        return true
+    }
+
+    func dismiss() {
+        expiry?.cancel()
+        expiry = nil
+        if let panel {
+            panel.parent?.removeChildWindow(panel)
+            panel.orderOut(nil)
+            panel.contentView = nil
+        }
+        panel = nil
+    }
+}
+
+struct BubbleLabel: View {
+    let kind: DeskBubble.Kind
+    @ObservedObject var desk: TaskDesk
+    @ObservedObject var studio: Studio
+    let close: () -> Void
+    var alert: TaskAlert? = nil
+    var question: String? = nil
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Button {
+                close()
+                if kind == .preview { return }
+                if kind == .chat { WaitingGuide.shared.open(studio) }
+                if kind == .invitation || kind == .interest { WaitingGuide.shared.open(studio, invited: true) }
+                if alert != nil { WaitingGuide.shared.visible = false; LiveInbox.shared.open() }
+                if kind == .report { WaitingGuide.shared.visible = false }
+                MenuPresentation.shared.showTask?()
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    if kind == .chat {
+                        Text(tr("还在等，我陪你聊一句？", "Still waiting. Want to talk?"))
+                    } else if kind == .invitation {
+                        Text(question ?? tr("趁还在等，想想结果回来先验哪一点？", "While we wait, what should we check first?"))
+                    } else if kind == .interest {
+                        Text(tr("还在等回音。聊点你感兴趣的，换换脑子？", "Still waiting. Fancy a change of topic?"))
+                    } else if kind == .preview {
+                        Text(tr("测试气泡 · 以后有消息，我会在这里叫你。", "Test only · You’ll see updates here."))
+                    } else if let alert {
+                        Text(alert.source.rawValue + " · " + alert.message).lineLimit(3)
+                    } else if desk.pending, let turn = desk.round?.turn {
+                        Text("Codex · " + turn.caption)
+                    } else if kind == .cup {
+                        TimelineView(.periodic(from: .now, by: 1)) { time in
+                            let progress = BrewProgress.read(studio, breakLeft: CoffeeBreak.shared.remaining, at: time.date)
+                            Text(DesktopCompanion.peekLabel(progress, studio: studio))
+                                .monospacedDigit().lineLimit(2)
+                        }
+                    } else if desk.isWaiting {
+                        Text(tr("我陪你等，想起什么就记下来。", "Take your time. Leave a note if you like."))
+                    } else {
+                        Text(tr("呼噜，我是", "Purr, I’m ") + DesktopCompanion.shared.catName +
+                             tr("。点这里或菜单栏的爪印找我。", ". Find me here or in the paw menu."))
+                    }
+                    Label(kind == .invitation || kind == .interest || kind == .chat ? tr("聊一句", "Let’s talk") : kind == .preview ? tr("知道了", "Got it") : alert != nil ? tr("查看消息", "View updates") : desk.pending ? tr("去核对", "Review") : desk.isWaiting ? tr("看看进度", "Check progress")
+                          : tr("打开小卡", "Open card"), systemImage: "pawprint.fill")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Color.moss)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("bubble.open")
+            if kind == .invitation || kind == .interest {
+                Button { close(); WaitingGuide.shared.quiet(today: true) } label: {
+                    Image(systemName: "moon").frame(width: 20, height: 20)
+                }.help(tr("今天安静", "Quiet today")).accessibilityLabel(tr("今天安静", "Quiet today"))
+                    .accessibilityIdentifier("waiting.quiet")
+            }
+            if kind == .cup && !desk.pending && !DeskCoffee.shared.hasCoffee {
+                Button {
+                    close()
+                    DeskCoffee.shared.brew()
+                } label: {
+                    Image(systemName: "cup.and.saucer.fill")
+                        .padding(7).background(Color.moss.opacity(0.12), in: Circle())
+                }
+                .accessibilityLabel(DeskCoffee.shared.title)
+                .help(DeskCoffee.shared.title)
+                .accessibilityIdentifier("bubble.brew")
+            }
+            Button(action: close) { Image(systemName: "xmark").frame(width: 20, height: 20) }
+                .accessibilityLabel(tr("关闭气泡", "Dismiss bubble"))
+                .accessibilityIdentifier("bubble.dismiss")
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 13, weight: .medium, design: .rounded))
+        .foregroundStyle(Color.ink)
+        .padding(11).frame(width: 222)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Color.paper, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(Color.ink, lineWidth: 1.5))
+    }
+}
+#endif

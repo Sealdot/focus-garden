@@ -1,0 +1,421 @@
+#if os(macOS)
+import AppKit
+import Combine
+
+struct TaskAlert: Identifiable, Equatable {
+    enum Kind: Int { case decision, completion, low, reset }
+    let id: String
+    let source: WatchSource
+    let kind: Kind
+    let session: String?
+    let message: String
+    let time: Date
+}
+
+struct ActivityFeed {
+    private var since: [WatchSource: Date] = [:]
+    private var history: [String: LocalTurn] = [:]
+    private var dismissed = Set<String>()
+    private var quotas: [WatchSource: UsageSample] = [:]
+    private(set) var updates = [TaskAlert]()
+    var running: [LocalTurn] {
+        history.values.filter { !$0.state.terminal }.sorted { $0.started > $1.started }
+    }
+
+    mutating func start(_ source: WatchSource, at now: Date) {
+        since[source] = now
+    }
+
+    mutating func stop(_ source: WatchSource) {
+        since[source] = nil
+        history = history.filter { $0.value.source != source }
+        updates.removeAll { $0.source == source && ($0.kind == .completion || $0.kind == .decision) }
+        dismissed = dismissed.filter { !$0.hasPrefix(source.rawValue + "/") }
+    }
+
+    mutating func stopQuota(_ source: WatchSource = .codex) {
+        quotas[source] = nil
+        updates.removeAll { $0.source == source && ($0.kind == .low || $0.kind == .reset) }
+    }
+
+    mutating func dismiss(_ id: String) {
+        if updates.contains(where: { $0.id == id && $0.kind == .decision }) { dismissed.insert(id) }
+        updates.removeAll { $0.id == id }
+    }
+
+    private mutating func add(_ note: TaskAlert) {
+        guard !updates.contains(where: { $0.id == note.id }) else { return }
+        updates.append(note)
+        updates.sort {
+            $0.kind == $1.kind ? $0.time > $1.time : $0.kind.rawValue < $1.kind.rawValue
+        }
+        updates = Array(updates.prefix(30))
+    }
+
+    mutating func apply(_ rows: [LocalTurn], from source: WatchSource, now: Date,
+                        manual: CodexTurn? = nil) {
+        guard let start = since[source] else { return }
+        let matching = rows.filter { $0.source == source }
+        let newest = Dictionary(grouping: matching, by: \.sessionKey).compactMapValues { $0.max { $0.started < $1.started } }
+        for row in matching {
+            let old = history[row.id]
+            if old?.state.terminal == true { continue }
+            if !row.state.terminal && (newest[row.sessionKey]?.id != row.id ||
+                (row.state == .unconfirmed && old == nil && row.changed < start.addingTimeInterval(-3600))) { continue }
+            history[row.id] = row
+            guard row.state.terminal else { continue }
+            updates.removeAll { alert in
+                alert.kind == .decision && alert.source == source && alert.session == row.session && alert.time <= row.changed
+            }
+            // Never replay old completions at onboarding, including older
+            // turns that reappear when the recent window shifts.
+            guard old != nil || row.changed >= start else { continue }
+            if source == .codex, let manual, UUID(uuidString: row.turn) == manual.id,
+               UUID(uuidString: row.session) == manual.thread { continue }
+            let label: String
+            switch row.state {
+            case .done: label = tr("任务完成", "Task finished")
+            case .stopped: label = tr("任务中断", "Task interrupted")
+            case .failed: label = tr("任务失败", "Task failed")
+            default: continue
+            }
+            add(.init(id: row.id, source: source, kind: .completion, session: row.session,
+                      message: label, time: row.changed))
+        }
+        let valid = Set(matching.map(\.id))
+        history = history.filter { row in
+            if row.value.source != source { return true }
+            if row.value.state.terminal { return valid.contains(row.key) || now.timeIntervalSince(row.value.changed) < 86400 }
+            return valid.contains(row.key)
+        }
+        // A new user turn supersedes an unconfirmed older one.
+        history = history.filter { _, row in
+            row.state.terminal || row.source != source || row.id == newest[row.sessionKey]?.id
+        }
+    }
+
+    mutating func decisions(_ events: [DecisionSignal], from source: WatchSource) {
+        let ids = Set(events.map { $0.id + "/" + String($0.requested.timeIntervalSince1970) })
+        updates.removeAll { $0.source == source && $0.kind == .decision && !ids.contains($0.id) }
+        dismissed = dismissed.filter { !$0.hasPrefix(source.rawValue + "/") || ids.contains($0) }
+        for event in events where event.source == source {
+            let id = event.id + "/" + String(event.requested.timeIntervalSince1970)
+            guard !dismissed.contains(id), !history.values.contains(where: {
+                $0.source == source && $0.session == event.session && $0.state.terminal &&
+                $0.changed >= event.requested
+            }) else { continue }
+            add(.init(id: id, source: source, kind: .decision, session: event.session,
+                      message: tr("有操作等你确认", "Approval requested · Check the app"), time: event.requested))
+        }
+    }
+
+    mutating func limits(_ sample: UsageSample, now: Date, source: WatchSource = .codex) {
+        if sample.continuity != quotas[source]?.continuity { stopQuota(source) }
+        let quota = quotas[source]
+        for (index, window) in sample.windows.enumerated() {
+            let previous = quota?.windows.enumerated().first { slot, old in
+                old.minutes == window.minutes && (old.minutes != nil || slot == index)
+            }?.element
+            let interval = window.minutes.map(String.init) ?? "slot-\(index)"
+            let key = "quota/" + source.rawValue + "/" + interval + "/"
+            let name = window.minutes.map { mins in
+                mins % 1440 == 0 ? String(mins / 1440) + tr("天", "d") :
+                mins % 60 == 0 ? String(mins / 60) + tr("小时", "h") : String(mins) + tr("分", "m")
+            } ?? tr("当前", "Current")
+            let left = window.percentLeft
+            let low = left <= 15
+            let changed = previous?.resets != window.resets
+            let rollover = previous.flatMap { old -> Bool? in
+                guard let was = old.resets, let next = window.resets else { return false }
+                // Relative countdowns in the Devin TUI can round down by up to
+                // an hour. A few minutes of clock drift must never count as a reset.
+                let minimum = source == .devin ? Double(window.minutes ?? 1440) * 30 : 0
+                return was <= now && next.timeIntervalSince(was) > minimum && left > old.percentLeft
+            } ?? false
+            let label = source == .devin ? (window.minutes == 1440 ? tr("日", "Daily") : tr("周", "Weekly")) : name
+            let prefix = label + tr("额度", " allowance")
+            let pending = updates.first { $0.id.hasPrefix(key) }
+            if low {
+                let exhausted = left == 0
+                let before = previous?.percentLeft ?? 101
+                let notify = before > 15 || (exhausted && before != 0) || rollover
+                if notify || (pending != nil && (changed || before != left)) {
+                    updates.removeAll { $0.id.hasPrefix(key) }
+                    let reset = window.resets.map { tr(" · 预计 ", " · Est. ") +
+                        $0.formatted(date: .abbreviated, time: .shortened) + tr(" 重置", " reset") } ?? ""
+                    let status = exhausted ? tr("已用尽", " exhausted") : tr("剩余 ", " remaining ") + String(left) + "%"
+                    add(.init(id: key + (exhausted ? "empty" : "low"), source: source, kind: .low, session: nil,
+                              message: prefix + status + reset, time: notify ? now : pending?.time ?? now))
+                }
+            } else if rollover {
+                updates.removeAll { $0.id.hasPrefix(key) }
+                add(.init(id: key + "reset", source: source, kind: .reset, session: nil,
+                          message: prefix + tr("已重置", " reset"), time: now))
+            } else if pending?.kind == .low {
+                updates.removeAll { $0.id.hasPrefix(key) }
+            }
+        }
+        quotas[source] = sample
+    }
+}
+
+@MainActor final class LiveInbox: ObservableObject {
+    static let shared = LiveInbox()
+    @Published var visible = false
+    @Published private(set) var feed = ActivityFeed()
+    @Published private(set) var sources: Set<WatchSource> = []
+    @Published private(set) var permission: Set<WatchSource> = []
+    @Published private(set) var usage = false
+    @Published private(set) var devinUsage = false
+    @Published private(set) var directoryReview = false
+    @Published private(set) var devinWindows = [CodexWindow]()
+    @Published private(set) var checks = [WatchSource: HookCheck]()
+    @Published private(set) var inspecting = Set<WatchSource>()
+    @Published private(set) var received = [WatchSource: Date]()
+    @Published private(set) var changing: Set<WatchSource> = []
+    @Published private(set) var errors: [String: String] = [:]
+    @Published private(set) var checked: [String: Date] = [:]
+    @Published private(set) var windows = [CodexWindow]()
+    @Published private(set) var permissionError: String?
+    @Published private(set) var badge = 0
+    private var jobs = [String: Task<Void, Never>]()
+    private var clients = [String: TaskStatusReading]()
+    private let makeClient: @MainActor () -> TaskStatusReading
+    private let defaults: UserDefaults
+    private var started = false
+    private var announce: Task<Void, Never>?
+    private var fresh = Set<String>()
+
+    init(defaults: UserDefaults = LibraryProfile.defaults,
+         makeClient: @escaping @MainActor () -> TaskStatusReading = { StatusClient() }) {
+        self.defaults = defaults
+        self.makeClient = makeClient
+    }
+
+    func start() {
+        guard !started else { return }
+        started = true
+        for source in WatchSource.allCases {
+            if defaults.bool(forKey: "auto." + source.rawValue) { toggle(source, true) }
+            if defaults.bool(forKey: "decision." + source.rawValue) {
+                received[source] = defaults.object(forKey: "events.last." + source.rawValue) as? Date
+                watchDecisions(source)
+            }
+        }
+        if defaults.bool(forKey: "auto.usage") { toggleUsage(true) }
+        if defaults.bool(forKey: "auto.devinUsage") { toggleUsage(true, source: .devin) }
+    }
+
+    var top: TaskAlert? { feed.updates.first }
+    var any: Bool { !sources.isEmpty || usage || devinUsage || !permission.isEmpty }
+
+    func open() {
+        TaskDesk.shared.dismissBubble()
+        visible = true
+    }
+
+    func dismiss(_ note: TaskAlert) {
+        if self === LiveInbox.shared { WaitingGuide.shared.forgetPin(note.id) }
+        feed.dismiss(note.id)
+        badge = feed.updates.count
+    }
+
+    func toggle(_ source: WatchSource, _ on: Bool) {
+        let key = source.rawValue
+        defaults.set(on, forKey: "auto." + key)
+        stop(key)
+        if on {
+            guard !sources.contains(source) else { watch(source); return }
+            sources.insert(source)
+            feed.start(source, at: Date())
+            watch(source)
+        } else {
+            sources.remove(source)
+            feed.stop(source)
+            if self === LiveInbox.shared { WaitingGuide.shared.revoke(source) }
+            badge = feed.updates.count
+            TaskDesk.shared.dismissBubble()
+            if permission.contains(source) { configure(source, false) }
+        }
+    }
+
+    private func watch(_ source: WatchSource) {
+        schedule(source.rawValue, seconds: 12, request: .discover(source)) { [weak self] result in
+            guard let self, case .activity(let tasks) = result else { return false }
+            self.feed.apply(tasks, from: source, now: Date(), manual: TaskDesk.shared.round?.turn)
+            return true
+        }
+    }
+
+    func toggleUsage(_ on: Bool, source: WatchSource = .codex) {
+        let key = source == .codex ? "usage" : "devinUsage"
+        if source == .codex { usage = on } else { devinUsage = on; directoryReview = false }
+        defaults.set(on, forKey: "auto." + key)
+        stop(key)
+        if !on {
+            defaults.removeObject(forKey: "garden.check." + key)
+            feed.stopQuota(source)
+            if source == .codex { windows = [] } else { devinWindows = [] }
+            badge = feed.updates.count
+            TaskDesk.shared.dismissBubble()
+            return
+        }
+        schedule(key, seconds: source == .codex ? 180 : 600, request: source == .codex ? .usageSample : .devinAllowance) { [weak self] result in
+            guard let self else { return false }
+            guard case .sample(let sample) = result, !sample.windows.isEmpty else {
+                if source == .codex { self.windows = [] } else { self.devinWindows = [] }
+                self.feed.stopQuota(source)
+                return false
+            }
+            if source == .devin { self.directoryReview = false }
+            self.feed.limits(sample, now: Date(), source: source)
+            if source == .codex { self.windows = sample.windows } else { self.devinWindows = sample.windows }
+            return true
+        }
+    }
+
+    func inspect(_ source: WatchSource) {
+        guard permission.contains(source), !inspecting.contains(source) else { return }
+        inspecting.insert(source)
+        let key = "inspect." + source.rawValue
+        let client = makeClient()
+        clients[key] = client
+        client.read(.inspect(source)) { [weak self, weak client] response in
+            guard let self, let client, self.clients[key] === client else { return }
+            self.stop(key)
+            self.inspecting.remove(source)
+            if case .inspection(let check) = response {
+                self.checks[source] = check
+                self.defaults.set(String(describing: check.state), forKey: "garden.check." + key)
+            } else {
+                self.checks[source] = HookCheck(state: .unknown, automatic: false)
+                self.defaults.set("unknown", forKey: "garden.check." + key)
+            }
+        }
+    }
+
+    func recheck() {
+        for source in sources { toggle(source, true) }
+        for source in permission { inspect(source) }
+        if usage && errors["usage"] != nil { toggleUsage(true) }
+        if devinUsage && errors["devinUsage"] != nil { toggleUsage(true, source: .devin) }
+    }
+
+    func configure(_ source: WatchSource, _ enabled: Bool) {
+        guard !changing.contains(source) else { return }
+        permissionError = nil
+        changing.insert(source)
+        let key = "config." + source.rawValue
+        let client = makeClient()
+        clients[key] = client
+        if !enabled {
+            stop("decision." + source.rawValue)
+            stop("inspect." + source.rawValue)
+            inspecting.remove(source)
+            checks[source] = nil
+            received[source] = nil
+            defaults.removeObject(forKey: "events.last." + source.rawValue)
+            defaults.removeObject(forKey: "garden.check.inspect." + source.rawValue)
+            feed.decisions([], from: source)
+            badge = feed.updates.count
+            TaskDesk.shared.dismissBubble()
+        }
+        client.read(.configureDecisions(source, enabled: enabled)) { [weak self] response in
+            guard let self else { return }
+            self.stop(key)
+            self.changing.remove(source)
+            guard case .configured(let value) = response, value == enabled else {
+                self.permissionError = tr("未能更新配置，请核对文件后重试。", "Could not update config. Check the file and retry.")
+                if !enabled { self.errors["decision." + source.rawValue] = self.permissionError }
+                return
+            }
+            self.defaults.set(enabled, forKey: "decision." + source.rawValue)
+            if enabled { self.watchDecisions(source) } else { self.permission.remove(source) }
+        }
+    }
+
+    private func watchDecisions(_ source: WatchSource) {
+        permission.insert(source)
+        inspect(source)
+        schedule("decision." + source.rawValue, seconds: 3, request: .decisions(source)) { [weak self] response in
+            guard let self, case .signals(let events) = response else { return false }
+            if let last = events.map(\.requested).max(), self.received[source] != last {
+                self.received[source] = last
+                self.defaults.set(last, forKey: "events.last." + source.rawValue)
+            }
+            self.feed.decisions(events, from: source)
+            return true
+        }
+    }
+
+    private func stop(_ key: String) {
+        jobs.removeValue(forKey: key)?.cancel()
+        clients.removeValue(forKey: key)?.close()
+        checked[key] = nil
+        errors[key] = nil
+    }
+
+    private func schedule(_ key: String, seconds: UInt64, request: StatusRequest,
+                          accept: @escaping (StatusResult) -> Bool) {
+        let client = makeClient()
+        clients[key] = client
+        // One early retry for a transient local usage failure only.
+        // Never retry missing binaries, folder approval or chat requests here.
+        var retryAvailable = true
+        func sample() {
+            client.read(request) { [weak self, weak client] response in
+                guard let self, let client, self.clients[key] === client else { return }
+                let seen = Set(self.feed.updates.map(\.id))
+                if accept(response) {
+                    self.errors[key] = nil
+                    self.checked[key] = Date()
+                } else {
+                    switch response {
+                    case .missingCLI: self.errors[key] = key == "devinUsage" ? tr("找不到 Devin.app", "Devin.app not found") : tr("未找到本机 Codex", "Local Codex not found")
+                    case .needsDirectoryReview:
+                        self.directoryReview = true
+                        self.errors[key] = tr("请先核对 Devin 的额度目录", "Review the Devin usage folder first")
+                    case .noChatGPT: self.errors[key] = tr("请在 Codex 登录 ChatGPT", "Sign into ChatGPT in Codex")
+                    default: self.errors[key] = tr("暂不可用，将重试", "Unavailable · Retrying")
+                    }
+                    client.close()
+                }
+                self.badge = self.feed.updates.count
+                if key == "usage" || key == "devinUsage" {
+                    self.defaults.set(self.errors[key] == nil ? "ready" : "unavailable", forKey: "garden.check." + key)
+                    self.defaults.set(Date(), forKey: "garden.sample." + key)
+                }
+                self.queueNotice(excluding: seen)
+                var interval = seconds
+                if key == "devinUsage" {
+                    if case .unavailable = response, retryAvailable {
+                        retryAvailable = false
+                        interval = 45
+                    } else if self.errors[key] == nil { retryAvailable = true }
+                }
+                self.jobs[key] = Task {
+                    try? await Task.sleep(nanoseconds: interval * 1_000_000_000)
+                    if !Task.isCancelled { sample() }
+                }
+            }
+        }
+        sample()
+    }
+
+    private func queueNotice(excluding old: Set<String>) {
+        let arrived = Set(feed.updates.map(\.id)).subtracting(old)
+        if arrived.isEmpty { return }
+        fresh.formUnion(arrived)
+        guard announce == nil else { return }
+        announce = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard let self else { return }
+            self.announce = nil
+            defer { self.fresh.removeAll() }
+            if let alert = self.feed.updates.first(where: { self.fresh.contains($0.id) }) {
+                TaskDesk.shared.reportAutomatic(alert)
+            }
+        }
+    }
+}
+#endif

@@ -23,6 +23,10 @@ struct Entry {
             }
             return
         }
+        if let index = CommandLine.arguments.firstIndex(of: "--verify-status"), index + 1 < CommandLine.arguments.count {
+            StatusAcceptance.run(CommandLine.arguments[index + 1])
+            return
+        }
         if CommandLine.arguments.contains("--verify-companion") {
             do { try Companion30Acceptance.run() } catch {
                 fputs("Companion acceptance failed: " + error.localizedDescription + "\n", stderr)
@@ -50,6 +54,9 @@ struct Entry {
             AcceptanceBridge.runStandalone()
             return
         }
+        #endif
+        #if os(macOS) && !ACCEPTANCE
+        if MacStartup.duplicate { return }
         #endif
         GardenApp.main()
     }
@@ -95,9 +102,15 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         if let studio {
             studio.activate()
             CoffeeBreak.shared.attach(studio)
+            #if !ACCEPTANCE
+            MacStartup.shared.start()
+            #endif
             DesktopCompanion.shared.attach(studio)
             FocusGuide.shared.attach(studio)
+            TaskDesk.shared.attach(studio)
             statusMenu = StatusMenu(studio: studio)
+            LiveInbox.shared.start()
+            WaitingGuide.shared.start(studio)
         }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -118,6 +131,13 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         popover.animates = false
         MenuPresentation.shared.popover = popover
         guard let button = item.button else { return }
+        MenuPresentation.shared.paw = button
+        MenuPresentation.shared.showTask = { [weak self] in
+            guard let self, let button = self.item.button else { return }
+            TaskDesk.shared.openMenu()
+            if !self.popover.isShown { self.show(button) }
+        }
+        TaskDesk.shared.onReport = { TaskDesk.shared.report() }
         button.target = self
         button.action = #selector(toggle(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -144,15 +164,17 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             popover.close()
             return
         }
+        TaskDesk.shared.openMenu()
         show(button)
     }
 
     private func show(_ button: NSStatusBarButton) {
         guard button.window != nil else { return }
+        TaskDesk.shared.dismissBubble()
         CoffeeBreak.shared.refresh()
         if popover.contentViewController == nil { prepareContent() }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
+        // Only text input should ask for keyboard focus, never a status update.
     }
 
     private func prepareContent() {

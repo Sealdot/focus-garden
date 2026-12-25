@@ -1,0 +1,107 @@
+import Foundation
+import SQLite3
+
+/// Temporary home only. No external AI config, hooks, project or account needed.
+@main enum SourceTests {
+    static func main() throws {
+        let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("test-" + UUID().uuidString)
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: home) }
+        let hooks = DecisionHooks(home: home, executable: home.appendingPathComponent("test's folder/Service"))
+        let now = Date()
+        for source in WatchSource.allCases {
+            let path = home.appendingPathComponent(source == .codex ? ".codex/hooks.json" : ".config/devin/config.json")
+            try fm.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let original = Data(#"{"version":1,"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo existing"}]}]}}"#.utf8)
+            try original.write(to: path)
+            try hooks.configure(source, enabled: true)
+            try hooks.configure(source, enabled: true)
+            let check = try hooks.check(source)
+            precondition(check.state == .registered)
+            let config = try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as! [String:Any]
+            let map = config["hooks"] as! [String:[Any]]
+            precondition(map["PermissionRequest"]?.count == 1 && map["Stop"]?.count == 2)
+            let turn = source == .codex ? "turn_id" : "prompt_id"
+            func payload(_ event: String) throws -> Data {
+                try JSONSerialization.data(withJSONObject: [
+                    "hook_event_name": event, "session_id":"local-1", turn:"turn1", "tool_input":"never shipped"
+                ])
+            }
+            try hooks.consume(payload("PermissionRequest"), source: source, now: now)
+            let events = try hooks.signals(source, now: now.addingTimeInterval(1))
+            let bytes = try JSONEncoder().encode(events)
+            precondition(events.count == 1 && !String(decoding: bytes, as: UTF8.self).contains("never shipped"))
+            try hooks.consume(payload("PostToolUse"), source: source)
+            let cleared = try hooks.signals(source)
+            precondition(cleared.isEmpty)
+            try hooks.consume(payload("PermissionRequest"), source: source, now: now)
+            let expired = try hooks.signals(source, now: now.addingTimeInterval(601))
+            precondition(expired.isEmpty)
+            try hooks.configure(source, enabled: false)
+            let removed = try hooks.check(source)
+            precondition(removed.state == .missing)
+            let restored = try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as! NSDictionary
+            let expected = try JSONSerialization.jsonObject(with: original) as! NSDictionary
+            precondition(restored == expected)
+            let malformed = Data("{bad".utf8)
+            try malformed.write(to: path)
+            do { try hooks.configure(source, enabled: true); fatalError("Overwrote malformed config") } catch {}
+            let preserved = try Data(contentsOf: path)
+            precondition(preserved == malformed)
+        }
+        print("PASS Codex + Devin permission signals: merge, idempotence, metadata only, resolution, expiry, uninstall, malformed JSON")
+        let file = home.appendingPathComponent(".local/share/devin/cli/sessions.db")
+        try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var db: OpaquePointer?
+        precondition(sqlite3_open(file.path, &db) == SQLITE_OK)
+        defer { sqlite3_close(db) }
+        func sql(_ text: String) { precondition(sqlite3_exec(db, text, nil, nil, nil) == SQLITE_OK) }
+        sql("""
+            CREATE TABLE sessions(id TEXT PRIMARY KEY, main_chain_id INT, last_activity_at INT, hidden INT);
+            CREATE TABLE message_nodes(session_id TEXT,node_id INT,parent_node_id INT,chat_message TEXT,created_at INT);
+            INSERT INTO sessions VALUES ('example',2,123,0);
+            INSERT INTO message_nodes VALUES ('example',1,NULL,'{"role":"user","metadata":{"is_user_input":true}}',122);
+            INSERT INTO message_nodes VALUES ('example',2,1,'{"role":"assistant","metadata":{"finish_reason":"tool_calls"}}',123);
+            """)
+        let reader = ActivityIndex(home: home)
+        sql("""
+            ALTER TABLE sessions ADD COLUMN working_directory TEXT;
+            ALTER TABLE sessions ADD COLUMN title TEXT;
+            UPDATE sessions SET working_directory='/Users/test/private/Acorn',title=' Check   illustration ';
+            """)
+        let label = try reader.label(.devin, session:"example")
+        precondition(label.project == "Acorn" && label.title == "Check illustration" && label.scope.count == 64)
+        sql("UPDATE sessions SET title='sk-123456789abcdefgh'")
+        let redacted = try reader.label(.devin, session:"example")
+        precondition(redacted.title.isEmpty && redacted.scope == label.scope)
+        do { _ = try reader.label(.devin, session:"missing"); fatalError("unrelated label returned") } catch {}
+        print("PASS single task label, no full path, sensitive title suppressed")
+        let active = try reader.devin()
+        precondition(active.count == 1 && active[0].state == .unconfirmed)
+        sql("""
+            INSERT INTO message_nodes VALUES ('example',3,2,'{"role":"assistant","metadata":{"finish_reason":"stop"}}',124);
+            UPDATE sessions SET main_chain_id=3,last_activity_at=124;
+            """)
+        let result = try reader.devin(previous: ["example": active[0]])
+        precondition(result[0].id == active[0].id && result[0].state == .done)
+        sql("UPDATE sessions SET last_activity_at=130")
+        let reopened = try reader.devin()
+        precondition(reopened[0].changed == result[0].changed)
+        sql("""
+            INSERT INTO message_nodes VALUES ('example',4,3,'{"role":"user","metadata":{"is_user_input":true}}',124);
+            UPDATE sessions SET main_chain_id=4,last_activity_at=124;
+            """)
+        let fresh = try reader.devin(previous: ["example": result[0]])
+        precondition(fresh[0].id != result[0].id && fresh[0].state == .unconfirmed)
+        let text = " Usage\r\n Daily  ■■■  \u{1B}[32m0% used\u{1B}[0m · resets in 22h 16m\r\n Weekly  ■  33% used · resets in 1d 22h\r\n"
+        let windows = DevinAllowance.parse(text, now: now)!
+        precondition(windows.map(\.percentLeft) == [100,67])
+        precondition(windows[1].resets == now.addingTimeInterval(46 * 3600))
+        precondition(DevinAllowance.parse("Pro · 67% remaining", now: now) == nil)
+        precondition(DevinAllowance.parse(String(text.prefix(58)), now: now) == nil)
+        precondition(DevinAllowance.parse(text.replacingOccurrences(of: "33%", with: "105%"), now: now) == nil)
+        precondition(DevinAllowance.parse(text.replacingOccurrences(of: "Weekly", with: "Daily"), now: now) == nil)
+        print("PASS Devin daily/weekly parser, ANSI, incomplete and out-of-range data")
+        print("PASS Devin metadata: a tool call is not a completion, final stop matches user turn")
+    }
+}

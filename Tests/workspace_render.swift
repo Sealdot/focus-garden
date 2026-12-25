@@ -73,6 +73,50 @@ import SwiftUI
         if let root = panel.contentView { tick(root) }
     }
 
+    // Exercise the same commands as the menubar while keeping all sources
+    // disconnected from the user's real account and tool configuration.
+    @MainActor final class OfflineInbox: TaskStatusReading {
+        func close() {}
+        func read(_ request: StatusRequest, reply: @escaping (StatusResult) -> Void) {
+            switch request {
+            case .discover(let source):
+                let codex = source == .codex
+                reply(.activity([.init(source: source, session: codex ? "test-b40318" : "test-87ce64",
+                                       turn: "sample", started: Date().addingTimeInterval(-36),
+                                       changed: Date(), state: codex ? .running : .done)]))
+            case .decisions(let source):
+                reply(.signals([.init(source: source, session: "test-b40318", turn: "sample", requested: Date())]))
+            case .configureDecisions(_, let enabled): reply(.configured(enabled))
+            case .devinAllowance:
+                let time = Date().addingTimeInterval(18 * 3600)
+                reply(.sample(.init(continuity: UUID(), windows: [.init(percentLeft: 92, minutes: 1440, resets: time),
+                    .init(percentLeft: 61, minutes: 10080, resets: time.addingTimeInterval(86400))])))
+            case .inspect(let source): reply(.inspection(.init(state: source == .codex ? .trusted : .registered, automatic: true)))
+            default: fatalError("Unexpected service call")
+            }
+        }
+    }
+
+    @MainActor final class OfflineGuide: TaskStatusReading {
+        var requests: [StatusRequest] = []
+        var sent = [String]()
+        var unavailable = false
+        let key = UUID()
+        func close() {}
+        func read(_ request: StatusRequest, reply: @escaping (StatusResult) -> Void) {
+            requests.append(request)
+            switch request {
+            case .context: reply(.context(.init(project: "时景", title:"接入等待时的主动互动", scope:"digest")))
+            case .prepareChat: reply(unavailable ? .exhausted : .offer(.init(ticket:key, model:"offline-fixture")))
+            case .ask(let ticket, let text):
+                precondition(ticket == key)
+                sent.append(text)
+                reply(.answer("测试回复"))
+            default: fatalError("Unexpected service call")
+            }
+        }
+    }
+
     static func main() throws {
         let args = CommandLine.arguments
         guard args.count == 5, args[1] == "--profile", args[3] == "--library",
@@ -114,6 +158,169 @@ import SwiftUI
         }
         lang.choice = .zhHans
         try check(!uiEnglish && AppLanguage().choice == .zhHans, "Chinese preference did not persist")
+        let taskDesk = TaskDesk.shared
+        taskDesk.attach(studio)
+        let entry = menu()
+        do {
+            WaitingGuide.shared.start(studio)
+            try press("waiting.open", in: entry)
+            try check(WaitingGuide.shared.visible && !WaitingGuide.shared.prefs.enabled, "Silent install")
+            try press("waiting.settings", in: entry)
+            try shot(entry, "waiting-first")
+            try press("waiting.back", in: entry)
+            let bubble = mounted(BubbleLabel(kind: .invitation, desk: taskDesk, studio: studio, close: {}),
+                                 studio: studio, width: 222, height: 112)
+            try shot(bubble, "waiting-bubble")
+            try press("bubble.open", in: bubble)
+            try check(WaitingGuide.shared.visible && !bubble.isKeyWindow, "Invitation routes to card")
+            WaitingGuide.shared.visible = false
+            bubble.close()
+            let mock = OfflineGuide()
+            let guide = WaitingGuide(client: { mock })
+            guide.load("first")
+            let work = WaitingWork(id:"row", source:.codex, session:"abc456", started:Date())
+            guide.choose(work)
+            try check(mock.requests.isEmpty, "No title without opt-in")
+            guide.prefs.enabled = true
+            guide.prefs.labels = true
+            for t in ["英语俚语","阅读","园艺"] { guide.prefs.add(t) }
+            guide.choose(work)
+            try check(guide.work?.project == "时景" && mock.requests.count == 1, "Single title, no AI call")
+            let panel22 = mounted(VStack(alignment: .leading, spacing: 12) {
+                WaitingCard(guide: guide)
+            }.padding(16).frame(width: 348).fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Color.ink).tint(Color.moss).buttonStyle(.plain), studio: studio, width: 348)
+            try shot(panel22, "waiting-project")
+            try press("waiting.remember", in: panel22)
+            guide.bridge("英语俚语")
+            try shot(panel22, "waiting-perspective")
+            try press("waiting.personal", in: panel22)
+            try press("waiting.more", in: panel22)
+            try check(guide.prefs.preferred == ["英语俚语"], "Preference")
+            try shot(panel22, "waiting-personal")
+            guide.prefs.style = .short
+            guide.reply = "再给我一个例子"
+            try press("waiting.prepare", in: panel22)
+            try check(guide.canSend && mock.sent.isEmpty && guide.preview?.contains("时景") == false && guide.preview?.contains("只回一句") == true, "Preview, no send")
+            try shot(panel22, "waiting-preview")
+            try press("waiting.cancel", in: panel22)
+            try check(guide.reply == "再给我一个例子" && !guide.canSend, "Keep unsent reply")
+            try press("waiting.prepare", in: panel22)
+            guide.preview = "only edited"
+            try press("waiting.send", in: panel22)
+            guide.send()
+            try check(mock.sent == ["only edited"] && guide.answer == "测试回复", "One explicit send")
+            guide.prepare()
+            try check(guide.preview?.contains("测试回复") == true, "Visible follow-up")
+            guide.cancel()
+            mock.unavailable = true
+            guide.prepare()
+            try check(!guide.canSend && guide.preview != nil && !guide.issue.isEmpty, "No auto-switch on limit")
+            guide.revoke(.codex)
+            try check(guide.preview == nil && guide.answer.isEmpty && guide.work == nil, "Revoke")
+            guide.load("second")
+            try check(guide.prefs.topics.isEmpty && !guide.prefs.labels, "Separate scope")
+            guide.load("first")
+            try check(guide.prefs.reminders["digest"] != nil && guide.prefs.preferred == ["英语俚语"], "Remember explicit feedback")
+            panel22.close()
+            print("PASS native invitation, blank start, visible context, personal mode, edited one-use send, revoke and per-library memory")
+        }
+        try press("alerts.open", in: entry)
+        try check(LiveInbox.shared.visible && !LiveInbox.shared.any, "Opening must not authorize any provider")
+        let setup = menu()
+        try shot(setup, "auto-alerts-zh")
+        try press("alerts.back", in: setup)
+        try check(!LiveInbox.shared.visible && !LiveInbox.shared.any, "Back from auto alerts")
+        setup.close()
+        let fixture = LiveInbox(makeClient: { OfflineInbox() })
+        let inboxPanel = mounted(VStack(alignment: .leading, spacing: 12) {
+            InboxCard(inbox: fixture, desk: taskDesk)
+        }.padding(16).frame(width: 348).fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(Color.ink).tint(Color.moss).buttonStyle(.plain), studio: studio, width: 348)
+        try press("alerts.both", in: inboxPanel)
+        try check(fixture.sources.count == 2 && fixture.badge == 1 && fixture.permission.isEmpty, "Auto opt-in")
+        try shot(inboxPanel, "auto-sources-zh")
+        try press("alerts.permissions", in: inboxPanel)
+        try shot(inboxPanel, "both-consent-zh")
+        try press("alerts.cancelHooks", in: inboxPanel)
+        try check(fixture.permission.isEmpty, "Combined consent cancellation")
+        try press("alerts.recheck", in: inboxPanel)
+        try check(fixture.badge == 1 && fixture.sources.count == 2, "Self-check duplicated messages")
+        try press("alerts.permission.Codex", in: inboxPanel)
+        try shot(inboxPanel, "auto-consent-zh")
+        try check(fixture.permission.isEmpty, "Hook permissions need separate consent")
+        try press("alerts.cancelHooks", in: inboxPanel)
+        try check(fixture.permission.isEmpty, "Cancelling must not enable a hook")
+        try press("alerts.permission.Codex", in: inboxPanel)
+        try press("alerts.allowHooks", in: inboxPanel)
+        try check(fixture.badge == 2 && fixture.top?.kind == .decision, "Prioritize approvals")
+        try check(fixture.checks[.codex]?.state == .trusted && fixture.received[.codex] != nil, "Trust and real events differ")
+        try shot(inboxPanel, "auto-check-zh")
+        try press("alerts.switch", in: inboxPanel)
+        try shot(inboxPanel, "auto-inbox-zh")
+        let note = fixture.top!
+        let alert = mounted(BubbleLabel(kind: .automatic, desk: taskDesk, studio: studio, close: {}, alert: note),
+                            studio: studio, width: 222, height: 96)
+        try shot(alert, "auto-bubble-zh")
+        try press("bubble.open", in: alert)
+        try check(LiveInbox.shared.visible && !alert.isKeyWindow, "Automatic bubble to inbox")
+        LiveInbox.shared.visible = false
+        alert.close()
+        try press("alerts.dismiss." + note.id, in: inboxPanel)
+        try check(fixture.badge == 1, "Dismiss only the selected note")
+        if let remaining = fixture.top { fixture.dismiss(remaining) }
+        fixture.toggleUsage(true, source: .devin)
+        try check(fixture.devinWindows.count == 2 && !fixture.usage, "Independent Devin windows")
+        try shot(inboxPanel, "devin-allowance-zh")
+        fixture.toggleUsage(false, source: .devin)
+        let previewPanel = mounted(BubbleLabel(kind: .preview, desk: taskDesk, studio: studio, close: {}),
+                             studio: studio, width: 222, height: 100)
+        try press("bubble.open", in: previewPanel)
+        try check(!LiveInbox.shared.visible && fixture.badge == 0, "Preview left a message")
+        previewPanel.close()
+        let relaunched = LiveInbox(makeClient: { OfflineInbox() })
+        relaunched.start()
+        try check(relaunched.permission == [.codex] && relaunched.sources.count == 2, "Restore authorizations")
+        for source in WatchSource.allCases {
+            fixture.toggle(source, false)
+            relaunched.toggle(source, false)
+        }
+        try check(fixture.badge == 0 && !fixture.any && !relaunched.any, "Stop watchers and remove hooks")
+        inboxPanel.close()
+        print("PASS native inbox: opt-in, permission review, cancel, approve, alert routing, dismiss, relaunch and revoke")
+        try press("menu.wait", in: entry)
+        try check(taskDesk.page == .waiting, "Wait entry")
+        try press("task.connect", in: entry)
+        try check(taskDesk.page == .choose && taskDesk.rows.isEmpty, "Task consent")
+        try press("task.manual", in: entry)
+        let waiting = WaitingGuide.shared
+        waiting.open(studio)
+        waiting.check = "test checklist"
+        waiting.pin()
+        try check(taskDesk.round?.check == "test checklist", "Retain check on matching wait")
+        waiting.visible = false
+        taskDesk.update(\.check, "first draft")
+        try press("task.review", in: entry)
+        try press("task.later", in: entry)
+        try check(taskDesk.round?.check == "first draft", "Lost note")
+        entry.close()
+        taskDesk.finish()
+        var opened = 0
+        var closed = 0
+        MenuPresentation.shared.showTask = { taskDesk.openMenu(); opened += 1 }
+        let greeting = mounted(BubbleLabel(kind: .hello, desk: taskDesk, studio: studio, close: { closed += 1 }),
+                               studio: studio, width: 222, height: 90)
+        try shot(greeting, "hello-zh")
+        try press("bubble.open", in: greeting)
+        try check(opened == 1 && closed == 1 && !greeting.isKeyWindow, "Bubble open")
+        greeting.close()
+        let cup = mounted(BubbleLabel(kind: .cup, desk: taskDesk, studio: studio, close: { closed += 1 }),
+                          studio: studio, width: 222, height: 90)
+        try press("bubble.open", in: cup)
+        try check(opened == 2 && closed == 2 && !cup.isKeyWindow, "Cup route")
+        cup.close()
+        MenuPresentation.shared.showTask = nil
+        print("PASS native wait, consent, manual, review, later, cat and cup bubble actions without a key window")
         let popup = menu()
         try shot(popup, "menu-zh")
         try check(MenuPresentation.shared.window === popup && DesktopCompanion.shared.studio == nil,

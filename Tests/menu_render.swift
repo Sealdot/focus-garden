@@ -67,6 +67,19 @@ import Network
         }
 
         try render("idle")
+        let desk = TaskDesk.shared
+        desk.begin(studio)
+        desk.update(\.check, "缩到手机宽度看浅色字")
+        try render("task-wait")
+        desk.go(.choose)
+        try render("task-choose")
+        desk.go(.ask)
+        desk.update(\.draft, "怎样检查屏幕稿的对比度？")
+        try render("task-ask")
+        let turn = CodexTurn(thread: UUID(), id: UUID(), started: Date(), state: .done)
+        desk.select(turn)
+        try render("task-review")
+        desk.finish()
         let style = BrewStyle.shared
         style.nickname = "Maple"
         style.cup = .mint

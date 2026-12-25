@@ -71,7 +71,7 @@ enum BrewCharm: String, CaseIterable, Identifiable {
 
     func name(fallback: String?) -> String {
         let display = String(nickname.prefix(12)).trimmingCharacters(in: .whitespacesAndNewlines)
-        return display.isEmpty ? (fallback ?? tr("伙伴", "Buddy")) : display
+        return display.isEmpty ? (fallback ?? tr("栗子", "Chestnut")) : display
     }
 
     // Re-evaluate against this library's unique, saved focus time even after a switch.

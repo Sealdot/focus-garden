@@ -6,19 +6,43 @@
 
 <p align="center">
   <strong>A pixel cat that remembers where you left off.</strong><br>
-  Brew a morning coffee on your Mac. Earn a paw print for every 25 minutes of focus.<br>
-  <strong>点空杯，泡杯咖啡。像素猫陪你开工，每专注 25 分钟就留下一枚爪印。</strong>
+  Start a focus session, brew a coffee or let Chestnut watch for an AI task to finish.<br>
+  <strong>专注时，栗子陪你泡杯咖啡。等 AI 时，让它帮你留意结果。</strong>
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.8.0/FocusGarden-3.8.0-Mac.zip">Download 3.8.0 · 下载 Mac 版</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.8.0">What's new</a>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.9.0/FocusGarden-3.9.0-Mac.zip">Download 3.9.0 · 下载 Mac 版</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.9.0">What's new · 版本说明</a>
   · <a href="docs/focus-companion.md">中文使用指南</a>
   · <a href="#install-on-mac">Install</a>
   · <a href="#build-locally">Build from source</a>
 </p>
 
-<p align="center">3.8.0 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Works offline</p>
+<p align="center">3.9.0 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Offline focus timer</p>
+
+## While AI works · 等 AI 的时候
+
+**Try it offline.** Open the paw menu and choose **Wait for AI**. Write down one thing you want to check when the result arrives. For example, “Can I still find a pending request after closing the bubble?” You can return to that note when you review the work.
+
+**想让栗子主动报信？** 点 **菜单栏爪印 → 自动报信**，选择本机的 Codex 或 Devin Local。之后照常交代任务，不必逐条选择。点气泡就能查看回执和留给自己的检查项。待确认提醒、额度提醒和登录启动可以分别开启。
+
+<p align="center">
+  <img src="docs/screenshots/waiting/project.png" width="310" alt="栗子根据示例任务提出一个可以留到验收的问题">
+  <img src="docs/screenshots/waiting/interests.png" width="310" alt="用自选的英语话题换换脑子，选择多来点或少聊这个">
+</p>
+
+| What you want · 想做什么 | Where to start · 从哪里开始 |
+| --- | --- |
+| Watch a task · 任务报信 | **Paw menu → Auto alerts**. Follow recent local Codex or Devin tasks. Approval alerts require a separate opt-in to install hooks. |
+| Take a short break · 换换脑子 | **和栗子聊聊 → 偏好**。写下一个兴趣，或允许栗子在等待时主动问一句。同一批任务只邀请一次，忽略后不追问。 |
+| Review a result · 留到验收 | **Talk to Chestnut → Project**. Save a check for this task or remember it for the next time you work on this project. |
+| Ask a question · 追问一句 | **问 Codex · 先预览**。编辑发送内容，逐次确认后使用本机 Codex 的 ChatGPT 订阅。回答直接回到小卡。也可复制问题，自行发给 Devin。 |
+
+**Your choice.** New installs start with no saved interests. Alerts, idle invitations and use of project names and task titles are separate opt-ins. Suggestions run locally. Each question you send to Codex uses your existing subscription. No API key is required. The two cards above use sample tasks and interests.
+
+**Devin usage** can time out after a macOS launch. Check the last refresh time and use **Auto alerts → Settings → Check connections** or `/usage` in Devin. Task alerts work independently.
+
+[等候小聊、权限与用量说明](docs/mac-ai-wait.md) · [Release notes · 3.9.0 更新记录](docs/releases/v3.9.0.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.9.0/SHA256SUMS.txt)
 
 ## Continue on iPhone · 在手机上接着专注
 
@@ -26,7 +50,7 @@ Start on Mac and pause on iPhone. On a trusted Wi-Fi network, choose **Paw menu 
 
 Mac 端打开 **爪印 → 连接手机**，在 iPhone 的 **连接 Mac** 中输入匹配码。连上后可以接着计时、查看相片和补写进展。手机原有资料单独保留。[配对与断开连接](docs/nearby-sync.md) · [iPhone 使用指南](docs/phone-focus.md)
 
-The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.8.0/FocusGarden-3.8.0-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
+The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.9.0/FocusGarden-3.9.0-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
 
 ## Morning coffee · 来杯咖啡
 
@@ -108,15 +132,15 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 <br clear="right">
 
-**Privacy by default.** No account is required. App reminders, idle check-ins, website rules and on-device topic matching are all off by default. The optional website beta requests the front tab URL from Safari or Chrome during focus, matches your domains locally and keeps no browsing log. The optional language model compares your task with a work topic you supply. See the [Mac guide](docs/focus-companion.md) for permissions and sync details.
+**Privacy by default.** Focus sessions and local notes work without an account. App reminders, idle check-ins, website rules and on-device topic matching are all off by default. The optional website beta requests the front tab URL from Safari or Chrome during focus, matches your domains locally and keeps no browsing log. The optional on-device topic check compares your task with a work topic you supply. For Codex questions, you can review and edit the text before sending it to the service. See the [Mac guide](docs/focus-companion.md) for permissions and sync details.
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.8.0/FocusGarden-3.8.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.9.0/FocusGarden-3.9.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Start** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.8.0/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.9.0/SHA256SUMS.txt).
 
 ## Daily paw prints
 
@@ -214,7 +238,7 @@ The client saves sessions, notes, queued changes and original images locally. Pa
 
 [iPhone 使用指南](docs/phone-focus.md) · 本地开发版可直接开始 25 分钟专注、接续正计时和补写进展。
 
-**Mac 3.8.0 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
+**Mac 3.9.0 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
 
 **Optional development server.** For a separate Python and SQLite experiment, use this checkout's mock profile and a new named client library.
 
@@ -244,6 +268,7 @@ Read about the [Mac companion](docs/focus-companion.md), [daily paw prints in 3.
 ## Source guide
 
 - [App](App) contains the Mac companion, coffee timer, menu, artwork and shared studio views.
+- [MacStatus](MacStatus) contains the Mac XPC service for task status, opt-in approval hooks, usage checks and confirmed Codex questions.
 - [Shared](Shared) contains focus sessions, monotonic clock handling, local storage and optional sync.
 - [Server](Server) and [Scripts](Scripts) contain the local service and administration tools.
 - [System](System) and [Widget](Widget) contain existing Apple integration targets.

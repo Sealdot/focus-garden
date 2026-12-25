@@ -1,8 +1,14 @@
-# 时景 Mac 3.8.0（18）· 专注陪伴
+# 时景 Mac 3.9.0（22）· 专注陪伴
 
 在状态栏选 15 分钟接着写周报，也能开正计时读书。任务可以留空。完成计时后，你可以告诉猫咪这件事推进了多少。
 
-[下载 3.8.0 Mac 版](https://github.com/Sealdot/focus-garden/releases/download/v3.8.0/FocusGarden-3.8.0-Mac.zip) · [3.8.0 版本说明与校验文件](https://github.com/Sealdot/focus-garden/releases/tag/v3.8.0)
+[下载 3.9.0 Mac 版](https://github.com/Sealdot/focus-garden/releases/download/v3.9.0/FocusGarden-3.9.0-Mac.zip) · [3.9.0 版本说明与校验文件](https://github.com/Sealdot/focus-garden/releases/tag/v3.9.0)
+
+## 等 AI 时让栗子报信
+
+点 **爪印 → 陪我等 AI**，先记一句结果回来要核对的事。不连接任何服务也能用。要持续关注本机 Codex 或 Devin Local，点 **爪印 → 自动报信**，选好来源。待确认提醒、额度提醒和登录启动分别授权。
+
+想换个话题，点 **和栗子聊聊 → 偏好**，写下自己的兴趣。主动搭话和使用任务标题都有独立开关。订阅问答先预览，每次确认后才发送。[查看完整操作、数据范围和已知限制](mac-ai-wait.md)
 
 ## 在 iPhone 上继续
 

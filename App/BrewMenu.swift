@@ -14,7 +14,12 @@ import Combine
                                         CoffeeBreak.shared.$remaining,
                                         AppLanguage.shared.$choice)
     return Publishers.CombineLatest4(clocks, studio.$paws, BrewStyle.shared.$iconOnly, FocusGuide.shared.$notice)
-        .sink { [weak button] values, book, iconOnly, prompt in
+        .combineLatest(TaskDesk.shared.$pending, TaskDesk.shared.$round.map { $0 != nil }.removeDuplicates(),
+                       TaskDesk.shared.$disconnected)
+        .combineLatest(LiveInbox.shared.$badge.removeDuplicates())
+        .sink { [weak button] deskState, count in
+            let (clocksAndStyle, pending, waiting, disconnected) = deskState
+            let (values, book, iconOnly, prompt) = clocksAndStyle
             let (caption, remaining, choice) = values
             guard let button else { return }
             let english = choice.usesEnglish
@@ -25,6 +30,25 @@ import Combine
             let result = (english ? "Today " : "今日专注 ") + day.compact
             let label = day.seconds == 0 ? name : name + " · " + result
             let title = clock.isEmpty ? (iconOnly ? "" : day.compact) : clock
+            if count > 0 {
+                let updates = (english ? "AI updates " : "AI 消息 ") + String(count)
+                button.title = "• " + (clock.isEmpty ? updates : clock + " · " + String(count))
+                button.image = paw
+                button.imagePosition = .imageLeading
+                button.toolTip = updates
+                button.setAccessibilityLabel(name + " · " + updates)
+                return
+            }
+            if waiting {
+                let state = disconnected ? (english ? "• Offline" : "• 已断开")
+                    : pending ? (english ? "• Codex" : "• 有回执") : (english ? "Waiting" : "陪等中")
+                button.title = state
+                button.image = paw
+                button.imagePosition = .imageLeading
+                button.toolTip = clock.isEmpty ? state : state + " · " + clock
+                button.setAccessibilityLabel(name + " · " + state)
+                return
+            }
             let hint = english ? "Focus check-in" : "有一条专注提醒"
             button.title = prompt == nil ? title : "• " + title
             button.image = clock.isEmpty ? paw : nil
@@ -38,6 +62,8 @@ import Combine
 /// the same controls without creating a status item.
 @MainActor final class MenuPresentation {
     static let shared = MenuPresentation()
+    weak var paw: NSStatusBarButton?
+    var showTask: (() -> Void)?
     var showGuide: (() -> Void)?
     var customTime: (() -> Void)?
     weak var popover: NSPopover?
@@ -78,6 +104,10 @@ struct MenuContent: View {
     @ObservedObject private var weather = LocalWeather.shared
     @ObservedObject private var rest = CoffeeBreak.shared
     @ObservedObject private var coffee = DeskCoffee.shared
+    @ObservedObject private var desk = TaskDesk.shared
+    @ObservedObject private var inbox = LiveInbox.shared
+    @ObservedObject private var waiting = WaitingGuide.shared
+    @ObservedObject private var startup = MacStartup.shared
     @State private var settings = false
     @State private var dressing: Bool
 
@@ -94,8 +124,18 @@ struct MenuContent: View {
     var body: some View {
         let growth = studio.growth
         VStack(alignment: .leading, spacing: 12) {
-            if settings {
+            if startup.otherPet {
+                Label(tr("另一版时景正在运行。退出它后，桌宠会自动回来。", "Another edition is running. The pet returns when it quits."),
+                      systemImage: "pawprint").font(.caption).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+            }
+            if waiting.visible {
+                WaitingCard(guide: waiting)
+            } else if inbox.visible {
+                InboxCard(inbox: inbox, desk: desk)
+            } else if settings {
                 CompanionPreferences { settings = false }
+            } else if desk.showsCard {
+                TaskCard(desk: desk)
             } else if dressing {
                 wardrobe(invested: growth.investedSeconds)
             } else {
@@ -106,6 +146,7 @@ struct MenuContent: View {
                 } else {
                     ready
                 }
+                TaskEntry(desk: desk)
                 Divider()
                 interactions(invested: growth.investedSeconds)
                 footer
@@ -120,7 +161,8 @@ struct MenuContent: View {
         .tint(tint)
         .buttonStyle(.plain)
         .onAppear { rest.refresh(); coffee.refresh() }
-        .onDisappear { dressing = false; settings = false }
+        .onDisappear { dressing = false; settings = false; inbox.visible = false; waiting.visible = false }
+        .onExitCommand { MenuPresentation.shared.popover?.close() }
         .onReceive(NotificationCenter.default.publisher(for: .customFocus)) { _ in
             dressing = false
             settings = false
