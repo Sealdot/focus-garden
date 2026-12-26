@@ -71,7 +71,7 @@ private struct VolumeSlider: View {
 
     var body: some View {
         let number = draft ?? value
-        VStack(spacing: 4) {
+        VStack(spacing: GardenSpace.label) {
             HStack {
                 Text(label).lineLimit(1).truncationMode(.middle).help(label)
                 Spacer()
@@ -91,9 +91,10 @@ private struct VolumeSlider: View {
 struct VolumePanel: View {
     @ObservedObject var care: VolumeCare
     let page: PawPage
-    let muted: Color
-    let tint: Color
-    let warning: Color
+    @Environment(\.colorScheme) private var scheme
+    private var muted: Color { GardenPalette(scheme).muted }
+    private var tint: Color { GardenPalette(scheme).accent }
+    private var warning: Color { GardenPalette(scheme).warning }
     let go: (PawPage) -> Void
     @State private var pickingApp = false
     @State private var pickerError = false
@@ -125,7 +126,7 @@ struct VolumePanel: View {
     }
 
     private func detail(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
     }
 
     private var activeRule: VolumeRule? {
@@ -140,10 +141,10 @@ struct VolumePanel: View {
     }
 
     @ViewBuilder private var controls: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
+            HStack(spacing: GardenSpace.related) {
                 Image(systemName: icon).foregroundStyle(tint)
-                Text(care.headline).font(.system(size: 14, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                Text(care.headline).font(.gardenSection).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if settings.enabled {
                     if settings.pauseUntil != nil {
@@ -157,7 +158,7 @@ struct VolumePanel: View {
                         }.menuStyle(.borderlessButton).fixedSize().accessibilityIdentifier("volume.pause")
                     }
                 }
-            }.frame(minHeight: 28)
+            }.frame(minHeight: GardenSurface.menu.tapHeight)
             if !settings.enabled {
                 detail(tr("开启后只调低超过上限的系统音量，不录音。", "Checks this Mac’s output when enabled. Only lowers volume above the limit."))
             } else if settings.pauseUntil != nil {
@@ -175,7 +176,7 @@ struct VolumePanel: View {
         } else {
             VolumeSlider(label: tr("默认音量上限", "Default limit"), value: binding(\.limit))
         }
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: GardenSpace.related) {
             HStack {
                 Text(tr("保护模式", "Mode"))
                 Spacer()
@@ -188,7 +189,7 @@ struct VolumePanel: View {
                    ? tr("切换应用、换设备或唤醒时检查。手动调高后，保留到下次检查。", "Checks on app or output changes and wake. Manual changes last until the next check.")
                    : tr("手动调高超过上限时，也会自动调低。", "Lowers volume above the limit even after a manual change."))
         }
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: GardenSpace.related) {
             HStack {
                 Text(tr("从耳机切到外放", "Leaving headphones"))
                 Spacer(minLength: 0)
@@ -236,11 +237,11 @@ struct VolumePanel: View {
                 Spacer(minLength: 0)
                 if device.isMuted == true { Text(tr("已静音", "Muted")).fixedSize() }
                 else if let value = device.volume { Text(tr("当前 ", "Now ") + percent(value)).monospacedDigit().fixedSize() }
-            }.font(.system(size: 12)).foregroundStyle(muted)
+            }.font(.gardenDetail).foregroundStyle(muted)
         }
         if report.state == .failed || report.state == .unavailable || report.state == .mutedOnly {
             Text(tr("请在输出设备上检查音量。", "Check the output device’s own volume."))
-                .foregroundStyle(warning).font(.system(size: 12))
+                .foregroundStyle(warning).font(.gardenDetail)
         }
     }
 
@@ -252,7 +253,7 @@ struct VolumePanel: View {
                 Spacer()
                 if count > 0 { Text("\(count)").monospacedDigit().foregroundStyle(muted) }
                 Image(systemName: "chevron.right").foregroundStyle(muted)
-            }.frame(minHeight: 28).contentShape(Rectangle())
+            }.frame(minHeight: GardenSurface.menu.tapHeight).contentShape(Rectangle())
         }.accessibilityIdentifier("menu." + target.rawValue)
     }
 
@@ -286,7 +287,7 @@ struct VolumePanel: View {
         if let output = care.report?.output, output.deviceID != 0 {
             HStack {
                 Image(systemName: icon).foregroundStyle(tint)
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: GardenSpace.label) {
                     Text(verbatim: output.deviceName).lineLimit(1).truncationMode(.middle)
                     detail(output.category.title)
                 }
@@ -296,13 +297,13 @@ struct VolumePanel: View {
                     Text(tr("无法调节", "Read only")).foregroundStyle(warning).fixedSize()
                 } else if !settings.rules.contains(where: { $0.id == id }) {
                     Button(tr("添加此设备", "Add output")) { add(id, name: output.deviceName) }
-                        .fixedSize().foregroundStyle(tint).frame(minHeight: 28)
+                        .fixedSize().foregroundStyle(tint).frame(minHeight: GardenSurface.menu.tapHeight)
                 }
             }
         } else {
             detail(tr("开启保护并连接设备后，可以为它单独设置上限。", "Enable protection with an output connected to set its limit."))
         }
-        HStack(spacing: 12) {
+        HStack(spacing: GardenSpace.group) {
             Menu {
                 let apps = running
                 ForEach(apps.keys.sorted { (apps[$0] ?? "") < (apps[$1] ?? "") }, id: \.self) { id in
@@ -326,7 +327,7 @@ struct VolumePanel: View {
         }
         ForEach(settings.rules.reversed()) { rule in
             Divider()
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: GardenSpace.label) {
                 HStack {
                     Toggle(isOn: Binding(get: { rule.enabled }, set: { on in update(rule) { $0.enabled = on } })) {
                         Text(verbatim: rule.title).lineLimit(1).truncationMode(.middle)
@@ -369,7 +370,7 @@ struct VolumePanel: View {
             detail(tr("还没有调整过音量。只有实际调低或静音才会记在这里。", "Nothing yet. Only reductions and mutes appear here."))
         } else {
             ForEach(care.history) { event in
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: GardenSpace.label) {
                     HStack {
                         Text(verbatim: event.device).lineLimit(1).truncationMode(.middle)
                         Spacer()
@@ -383,7 +384,7 @@ struct VolumePanel: View {
                     detail(event.date.formatted(date: .omitted, time: .standard) + " · " + reason)
                 }
             }
-            Button(tr("清空记录", "Clear history")) { care.clearHistory() }.foregroundStyle(warning).frame(minHeight: 28)
+            Button(tr("清空记录", "Clear history")) { care.clearHistory() }.foregroundStyle(warning).frame(minHeight: GardenSurface.menu.tapHeight)
         }
         detail(tr("本次运行最多保留 20 条。关闭保护或退出时清空。", "Last 20 this run. Cleared on disable or quit."))
     }

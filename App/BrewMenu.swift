@@ -560,7 +560,7 @@ struct MenuContent: View {
         case .care:
             CarePanel(care: care)
         case .volume, .volumeRules, .volumeHistory:
-            VolumePanel(care: volume, page: route, muted: muted, tint: tint, warning: warning) { route = $0 }
+            VolumePanel(care: volume, page: route) { route = $0 }
         case .settings:
             HStack { Text(tr("语言", "Language")); Spacer(); LanguagePicker() }
             StartupControl()
