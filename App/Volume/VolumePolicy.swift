@@ -26,6 +26,7 @@ struct VolumeSettings: Codable, Equatable {
     enum Exit: String, Codable { case mute, lower, normal }
 
     var enabled = false
+    var showNotice = true
     var pauseUntil: Date?
     var mode = Mode.smart
     var limit = 20
@@ -98,6 +99,7 @@ struct VolumePolicy {
             return (report, nil)
         }
 
+        let previous = lastOutput
         let changed = lastOutput?.deviceIdentifier != output.deviceIdentifier || lastOutput?.category != output.category
         let exit = changed && lastOutput?.category.headphones == true && !output.category.headphones && settings.exit != .normal
         let check = force || changed || disconnected || lastApp != app
@@ -126,6 +128,7 @@ struct VolumePolicy {
                     if output.isMuted != true { try audio.mute(on: output) }
                     muted = true
                 } catch AudioControllerError.outputChanged {
+                    lastOutput = previous
                     disconnected = true
                     return nil
                 } catch {
@@ -141,6 +144,7 @@ struct VolumePolicy {
             do {
                 try audio.lower(to: target, on: output)
             } catch AudioControllerError.outputChanged {
+                lastOutput = previous
                 disconnected = true
                 return nil
             } catch {
@@ -150,12 +154,13 @@ struct VolumePolicy {
         guard attempted || muted else { return (report, nil) }
         let actual = audio.snapshot()
         guard valid(), actual.deviceIdentifier == output.deviceIdentifier else {
+            lastOutput = previous
             disconnected = true
             return nil
         }
         report.output = actual
-        if attempted && (actual.volume ?? 2) > target + 0.005 { report.state = .failed }
-        if muted && actual.isMuted == false { report.state = .failed }
+        if attempted && (actual.volume.map { $0 > target + 0.005 } ?? true) { report.state = .failed }
+        if muted && actual.isMuted != true { report.state = .failed }
         if report.state == .failed { failedOutput = actual }
         if report.state == .unavailable && muted && actual.isMuted == true { report.state = .mutedOnly }
         let didMute = muted && actual.isMuted == true && output.isMuted != true

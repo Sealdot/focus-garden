@@ -5,7 +5,7 @@ import Combine
 /// A stopped run cannot apply an old queued change to a new run.
 private final class VolumeMonitor {
     private let queue: DispatchQueue
-    private let audio: SystemAudioController
+    private let audio: MonitoredOutput
     private let receive: @MainActor (VolumeReport, VolumeEvent?) -> Void
     private let lock = NSLock()
     private var stopped = false
@@ -13,9 +13,9 @@ private final class VolumeMonitor {
     private var app: String?
     private var policy = VolumePolicy()
 
-    init(queue: DispatchQueue, receive: @escaping @MainActor (VolumeReport, VolumeEvent?) -> Void) {
+    init(queue: DispatchQueue, audio: MonitoredOutput, receive: @escaping @MainActor (VolumeReport, VolumeEvent?) -> Void) {
         self.queue = queue
-        self.audio = SystemAudioController(queue: queue)
+        self.audio = audio
         self.receive = receive
     }
 
@@ -32,7 +32,10 @@ private final class VolumeMonitor {
     func update(_ settings: VolumeSettings, app: String?, wake: Bool = false) {
         queue.async { [self] in
             guard active else { return }
-            let changed = self.settings != settings
+            // Presentation preferences never override a manual volume adjustment.
+            var previous = self.settings
+            previous.showNotice = settings.showNotice
+            let changed = previous != settings
             self.settings = settings
             self.app = app
             if wake { audio.rebindMonitoring() }
@@ -61,6 +64,9 @@ private final class VolumeMonitor {
     static let shared = VolumeCare(defaults: LibraryProfile.defaults)
     private static let key = "garden.volume.v1"
     private let defaults: UserDefaults
+    private let makeAudio: (DispatchQueue) -> MonitoredOutput
+    private let standaloneRunning: () -> Bool
+    private let events: NotificationCenter
     private let queue = DispatchQueue(label: "studio.shijing.output", qos: .userInitiated)
     private var monitor: VolumeMonitor?
     private var observers = Set<AnyCancellable>()
@@ -71,8 +77,19 @@ private final class VolumeMonitor {
     @Published private(set) var report: VolumeReport?
     @Published private(set) var history = [VolumeEvent]()
     @Published private(set) var otherGuard = false
+    @Published private(set) var hint: String?
+    private var clearHint: Task<Void, Never>?
+    private var lastHint = Date.distantPast
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults,
+         events: NotificationCenter = NSWorkspace.shared.notificationCenter,
+         makeAudio: @escaping (DispatchQueue) -> MonitoredOutput = { SystemAudioController(queue: $0) },
+         standaloneRunning: @escaping () -> Bool = {
+             NSRunningApplication.runningApplications(withBundleIdentifier: "com.volumeguard.app").contains { !$0.isTerminated }
+         }) {
+        self.events = events
+        self.makeAudio = makeAudio
+        self.standaloneRunning = standaloneRunning
         self.defaults = defaults
         var value = defaults.data(forKey: Self.key).flatMap {
             try? JSONDecoder().decode(VolumeSettings.self, from: $0)
@@ -95,7 +112,12 @@ private final class VolumeMonitor {
         defaults.set(data, forKey: Self.key)
         settings = next
         if !next.enabled { clearHistory() }
-        if started { reconcile() }
+        if !next.showNotice || !next.enabled || next.pauseUntil != nil { hideHint() }
+        if started {
+            reconcile()
+        } else if !next.enabled || next.pauseUntil != nil {
+            report = nil
+        }
     }
 
     func pause(minutes: Int?) {
@@ -110,7 +132,22 @@ private final class VolumeMonitor {
         if newReport != report { report = newReport }
         if let event {
             history = [event] + history.prefix(19)
+            // Reuse the existing pet caption. A mute always supersedes a volume change.
+            guard settings.showNotice, event.muted || event.date.timeIntervalSince(lastHint) >= 3 else { return }
+            guard let caption = event.caption else { return }
+            lastHint = event.date
+            clearHint?.cancel()
+            hint = caption
+            clearHint = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                self?.hint = nil
+            }
         }
+    }
+
+    private func hideHint() {
+        clearHint?.cancel()
+        if hint != nil { hint = nil }
     }
 
     private func updateApp(_ candidate: NSRunningApplication?) {
@@ -127,16 +164,15 @@ private final class VolumeMonitor {
             return
         }
         if settings.enabled && observers.isEmpty {
-            let ws = NSWorkspace.shared.notificationCenter
-            ws.publisher(for: NSWorkspace.didWakeNotification).receive(on: DispatchQueue.main)
+            events.publisher(for: NSWorkspace.didWakeNotification).receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in self?.reconcile(wake: true) }.store(in: &observers)
             for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
-                ws.publisher(for: name).receive(on: DispatchQueue.main).sink { [weak self] note in
+                events.publisher(for: name).receive(on: DispatchQueue.main).sink { [weak self] note in
                     let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                     if app?.bundleIdentifier == "com.volumeguard.app" { self?.reconcile() }
                 }.store(in: &observers)
             }
-            ws.publisher(for: NSWorkspace.didActivateApplicationNotification).receive(on: DispatchQueue.main)
+            events.publisher(for: NSWorkspace.didActivateApplicationNotification).receive(on: DispatchQueue.main)
                 .sink { [weak self] note in
                     guard let self, let monitor = self.monitor else { return }
                     let before = self.app
@@ -145,8 +181,7 @@ private final class VolumeMonitor {
                 }.store(in: &observers)
         }
         // Let the standalone utility keep control. Never quit it or import its preferences.
-        otherGuard = settings.enabled && NSRunningApplication.runningApplications(withBundleIdentifier: "com.volumeguard.app")
-            .contains { !$0.isTerminated }
+        otherGuard = settings.enabled && standaloneRunning()
         if settings.enabled, let end = settings.pauseUntil, end != .distantFuture {
             let timer = Timer(fire: end, interval: 0, repeats: false) { [weak self] _ in
                 Task { @MainActor in self?.reconcile() }
@@ -163,13 +198,16 @@ private final class VolumeMonitor {
         if let monitor {
             monitor.update(settings, app: app, wake: wake)
         } else {
-            let monitor = VolumeMonitor(queue: queue) { [weak self] in self?.receive($0, event: $1) }
+            let monitor = VolumeMonitor(queue: queue, audio: makeAudio(queue)) { [weak self] in
+                self?.receive($0, event: $1)
+            }
             self.monitor = monitor
             monitor.start(settings, app: app)
         }
     }
 
     private func stopMonitoring() {
+        hideHint()
         monitor?.stop()
         monitor = nil
         app = nil

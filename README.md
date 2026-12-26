@@ -76,6 +76,12 @@ Mac 可以关注 Codex 和 Devin Local，待确认提醒需另行授权。Window
 
 Choose **Notify when done** for one running turn. Routine results stay in **Quiet completions** on Mac and **Recent turns** on Windows. On Mac, enable Codex or Devin Local in **More → Alerts & chat → Task alerts**. On Windows, open **More → Task alerts** to select local Codex or scripts. Choose **This turn** to set and save a reminder.
 
+## Volume protection on Mac · 音量保护（本地开发版）
+
+从 **爪印 → 更多 → 音量保护** 开启。切换应用、换输出设备或唤醒时，时景会把超过上限的系统音量调低。智能模式保留之后的手动调整。右键点爪印可暂停保护 15 分钟。[耳机切换、应用规则和隐私](docs/mac-volume.md)
+
+In the local Mac build, choose **More → Volume protection**. This is off by default. Smart mode keeps manual changes until the next check. Right-click the paw to pause protection for 15 minutes.
+
 ## While AI works on Mac · 在 Mac 上等 AI
 
 **专注和等待各自计时。** 点 **陪我等 AI**，专注不会暂停。点 **详情** 记下验收时要看的地方，或选一轮 Codex 任务。**不等了** 只结束等待。**暂停提醒** 保留爪印标记。

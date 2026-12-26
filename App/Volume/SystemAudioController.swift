@@ -25,10 +25,16 @@ protocol VolumeOutput: AnyObject {
     func mute(on expected: AudioDeviceSnapshot) throws
 }
 
+protocol MonitoredOutput: VolumeOutput {
+    func startMonitoring(changeHandler: @escaping () -> Void)
+    func stopMonitoring()
+    func rebindMonitoring()
+}
+
 /// Reads and writes only the default output device's scalar volume. It does not
 /// open an audio stream, record audio, or install a virtual audio driver.
 // Installation, removal, reads, writes and callbacks all run on the same serial queue.
-final class SystemAudioController: VolumeOutput {
+final class SystemAudioController: MonitoredOutput {
     typealias ChangeHandler = () -> Void
 
     private struct DeviceMetadata {
@@ -192,7 +198,9 @@ final class SystemAudioController: VolumeOutput {
             var address = Self.volumeAddress(element: channel)
             return isSettable(deviceID: deviceID, address: &address)
         }
-        guard !channels.isEmpty else { throw AudioControllerError.volumeReadOnly }
+        guard !channels.isEmpty, channels.count == Int(metadata.outputChannelCount) else {
+            throw AudioControllerError.volumeReadOnly
+        }
 
         // Scale each channel by the same ratio so existing left/right balance is
         // preserved. The loudest channel lands on the requested ceiling.
@@ -242,33 +250,17 @@ final class SystemAudioController: VolumeOutput {
         }
 
         guard metadata.outputChannelCount > 0 else { throw AudioControllerError.muteReadOnly }
-        var didSetAnyChannel = false
-        var lastError: OSStatus = noErr
         for channel in UInt32(1)...metadata.outputChannelCount {
-            var address = Self.muteAddress(element: channel)
             try validate(expected)
+            var address = Self.muteAddress(element: channel)
             guard isSettable(deviceID: deviceID, address: &address) else { throw AudioControllerError.muteReadOnly }
             var value = muteValue
             let status = AudioObjectSetPropertyData(
-                deviceID,
-                &address,
-                0,
-                nil,
-                UInt32(MemoryLayout<UInt32>.size),
-                &value
+                deviceID, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value
             )
-            if status == noErr {
-                didSetAnyChannel = true
-            } else {
-                lastError = status
+            guard status == noErr else {
+                throw AudioControllerError.coreAudio(operation: "设置声道静音", status: status)
             }
-        }
-        guard didSetAnyChannel else {
-            if lastError == noErr { throw AudioControllerError.muteReadOnly }
-            throw AudioControllerError.coreAudio(operation: "设置声道静音", status: lastError)
-        }
-        if lastError != noErr {
-            throw AudioControllerError.coreAudio(operation: "设置部分声道静音", status: lastError)
         }
     }
 
@@ -308,7 +300,7 @@ final class SystemAudioController: VolumeOutput {
             deviceID: deviceID,
             channelCount: channelCount
         ).map { $0.value }
-        guard let loudest = channelVolumes.max() else {
+        guard channelVolumes.count == Int(channelCount), let loudest = channelVolumes.max() else {
             throw AudioControllerError.volumeUnavailable
         }
         return Double(loudest)
@@ -371,7 +363,7 @@ final class SystemAudioController: VolumeOutput {
                 values.append(value)
             }
         }
-        guard !values.isEmpty else { return nil }
+        guard !values.isEmpty, values.count == Int(channelCount) else { return nil }
         return values.allSatisfy { $0 != 0 }
     }
 
@@ -543,13 +535,15 @@ final class SystemAudioController: VolumeOutput {
     }
 
     private func metadataForDevice(_ deviceID: AudioObjectID) -> DeviceMetadata {
-        if let cached = cachedMetadata, cached.deviceID == deviceID {
+        // Built-in speakers and a wired jack may share an object. A scalar callback
+        // can arrive before the data-source callback, so verify the route here too.
+        let identifier = outputIdentifier(deviceID)
+        if let cached = cachedMetadata, cached.deviceID == deviceID, cached.identifier == identifier {
             return cached
         }
 
         let channelCount = outputChannelCount(deviceID: deviceID)
         let name = deviceName(deviceID: deviceID)
-        let identifier = outputIdentifier(deviceID)
         let metadata = DeviceMetadata(
             deviceID: deviceID,
             identifier: identifier,

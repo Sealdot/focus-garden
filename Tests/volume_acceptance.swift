@@ -2,7 +2,11 @@ import SwiftUI
 @testable import FocusGarden
 
 // No connection between VolumePolicy and real audio hardware in this executable.
-private final class FixtureOutput: VolumeOutput {
+private final class FixtureOutput: MonitoredOutput {
+    var handler: (() -> Void)?
+    func startMonitoring(changeHandler: @escaping () -> Void) { handler = changeHandler }
+    func stopMonitoring() { handler = nil }
+    func rebindMonitoring() {}
     var id: UInt32 = 1
     var name = "MacBook Pro 扬声器"
     var type = AudioDeviceCategory.builtInSpeakers
@@ -10,6 +14,7 @@ private final class FixtureOutput: VolumeOutput {
     var writable = true
     var muteable = true
     var muted = false
+    var staleRoute = false
     var refuseMute = false
     var refuseVolume = false
     var lowerCount = 0
@@ -30,6 +35,7 @@ private final class FixtureOutput: VolumeOutput {
 
     func mute(on expected: AudioDeviceSnapshot) throws {
         precondition(expected.deviceID == id && muteable)
+        if staleRoute { throw AudioControllerError.outputChanged }
         muteCount += 1
         if refuseMute { throw AudioControllerError.muteReadOnly }
         muted = true
@@ -115,6 +121,13 @@ private final class FixtureOutput: VolumeOutput {
         precondition(check()?.1?.muted == true && device.muted && device.level == 0.2)
         precondition(check()?.1 == nil && device.muteCount == 1)
         headphones()
+        leave()
+        device.staleRoute = true
+        precondition(check() == nil && !device.muted)
+        device.staleRoute = false
+        device.id = 9
+        precondition(check()?.1?.muted == true && device.muted)
+        headphones()
         device.type = .wiredHeadphones
         precondition(check()?.1 == nil && !device.muted)
         leave()
@@ -152,6 +165,57 @@ private final class FixtureOutput: VolumeOutput {
         print("PASS read-only device and write failure with no retry loop or invented history")
     }
 
+    // Exercise the production serial monitor, app lifecycle and timer without
+    // installing a real setter or reading or writing the active profile.
+    private static func lifecycleChecks() {
+        let suite = "studio.profile.qa-volume-" + UUID().uuidString
+        let prefs = UserDefaults(suiteName: suite)!
+        defer { prefs.removePersistentDomain(forName: suite) }
+        var queue: DispatchQueue?
+        let output = FixtureOutput()
+        var standalone = true
+        let events = NotificationCenter()
+        let session = VolumeCare(defaults: prefs, events: events, makeAudio: { queue = $0; return output },
+                                 standaloneRunning: { standalone })
+        defer { session.stop() }
+        func waitFor(_ condition: () -> Bool) {
+            let deadline = Date().addingTimeInterval(4)
+            while !condition() && Date() < deadline {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.025))
+            }
+            precondition(condition())
+        }
+        session.start()
+        precondition(queue == nil)
+        session.change { $0.enabled = true }
+        precondition(queue == nil && session.otherGuard)
+        standalone = false
+        session.change { $0.limit = 21 }
+        waitFor { session.report?.output.volume == 0.21 }
+        queue!.sync {
+            output.level = 0.7
+            output.handler?()
+        }
+        waitFor { session.report?.state == .manual }
+        session.change { $0.showNotice = false }
+        queue!.sync { precondition(output.level == 0.7) }
+        events.post(name: NSWorkspace.didWakeNotification, object: nil)
+        waitFor { session.report?.output.volume == 0.21 && session.history.count == 2 }
+        session.change { $0.mode = .strict }
+        queue!.sync { output.level = 0.64; output.handler?() }
+        waitFor { session.report?.state == .active && session.history.count == 3 }
+        session.change { $0.pauseUntil = Date().addingTimeInterval(0.35) }
+        queue!.sync {
+            precondition(output.handler == nil)
+            output.level = 0.76
+        }
+        waitFor { session.settings.pauseUntil == nil && session.history.count == 4 }
+        session.change { $0.enabled = false }
+        queue!.sync { precondition(output.handler == nil && output.lowerCount == 4) }
+        precondition(session.history.isEmpty && session.report == nil)
+        print("PASS disabled idle, standalone yields, serial callbacks, smart and strict, timed auto-resume, teardown")
+    }
+
     static func main() throws {
         let args = CommandLine.arguments
         guard args.count == 5, args[1] == "--profile", args[3] == "--library",
@@ -164,7 +228,10 @@ private final class FixtureOutput: VolumeOutput {
         app.finishLaunching()
         defer { LibraryProfile.defaults.removePersistentDomain(forName: "studio.profile." + name) }
 
+        precondition(MacStartup.hasOtherPet(own: "studio.shijing.focusgarden.volumepreview",
+                                            running: ["studio.shijing.focusgarden.waitpreview"]))
         policyChecks()
+        lifecycleChecks()
         let studio = Studio(directory: root.appendingPathComponent("store"))
         studio.networkUp = false
         precondition(studio.quickStart(seconds: 1500))
@@ -199,6 +266,25 @@ private final class FixtureOutput: VolumeOutput {
             try data.write(to: root.appendingPathComponent(title + ".png"))
             print("PASS hidden native menu", title, size)
         }
+        func pet(_ title: String) throws {
+            let panel = CompanionWindow(contentRect: NSRect(x: 0, y: 0, width: 280, height: 162),
+                                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            panel.isReleasedWhenClosed = false
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            defer { panel.close() }
+            let host = PetHost(rootView: DesktopPetView().environmentObject(studio).defaultAppStorage(LibraryProfile.defaults))
+            panel.contentView = host
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.18))
+            host.layoutSubtreeIfNeeded()
+            precondition(!panel.isVisible && !panel.isKeyWindow && !panel.canBecomeKey)
+            let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let data = bitmap.representation(using: .png, properties: [:])!
+            try data.write(to: root.appendingPathComponent(title + ".png"))
+            print("PASS hidden pet with volume notice", title)
+        }
         func shortcut(_ title: String?) {
             let menu = DesktopCompanion.shared.pawMenu(for: studio)
             let index = menu.items.firstIndex { $0.identifier?.rawValue == "volume.shortcut" }
@@ -217,6 +303,7 @@ private final class FixtureOutput: VolumeOutput {
             care.receive(result.0, event: result.1)
         }
         observe()
+        precondition(care.hint == "已调低至 20%")
         try render(.more, "more")
         try render(.volume, "active")
         device.level = 0.46
@@ -246,19 +333,25 @@ private final class FixtureOutput: VolumeOutput {
         device.name = "MacBook Pro 扬声器"
         device.level = 0.8
         observe()
+        precondition(care.hint == "已静音外放")
+        try pet("pet-mute")
+        try render(.volume, "muted")
         try render(.volumeHistory, "history")
+        care.change { $0.showNotice = false }
+        precondition(care.hint == nil)
         language.choice = .english
         care.change { $0.mode = .strict; $0.exit = .lower }
         device.writable = false
         device.muted = false
-        device.name = "External Monitor HDMI – Long output device name for truncation test"
+        device.name = "Studio Display · External HDMI Monitor (conference room)"
+        device.type = .display
         observe(force: true)
         try render(.volume, "unsupported-en", dark: true)
         try render(.volumeRules, "rules-en", dark: true)
         care.change { $0.mode = .smart; $0.exit = .mute }
         device.writable = true
         for _ in 0..<25 { device.level = 0.84; observe(force: true) }
-        precondition(care.history.count == 20)
+        precondition(care.history.count == 20 && care.hint == nil)
         care.clearHistory()
         precondition(care.history.isEmpty)
         device.level = 0.62

@@ -25,7 +25,20 @@ extension VolumeRule {
 
 private func percent(_ volume: Double) -> String { "\(Int((volume * 100).rounded()))%" }
 
+extension VolumeEvent {
+    var caption: String? {
+        if muted { return tr("已静音外放", "Speakers muted") }
+        guard let current else { return nil }
+        return tr("已调低至 ", "Lowered to ") + percent(current)
+    }
+}
+
 extension VolumeCare {
+    var headline: String {
+        guard report?.state == .active, settings.enabled, settings.pauseUntil == nil, !otherGuard else { return status }
+        return settings.mode == .smart ? tr("智能保护中", "Smart protection") : tr("严格保护中", "Strict protection")
+    }
+
     var status: String {
         if !settings.enabled { return tr("已关闭", "Off") }
         if let until = settings.pauseUntil {
@@ -60,13 +73,13 @@ private struct VolumeSlider: View {
         let number = draft ?? value
         VStack(spacing: 4) {
             HStack {
-                Text(label)
+                Text(label).lineLimit(1).truncationMode(.middle).help(label)
                 Spacer()
                 Text("\(number)%").monospacedDigit().fontWeight(.medium)
             }.accessibilityHidden(true)
             Slider(value: Binding(get: { Double(draft ?? value) }, set: { next in
                 if draft == nil { value = Int(next.rounded()) } else { draft = Int(next.rounded()) }
-            }), in: 0...100, step: 1, onEditingChanged: { editing in
+            }), in: 0...100, onEditingChanged: { editing in
                 if editing { draft = value }
                 else if let final = draft { draft = nil; value = final }
             })
@@ -115,11 +128,22 @@ struct VolumePanel: View {
         Text(text).font(.system(size: 12)).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
     }
 
+    private var activeRule: VolumeRule? {
+        guard settings.enabled, settings.pauseUntil == nil, let report = care.report,
+              report.state == .active || report.state == .manual, let id = report.rule?.id else { return nil }
+        return settings.rules.first { $0.id == id && $0.enabled }
+    }
+
+    private func ruleSlider(_ rule: VolumeRule, title: String) -> some View {
+        VolumeSlider(label: title, value: Binding(get: { rule.percent },
+            set: { value in update(rule) { $0.percent = value } })).id(rule.id)
+    }
+
     @ViewBuilder private var controls: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Image(systemName: icon).foregroundStyle(tint)
-                Text(care.status).font(.system(size: 14, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                Text(care.headline).font(.system(size: 14, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if settings.enabled {
                     if settings.pauseUntil != nil {
@@ -135,7 +159,7 @@ struct VolumePanel: View {
                 }
             }.frame(minHeight: 28)
             if !settings.enabled {
-                detail(tr("开启时会检查这台 Mac 的系统音量。超过上限才调低，不会调高。", "Checks this Mac’s output when enabled. Only lowers volume above the limit."))
+                detail(tr("开启后只调低超过上限的系统音量，不录音。", "Checks this Mac’s output when enabled. Only lowers volume above the limit."))
             } else if settings.pauseUntil != nil {
                 detail(tr("暂停期间不调音量。恢复时重新检查。", "No adjustments while paused. Volume is checked on resume."))
             } else if care.otherGuard {
@@ -146,25 +170,36 @@ struct VolumePanel: View {
         }
 
         Divider()
-        VolumeSlider(label: tr("默认音量上限", "Default limit"), value: binding(\.limit))
+        if let rule = activeRule {
+            ruleSlider(rule, title: ruleKind(rule) + " · " + rule.title)
+        } else {
+            VolumeSlider(label: tr("默认音量上限", "Default limit"), value: binding(\.limit))
+        }
         VStack(alignment: .leading, spacing: 8) {
-            Picker(tr("保护模式", "Protection mode"), selection: binding(\.mode)) {
-                Text(tr("智能", "Smart")).tag(VolumeSettings.Mode.smart)
-                Text(tr("严格", "Strict")).tag(VolumeSettings.Mode.strict)
-            }.labelsHidden().pickerStyle(.segmented).accessibilityIdentifier("volume.mode")
+            HStack {
+                Text(tr("保护模式", "Mode"))
+                Spacer()
+                Picker(tr("保护模式", "Protection mode"), selection: binding(\.mode)) {
+                    Text(tr("智能", "Smart")).tag(VolumeSettings.Mode.smart)
+                    Text(tr("严格", "Strict")).tag(VolumeSettings.Mode.strict)
+                }.labelsHidden().pickerStyle(.segmented).accessibilityIdentifier("volume.mode")
+            }
             detail(settings.mode == .smart
-                   ? tr("切换应用、换设备或唤醒时检查。手动调高后，保留到下次切换。", "Checks on app or output changes and wake. Manual changes last until the next check.")
+                   ? tr("切换应用、换设备或唤醒时检查。手动调高后，保留到下次检查。", "Checks on app or output changes and wake. Manual changes last until the next check.")
                    : tr("手动调高超过上限时，也会自动调低。", "Lowers volume above the limit even after a manual change."))
         }
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(tr("从耳机切到外放", "Leaving headphones"))
                 Spacer(minLength: 0)
-                Picker(tr("从耳机切到外放", "Leaving headphones"), selection: binding(\.exit)) {
-                    Text(tr("立即静音", "Mute")).tag(VolumeSettings.Exit.mute)
-                    Text(tr("调低音量", "Lower")).tag(VolumeSettings.Exit.lower)
-                    Text(tr("沿用上限", "Usual limit")).tag(VolumeSettings.Exit.normal)
-                }.labelsHidden().fixedSize().accessibilityIdentifier("volume.headphones")
+                Menu {
+                    Picker(tr("从耳机切到外放", "Leaving headphones"), selection: binding(\.exit)) {
+                        ForEach([VolumeSettings.Exit.mute, .lower, .normal], id: \.self) { action in
+                            Text(exitLabel(action)).tag(action)
+                        }
+                    }.pickerStyle(.inline)
+                } label: { Text(exitLabel(settings.exit)) }
+                .menuStyle(.borderlessButton).fixedSize().accessibilityIdentifier("volume.headphones")
             }
             if settings.exit == .lower {
                 VolumeSlider(label: tr("外放上限", "Speaker limit"), value: binding(\.exitLimit))
@@ -176,6 +211,14 @@ struct VolumePanel: View {
         Divider()
         link(.volumeRules, "slider.horizontal.3", count: settings.rules.filter(\.enabled).count)
         if settings.enabled || !care.history.isEmpty { link(.volumeHistory, "clock.arrow.circlepath", count: care.history.count) }
+    }
+
+    private func exitLabel(_ action: VolumeSettings.Exit) -> String {
+        switch action {
+        case .mute: return tr("立即静音", "Mute")
+        case .lower: return tr("调低音量", "Lower")
+        case .normal: return tr("沿用上限", "Usual limit")
+        }
     }
 
     private var icon: String {
@@ -192,14 +235,12 @@ struct VolumePanel: View {
                 Text(verbatim: device.deviceName).lineLimit(1).truncationMode(.middle).help(device.deviceName)
                 Spacer(minLength: 0)
                 if device.isMuted == true { Text(tr("已静音", "Muted")).fixedSize() }
-                else if let value = device.volume { Text(percent(value)).monospacedDigit() }
+                else if let value = device.volume { Text(tr("当前 ", "Now ") + percent(value)).monospacedDigit().fixedSize() }
             }.font(.system(size: 12)).foregroundStyle(muted)
         }
         if report.state == .failed || report.state == .unavailable || report.state == .mutedOnly {
             Text(tr("请在输出设备上检查音量。", "Check the output device’s own volume."))
                 .foregroundStyle(warning).font(.system(size: 12))
-        } else if let rule = report.rule {
-            detail(tr("当前规则 · \(rule.title) \(report.limit)%", "Using \(rule.title) · \(report.limit)%"))
         }
     }
 
@@ -239,6 +280,9 @@ struct VolumePanel: View {
     @ViewBuilder private var rules: some View {
         detail(tr("依次使用前台应用、当前设备、设备类型、默认上限。每次只用一条规则，调整的是整台 Mac 的音量。",
                   "First match wins — front app, output, device type, then default. Each adjusts the whole Mac."))
+        if activeRule != nil {
+            VolumeSlider(label: tr("默认音量上限", "Default limit"), value: binding(\.limit))
+        }
         if let output = care.report?.output, output.deviceID != 0 {
             HStack {
                 Image(systemName: icon).foregroundStyle(tint)
@@ -248,7 +292,9 @@ struct VolumePanel: View {
                 }
                 Spacer()
                 let id = VolumeRule.Target.device(output.deviceIdentifier)
-                if !settings.rules.contains(where: { $0.id == id }) {
+                if !output.canSetVolume {
+                    Text(tr("无法调节", "Read only")).foregroundStyle(warning).fixedSize()
+                } else if !settings.rules.contains(where: { $0.id == id }) {
                     Button(tr("添加此设备", "Add output")) { add(id, name: output.deviceName) }
                         .fixedSize().foregroundStyle(tint).frame(minHeight: 28)
                 }
@@ -257,19 +303,22 @@ struct VolumePanel: View {
             detail(tr("开启保护并连接设备后，可以为它单独设置上限。", "Enable protection with an output connected to set its limit."))
         }
         HStack(spacing: 12) {
-            Menu(tr("添加应用", "Add app")) {
+            Menu {
                 let apps = running
                 ForEach(apps.keys.sorted { (apps[$0] ?? "") < (apps[$1] ?? "") }, id: \.self) { id in
                     Button(apps[id] ?? id) { add(.app(id), name: apps[id] ?? id) }
                 }
                 Divider()
                 Button(tr("选择其他应用…", "Choose another app…")) { pickingApp = true }
-            }.accessibilityIdentifier("volume.addApp")
-            Menu(tr("添加设备类型", "Add device type")) {
+            } label: { Label(tr("添加应用", "Add app"), systemImage: "plus") }
+            .menuStyle(.borderlessButton).fixedSize().accessibilityIdentifier("volume.addApp")
+            Spacer(minLength: 0)
+            Menu {
                 ForEach(AudioDeviceCategory.allCases, id: \.self) { type in
                     Button(type.title) { add(.type(type), name: type.rawValue) }
                 }
-            }.accessibilityIdentifier("volume.addType")
+            } label: { Label(tr("添加设备类型", "Device type"), systemImage: "plus") }
+            .menuStyle(.borderlessButton).fixedSize().accessibilityIdentifier("volume.addType")
         }
         if pickerError { detail(tr("请选择其他 Mac 应用。", "Choose another Mac app.")) }
         if settings.rules.isEmpty {
@@ -290,8 +339,7 @@ struct VolumePanel: View {
                     }.foregroundStyle(muted).accessibilityLabel(tr("移除 ", "Remove ") + rule.title)
                 }
                 if rule.enabled {
-                    VolumeSlider(label: ruleKind(rule), value: Binding(get: { rule.percent },
-                        set: { value in update(rule) { $0.percent = value } }))
+                    ruleSlider(rule, title: ruleKind(rule))
                 }
             }
         }
@@ -313,6 +361,10 @@ struct VolumePanel: View {
     }
 
     @ViewBuilder private var history: some View {
+        Toggle(isOn: binding(\.showNotice)) {
+            Text(tr("调整时让桌宠提示", "Show changes on the pet")).frame(maxWidth: .infinity, alignment: .leading)
+        }.toggleStyle(.switch).accessibilityIdentifier("volume.notice")
+        Divider()
         if care.history.isEmpty {
             detail(tr("还没有调整过音量。只有实际调低或静音才会记在这里。", "Nothing yet. Only reductions and mutes appear here."))
         } else {
@@ -327,7 +379,7 @@ struct VolumePanel: View {
                         }
                     }
                     let reason = event.headphoneExit ? tr("耳机切到外放", "Left headphones")
-                        : event.rule?.title ?? tr("默认上限", "Default limit")
+                        : event.rule.map { ruleKind($0) + ($0.title == event.device ? "" : " · " + $0.title) } ?? tr("默认上限", "Default limit")
                     detail(event.date.formatted(date: .omitted, time: .standard) + " · " + reason)
                 }
             }
