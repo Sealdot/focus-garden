@@ -7,6 +7,8 @@ TestResults/
 *.user
 *.suo
 *.pubxml.user
+# Portable app records, task text and notes
+Data/
 # Local test profiles, diagnostic logs and signing material
 .local/
 *.log

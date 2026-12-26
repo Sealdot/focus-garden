@@ -1,0 +1,229 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using System.Windows;
+using System.Windows.Threading;
+using FocusGarden.Core;
+
+namespace FocusGarden.Windows;
+
+internal static class Program
+{
+    [STAThread]
+    public static void Main()
+    {
+        using var single = new Mutex(true, @"Local\Sealdot.FocusGarden.Windows.M1", out bool first);
+        if (!first) return;
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        using var garden = new Garden(Path.Combine(AppContext.BaseDirectory,"Data"));
+        app.SessionEnding += (_,_) => garden.Engine.Tick(true);
+        app.Run();
+    }
+}
+
+internal sealed class Garden : IDisposable
+{
+    private readonly DispatcherTimer animation = new() { Interval = TimeSpan.FromMilliseconds(800) };
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly string directory, preferences;
+    private readonly Tray? tray;
+    private readonly Bubble bubble;
+    private Card? card;
+    private int frame;
+    private long petUntil;
+    private Guid? announced;
+    private bool wasFailed, prefsFailed, loadFailed;
+    internal Companion Companion { get; } = new();
+    internal Focus Engine { get; private set; }
+    internal Preferences Prefs { get; private set; }
+    internal Picture Current { get; private set; }
+    internal bool Quitting { get; private set; }
+    internal bool Animating => animation.IsEnabled;
+    internal bool BubbleVisible => bubble.IsVisible;
+    internal Card Card => card ??= new Card(this);
+
+    internal Garden(string directory, bool shell = true, IClock? clock = null)
+    {
+        this.directory = directory;
+        preferences = Path.Combine(directory,"desktop.json");
+        try { Prefs = AtomicFile.Load(preferences,new Preferences()); }
+        catch (Exception ex) when (FileProblem(ex)) { Prefs = new(); prefsFailed = true; }
+        try { Engine = new(clock ?? new SystemClock(),new DiskLibrary(directory)); }
+        catch (Exception ex) when (FileProblem(ex))
+        {
+            // Keep a damaged library untouched. The tray can retry once the file is restored.
+            loadFailed = true;
+            Engine = new(clock ?? new SystemClock(),new Unavailable());
+        }
+        Prefs = Prefs with { Scale = Math.Clamp(Prefs.Scale,.5,3) };
+        Companion.Apply(Prefs);
+        if (shell)
+        {
+            tray = new Tray(Companion);
+            tray.Selected += settings =>
+            {
+                if (card?.IsVisible == true && !settings) card.Dismiss();
+                else Card.Open(settings,TrayBounds());
+            };
+        }
+        bubble = new Bubble(() => Card.Open(false,Companion.Bounds));
+        Companion.Clicked += target => { if (target == Target.Cup) Peek(); else Pet(); };
+        Companion.RightClicked += () => Card.Open(true,Companion.Bounds);
+        Companion.Moved += position =>
+        {
+            Prefs = Prefs with { Position = position };
+            SavePreferences();
+            bubble.Dismiss();
+            Refresh();
+        };
+        Companion.DisplayChange += () => Dispatcher.CurrentDispatcher.BeginInvoke(() =>
+        {
+            if (Quitting) return;
+            Companion.Apply(Prefs);
+            bubble.Dismiss();
+            Refresh();
+        });
+        animation.Tick += (_,_) =>
+        {
+            frame = (frame + 1) % 6;
+            Paint(Engine.View());
+        };
+        timer.Tick += (_,_) => Refresh();
+        Refresh();
+    }
+
+    private sealed class Unavailable : ILibrary
+    {
+        public Library Load() => Library.Empty;
+        public void Write(Library data) => throw new IOException();
+    }
+
+    private static bool FileProblem(Exception ex) => ex is IOException or UnauthorizedAccessException or JsonException;
+    internal string L(string zh,string en) => Prefs.English ? en : zh;
+
+    internal static string Duration(long s) => s >= 3600 ?
+        $"{s/3600}:{s/60%60:00}:{s%60:00}" : $"{s/60:00}:{s%60:00}";
+
+    internal string Label(Snapshot v)
+    {
+        if (loadFailed) return L("资料库不可用","Data unavailable");
+        if (v.SaveFailed) return L("等待保存","Pending save");
+        return v.Pose switch
+        {
+            Pose.Paused => L("已暂停","Paused"),
+            Pose.Growth => L("专注完成","Focus complete"),
+            Pose.Finished => L("已结束","Finished"),
+            Pose.Due => L("等待保存","Pending save"),
+            Pose.Working or Pose.Focus => L("专注中","Focusing"),
+            _ => L("准备专注","Ready")
+        };
+    }
+
+    internal string Alert(Snapshot v)
+    {
+        if (loadFailed) return L("无法读取 Data/focus.json。已保留原文件，请修复后重试。",
+            "Cannot read Data/focus.json. Restore the file, then retry.");
+        if (v.SaveFailed) return L("等待保存。请检查目录写入权限和空间，重试后再退出。",
+            "Pending save. Check disk space and permissions, then retry before quitting.");
+        if (prefsFailed) return L("桌面设置未保存。请检查写入权限。","Cannot save desktop settings. Check permissions.");
+        if (v.Active?.CheckClock == true) return L("系统时钟已重置，已在上次可靠进度处暂停。",
+            "Clock changed. Paused at the last verified time.");
+        return "";
+    }
+
+    internal bool CanStart => !loadFailed;
+    internal bool NeedsRetry(Snapshot v) => loadFailed || v.SaveFailed || prefsFailed;
+    internal Rectangle? TrayBounds() => tray?.Bounds();
+
+    internal void Retry()
+    {
+        if (loadFailed)
+        {
+            try { Engine = new(new SystemClock(),new DiskLibrary(directory)); loadFailed = false; }
+            catch (Exception ex) when (FileProblem(ex)) { return; }
+        }
+        if (prefsFailed) SavePreferences();
+        Engine.Retry();
+        Refresh();
+    }
+
+    private string Caption(Snapshot v) => Label(v) + (v.Remaining is int s ? " · " + Duration(s) : "");
+
+    private void Paint(Snapshot v)
+    {
+        var pose = Environment.TickCount64 < petUntil && v.Pose != Pose.Due ? Pose.Pet : v.Pose;
+        Current = new Picture(pose,v.Marks,Prefs.ReducedMotion ? 0 : frame);
+        Companion.Paint(Current);
+    }
+
+    internal void Refresh()
+    {
+        Engine.Tick();
+        var v = Engine.View();
+        if (v.Saved is { } saved && announced != saved.Id)
+        {
+            petUntil = 0;
+            announced = saved.Id;
+            if (saved.Completed) Say(Label(v),6);
+        }
+        if (NeedsRetry(v) && !wasFailed) Say(prefsFailed ? Alert(v) : Label(v),6);
+        wasFailed = NeedsRetry(v);
+        Paint(v);
+        tray?.Update(L("时景","Focus Garden") + " · " + Caption(v),v);
+        if (card?.IsVisible == true) card.Refresh(v,Current);
+        animation.IsEnabled = !Prefs.Hidden && !Prefs.ReducedMotion;
+        timer.IsEnabled = (v.Active != null && !v.Active.Paused && !(v.Pose == Pose.Due && v.SaveFailed))
+            || v.Saved != null || Environment.TickCount64 < petUntil;
+    }
+
+    private void Say(string text,int seconds)
+    {
+        if (!Prefs.Hidden && !Prefs.Through) bubble.Say(text,Companion.Bounds,seconds);
+    }
+
+    internal void Pet()
+    {
+        petUntil = Environment.TickCount64 + 4000;
+        Refresh();
+    }
+
+    internal void Peek()
+    {
+        Refresh();
+        var v = Engine.View();
+        Say(v.Active == null && v.Saved == null ? L("开始专注 · 25 分","Focus · 25 min") : Caption(v),4);
+    }
+
+    private void SavePreferences()
+    {
+        try { AtomicFile.Write(preferences,Prefs); prefsFailed = false; }
+        catch (Exception ex) when (FileProblem(ex)) { prefsFailed = true; }
+    }
+
+    internal void Change(Preferences next)
+    {
+        Prefs = next;
+        SavePreferences();
+        bubble.Dismiss();
+        Companion.Apply(Prefs);
+        Refresh();
+    }
+
+    internal void Quit()
+    {
+        Quitting = true;
+        Application.Current.Shutdown();
+    }
+
+    public void Dispose()
+    {
+        Quitting = true;
+        animation.Stop();
+        timer.Stop();
+        Engine.Tick(true);
+        tray?.Dispose();
+        Companion.Dispose();
+    }
+}

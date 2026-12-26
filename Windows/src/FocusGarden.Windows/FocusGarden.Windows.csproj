@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <!-- WPF owns the dispatcher and needs PerMonitorV2 before the first HWND. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>时景 · Focus Garden</Product>
+    <Version>0.1.1</Version>
+    <ApplicationIcon>Paw.ico</ApplicationIcon>
+    <DebugType>embedded</DebugType>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FocusGarden.Core/FocusGarden.Core.csproj" />
+    <InternalsVisibleTo Include="FocusGarden.DesktopTests" />
+  </ItemGroup>
+</Project>

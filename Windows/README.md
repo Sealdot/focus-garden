@@ -9,6 +9,10 @@
 
 [当前进度](STATUS.md) · [产品与交互](PRODUCT.md) · [技术与源码](PORTING.md) · [验收用例](ACCEPTANCE.md)
 
+## M1 本地试用
+
+本分支已包含 Windows 原生工程。在 [试用指南](TRIAL.txt) 查看启动、托盘操作和清理方法。需要重建时，请在本目录运行 [Build-Trial.ps1](Build-Trial.ps1)，选择一个新输出目录。[接续记录](STATUS.md) 列出了实测结果、当前未测条件和隔离桌面的复跑命令。
+
 ## 在 Windows 上交给 Codex
 
 在新电脑上安装并登录 [Windows 桌面端](https://learn.chatgpt.com/docs/windows/windows-app)。选择原生 Windows 环境，用 PowerShell 在存放项目的目录执行下列命令。没有 Git 时先安装 [Git for Windows](https://git-scm.com/download/win)，再重新打开终端。
