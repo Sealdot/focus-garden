@@ -1,14 +1,16 @@
-# 时景 Mac 3.12.0（28）· 专注陪伴
+# 时景 Mac 3.13.0（29）· 专注陪伴
 
 点菜单栏爪印，直接开始 25 分钟，或先点「改时长」。点「接着做」可带回上次的待办和下一步。只想读会儿书，也可以留空并选「正计时」。
 
-点今天的时长可看记录。点底栏的「待办」直接看清单。「更多」里有记录、桌宠、提醒与聊天、手机和设置。收起小卡不会停表。按 Esc 先返回上一层，首页再按一次收起。右键点爪印可以直接暂停、继续、控制提醒或找回桌宠。
+结算后点「已保存 · 查看记录」回顾本轮。提示消失后，点今天的时长也能看记录。点底栏的「待办」直接看清单。「更多」里有记录、桌宠、提醒与聊天、手机和设置。收起小卡不会停表。按 Esc 先返回上一层，首页再按一次收起。右键点爪印可以直接暂停、继续、控制提醒或找回桌宠。
 
 <p align="center"><img src="screenshots/paw/mac-home.png" width="306" alt="首屏可以开始专注或改时长"> <img src="screenshots/paw/mac-more.png" width="306" alt="更多中分组显示低频操作"></p>
 
+**[音量保护](mac-volume.md)** 在「更多」里，默认关闭。开启后根据前台应用或设备限制系统输出。耳机切回外放时可以尝试静音，解除静音请用控制中心。
+
 **照看电脑**在「更多 → 提醒与聊天」里，默认关闭。开启后电脑持续繁忙时，时景会减少自己的动画，方便打扰时再提醒你。[查看它能看到什么](mac-ai-wait.md#照看电脑)。
 
-[下载 3.12.0 Mac 版](https://github.com/Sealdot/focus-garden/releases/download/v3.12.0/FocusGarden-3.12.0-Mac.zip) · [3.12.0 版本说明与校验文件](https://github.com/Sealdot/focus-garden/releases/tag/v3.12.0)
+[下载 3.13.0 Mac 版](https://github.com/Sealdot/focus-garden/releases/download/v3.13.0/FocusGarden-3.13.0-Mac.zip) · [3.13.0 版本说明与校验文件](https://github.com/Sealdot/focus-garden/releases/tag/v3.13.0)
 
 ## 我的待办
 

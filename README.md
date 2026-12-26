@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.12.0/FocusGarden-3.12.0-Mac.zip">Mac 3.12.0 · 下载</a></strong>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.13.0/FocusGarden-3.13.0-Mac.zip">Mac 3.13.0 · 下载</a></strong>
   · <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/FocusGarden-Windows-1.5.0-win-x64.zip">Windows 1.5.0 x64 · 下载</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.12.0">Release notes · 版本说明</a><br>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.13.0">Release notes · 版本说明</a><br>
   <a href="docs/focus-companion.md">Mac 使用指南</a>
   · <a href="Windows/README.md">Windows 使用与构建</a>
   · <a href="#install-on-mac">Install on Mac</a>
@@ -48,7 +48,7 @@ Windows 用户更新前请先退出旧版，备份并复制 **Data** 到新程�
 
 ## One task, several sessions · Mac 上的「我的待办」
 
-写下任务，按回车开始专注。只想先记下来，按 **⌘ Return** 或点 **只记下来**。计时中点 **＋ 记一件**，原来的计时继续。
+写下任务，按回车开始专注。只想先记下来，按 **⌘ Return** 或点 **只记下来**。计时中点 **＋ 记一件**，输入后点 **记下**，原来的计时继续。结束本轮后，点 **已保存 · 查看记录** 就能回顾这次专注。
 
 打开爪印，点 **待办** 查看清单。昨天写了 18 分钟周报，后来又记了三件事。今天点 **接着做**，就能带回「写周报」和「核对渠道差异」。可以换一件、改时长或直接点开始。
 
@@ -68,7 +68,7 @@ Open **To-dos** at the bottom of the paw menu. Press **⌘ Return** to save a ta
 | [Mac](docs/mac-ai-wait.md#哪些事会打扰我) | 更多 → 提醒与聊天 → 任务提醒 | 在「正在关注」中点「完成时提醒」 | 静默完成 |
 | [Windows](Windows/TRIAL.txt) | 更多 → 任务提醒 → 选择来源 | 本轮设置 → 完成时提醒 → 保存本轮设置 | 最近记录 |
 
-Mac 可以关注 Codex 和 Devin Local，待确认提醒需另行授权。Windows 支持本机 Codex 和本机脚本，两个来源默认关闭，只有脚本可以报告待确认。
+Mac 可以关注 Codex 和 Devin Local。Codex 的自动任务和额度提醒共用一个后台读取进程。只开额度提醒时，检查完就释放。待确认提醒需另行授权。Windows 支持本机 Codex 和本机脚本，两个来源默认关闭，只有脚本可以报告待确认。
 
 <p align="center">
   <img src="docs/screenshots/paw/mac-alerts.png" width="274" alt="Mac 示例，只有一条待确认消息，12 轮普通完成已折叠">
@@ -78,11 +78,11 @@ Mac 可以关注 Codex 和 Devin Local，待确认提醒需另行授权。Window
 
 Choose **Notify when done** for one running turn. Routine results stay in **Quiet completions** on Mac and **Recent turns** on Windows. On Mac, enable Codex or Devin Local in **More → Alerts & chat → Task alerts**. On Windows, open **More → Task alerts** to select local Codex or scripts. Choose **This turn** to set and save a reminder.
 
-## Volume protection on Mac · 音量保护（本地开发版）
+## Volume protection on Mac · 音量保护
 
-从 **爪印 → 更多 → 音量保护** 开启。切换应用、换输出设备或唤醒时，时景会把超过上限的系统音量调低。智能模式保留之后的手动调整。右键点爪印可暂停保护 15 分钟。[耳机切换、应用规则和隐私](docs/mac-volume.md)
+从 **爪印 → 更多 → 音量保护** 开启，默认关闭。切换应用、换输出设备或唤醒时，时景会把超过上限的系统音量调低。智能模式保留之后的手动调整。拔下耳机切到外放时，默认尝试静音，不能保证切换瞬间完全无声。需要恢复声音时请用系统控制中心。右键点爪印可暂停保护 15 分钟。[耳机切换、应用规则和隐私](docs/mac-volume.md)
 
-In the local Mac build, choose **More → Volume protection**. This is off by default. Smart mode keeps manual changes until the next check. Right-click the paw to pause protection for 15 minutes.
+On Mac, choose **More → Volume protection**. Protection is off by default. It can lower the system output or try to mute speakers when headphones disconnect. Use Control Center to unmute. Smart mode keeps manual changes until the next check. Right-click the paw to pause protection for 15 minutes.
 
 ## While AI works on Mac · 在 Mac 上等 AI
 
@@ -109,13 +109,13 @@ In the local Mac build, choose **More → Volume protection**. This is off by de
 | Watch a task · 任务提醒 | Choose **Notify when done** for a single turn. Approval alerts require a separate opt-in to install hooks. |
 | Take a short break · 换换脑子 | **聊一句 → … → 聊天偏好**。写下一个兴趣，或允许栗子在等待时主动问一句。同一批任务只邀请一次，忽略后不追问。 |
 | Review a result · 留到验收 | **Chat → … → Review note**. Save a check for this task or remember it for the next time you work on this project. |
-| Ask a question · 追问一句 | **预览提问**。编辑发送内容，逐次确认后使用本机 Codex 的 ChatGPT 订阅。回答直接回到小卡。也可复制问题，自行发给 Devin。 |
+| Ask a question · 追问一句 | 先输入问题或选择一个具体话题，再点 **预览提问**。编辑发送内容，逐次确认后使用本机 Codex 的 ChatGPT 订阅。回答直接回到小卡。也可复制问题，自行发给 Devin。 |
 
 **Your choice.** New installs start with no saved interests. Alerts, idle invitations and use of project names and task titles are separate opt-ins. Suggestions run locally. Each question you send to Codex uses your existing subscription. No API key is required. The two cards above use sample tasks and interests.
 
 **Devin usage** can time out after a macOS launch. Check the last refresh time and use **Task alerts → Settings → Check connections** or `/usage` in Devin. Task alerts work independently.
 
-[等候小聊、权限与用量说明](docs/mac-ai-wait.md) · [Release notes · 3.12.0 更新记录](docs/releases/v3.12.0.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.12.0/SHA256SUMS.txt)
+[等候小聊、权限与用量说明](docs/mac-ai-wait.md) · [Release notes · 3.13.0 更新记录](docs/releases/v3.13.0.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.13.0/SHA256SUMS.txt)
 
 ## Continue on iPhone · 在手机上接着专注
 
@@ -123,7 +123,7 @@ Start on Mac and pause on iPhone. On a trusted Wi-Fi network, choose **Paw menu 
 
 Mac 端打开 **爪印 → 更多 → 连接 iPhone**，在 iPhone 的 **连接 Mac** 中输入匹配码。连上后可以接着计时、查看相片和补写进展。手机原有资料单独保留。[配对与断开连接](docs/nearby-sync.md) · [iPhone 使用指南](docs/phone-focus.md)
 
-The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.12.0/FocusGarden-3.12.0-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
+The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.13.0/FocusGarden-3.13.0-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
 
 ## Morning coffee · 来杯咖啡
 
@@ -209,11 +209,11 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.12.0/FocusGarden-3.12.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.13.0/FocusGarden-3.13.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Focus for 25 min** or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.12.0/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.13.0/SHA256SUMS.txt).
 
 ## Daily paw prints
 
@@ -307,7 +307,11 @@ Tests/check_nearby.sh
 python3 -m unittest discover -s Tests -p 'test_server*.py' -v
 ```
 
-The Mac suite runs an isolated client, checks the clock and companion, drives native controls in both languages, times a real 30-second session and builds a universal release. See the [3.3 verification notes](docs/daily-paws.md#verification).
+The Mac suite runs an isolated client, checks the clock and companion, drives native controls in both languages, times a real 30-second session and builds a universal release. The menu stress test mounts and releases 300 offscreen panels across 30 sessions. Set `GARDEN_IDLE_SECONDS=300` when running `Tests/check_mac.sh` to add five minutes of idle sampling. See `residency.log` in the reported artifacts directory for live view counts and physical footprint in MiB.
+
+For an all-day check, measure the signed app separately. Use a new named library first. Repeat with task and allowance alerts enabled and include GardenStatus and its Codex children in the total. Compare the same settings and display state over time. Menus alone do not exercise those processes.
+
+See the [3.3 verification notes](docs/daily-paws.md#verification).
 
 ### Data and optional sync
 
@@ -315,7 +319,7 @@ The client saves sessions, notes, queued changes and original images locally. Pa
 
 [iPhone 使用指南](docs/phone-focus.md) · 本地开发版可直接开始 25 分钟专注、接续正计时和补写进展。
 
-**Mac 3.12.0 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → More → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
+**Mac 3.13.0 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → More → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
 
 **Optional development server.** For a separate Python and SQLite experiment, use this checkout's mock profile and a new named client library.
 
