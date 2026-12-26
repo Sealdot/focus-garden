@@ -11,25 +11,51 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.9.0/FocusGarden-3.9.0-Mac.zip">Download 3.9.0 · 下载 Mac 版</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.9.0">What's new · 版本说明</a>
-  · <a href="docs/focus-companion.md">中文使用指南</a>
-  · <a href="#install-on-mac">Install</a>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.10.0/FocusGarden-3.10.0-Mac.zip">Mac 3.10.0 · 下载</a></strong>
+  · <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.10.0/FocusGarden-Windows-1.4.0-win-x64.zip">Windows 1.4.0 x64 · 下载</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.10.0">Release notes · 版本说明</a><br>
+  <a href="docs/focus-companion.md">Mac 使用指南</a>
+  · <a href="Windows/README.md">Windows 使用与构建</a>
+  · <a href="#install-on-mac">Install on Mac</a>
   · <a href="#build-locally">Build from source</a>
 </p>
 
-<p align="center">3.9.0 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Offline focus timer</p>
+## Start from the paw · 点爪印就能开始
+
+点 Mac 菜单栏或 Windows 任务栏通知区域的爪印。任务可以留空，点 **开始专注 25 分钟** 即可计时。**改时长** 只改变本轮选择。计时中可以暂停、继续或提前结束。收起小卡和隐藏栗子都不会停表。今天专注了多久在底部，记录、外观和设置都在 **更多**。
 
 <p align="center">
-  <a href="Windows/README.md">Windows developer handoff · Windows 开发交接包</a><br>
-  <sub>Source references and test cases only · Windows 版待开发，暂无安装包</sub>
+  <img src="docs/screenshots/paw/mac-home.png" width="318" alt="Mac 菜单栏首屏，开始专注、改时长和更多">
+  <img src="docs/screenshots/paw/windows-home.png" width="318" alt="Windows 托盘首屏，开始专注、改时长和更多">
 </p>
 
-## While AI works · 等 AI 的时候
+**Mac · macOS 14+, Apple silicon and Intel** · **Windows · x64 preview**
+
+Both apps work offline in English and Simplified Chinese. Choose **Duration** to change the next session, then press the focus button. Close the card to keep working. Select **More** for records, desktop controls and settings.
+
+**Windows** · 解压整个 ZIP，保留所有文件，运行 **FocusGarden.Windows.exe**。本版支持本机专注、记录和桌宠。首次运行可能遇到系统对未签名应用的提示。Windows 暂未接入 AI、电脑提醒或手机连接。查看 [Windows 测试与已知限制](Windows/STATUS.md)。
+
+Windows 用户更新前请先退出旧版，备份并复制 **Data** 到新程序旁。下方两张图使用隔离样例数据，展示「更多」和计时中可填写的手记。
+
+<p align="center">
+  <img src="docs/screenshots/paw/windows-more.png" width="295" alt="Windows 上依次进入我的记录、栗子和桌面、设置">
+  <img src="docs/screenshots/paw/windows-focus.png" width="295" alt="Windows 专注中，可以暂停、结束或写手记">
+</p>
+
+## While AI works on Mac · 在 Mac 上等 AI
+
+**专注和等待各自计时。** 点 **等 AI 时陪我**，专注不会暂停。点 **详情** 记下验收时要看的地方，或选一轮 Codex 任务。**不等了** 只结束等待。**暂停提醒** 保留爪印标记。
+
+**照看电脑** 在 **更多 → 栗子能帮你的事** 里，默认关闭。打开后，电脑持续繁忙时，时景会减少动画并在方便时提示你。可自己查看原因，或先编辑摘要再问 Codex。时景不会删除文件、结束进程或自动安排 AI 任务。[本机检查与授权说明](docs/mac-ai-wait.md#照看电脑)
+
+<p align="center">
+  <img src="docs/screenshots/paw/mac-help.png" width="294" alt="分别选择任务提醒、和栗子聊聊或照看电脑">
+  <img src="docs/screenshots/paw/mac-concurrent.png" width="294" alt="同时专注和等待，停止等待不影响专注">
+</p>
 
 **Try it offline.** Open the paw menu and choose **Wait for AI**. Write down one thing you want to check when the result arrives. For example, “Can I still find a pending request after closing the bubble?” You can return to that note when you review the work.
 
-**想让栗子主动报信？** 点 **菜单栏爪印 → 自动报信**，选择本机的 Codex 或 Devin Local。之后照常交代任务，不必逐条选择。点气泡就能查看回执和留给自己的检查项。待确认提醒、额度提醒和登录启动可以分别开启。
+**想让栗子主动提醒你？** 点 **爪印 → 更多 → 栗子能帮你的事 → 任务提醒**，选择本机的 Codex 或 Devin Local。之后照常交代任务，不必逐条选择。点气泡就能查看更新和留给自己的检查项。待确认提醒、额度提醒和登录启动可以分别开启。
 
 <p align="center">
   <img src="docs/screenshots/waiting/project.png" width="310" alt="栗子根据示例任务提出一个可以留到验收的问题">
@@ -38,24 +64,24 @@
 
 | What you want · 想做什么 | Where to start · 从哪里开始 |
 | --- | --- |
-| Watch a task · 任务报信 | **Paw menu → Auto alerts**. Follow recent local Codex or Devin tasks. Approval alerts require a separate opt-in to install hooks. |
+| Watch a task · 任务提醒 | **More → How Chestnut can help → Task alerts**. Follow recent local Codex or Devin tasks. Approval alerts require a separate opt-in to install hooks. |
 | Take a short break · 换换脑子 | **和栗子聊聊 → 偏好**。写下一个兴趣，或允许栗子在等待时主动问一句。同一批任务只邀请一次，忽略后不追问。 |
 | Review a result · 留到验收 | **Talk to Chestnut → Project**. Save a check for this task or remember it for the next time you work on this project. |
 | Ask a question · 追问一句 | **问 Codex · 先预览**。编辑发送内容，逐次确认后使用本机 Codex 的 ChatGPT 订阅。回答直接回到小卡。也可复制问题，自行发给 Devin。 |
 
 **Your choice.** New installs start with no saved interests. Alerts, idle invitations and use of project names and task titles are separate opt-ins. Suggestions run locally. Each question you send to Codex uses your existing subscription. No API key is required. The two cards above use sample tasks and interests.
 
-**Devin usage** can time out after a macOS launch. Check the last refresh time and use **Auto alerts → Settings → Check connections** or `/usage` in Devin. Task alerts work independently.
+**Devin usage** can time out after a macOS launch. Check the last refresh time and use **Task alerts → Settings → Check connections** or `/usage` in Devin. Task alerts work independently.
 
-[等候小聊、权限与用量说明](docs/mac-ai-wait.md) · [Release notes · 3.9.0 更新记录](docs/releases/v3.9.0.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.9.0/SHA256SUMS.txt)
+[等候小聊、权限与用量说明](docs/mac-ai-wait.md) · [Release notes · 3.10.0 更新记录](docs/releases/v3.10.0.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.10.0/SHA256SUMS.txt)
 
 ## Continue on iPhone · 在手机上接着专注
 
-Start on Mac and pause on iPhone. On a trusted Wi-Fi network, choose **Paw menu → Connect iPhone** on the Mac and enter the six digits on your phone. Pairing is optional. The Mac app works on its own.
+Start on Mac and pause on iPhone. On a trusted Wi-Fi network, choose **Paw menu → More → Connect iPhone** on the Mac and enter the six digits on your phone. Pairing is optional. The Mac app works on its own.
 
-Mac 端打开 **爪印 → 连接手机**，在 iPhone 的 **连接 Mac** 中输入匹配码。连上后可以接着计时、查看相片和补写进展。手机原有资料单独保留。[配对与断开连接](docs/nearby-sync.md) · [iPhone 使用指南](docs/phone-focus.md)
+Mac 端打开 **爪印 → 更多 → 连接手机**，在 iPhone 的 **连接 Mac** 中输入匹配码。连上后可以接着计时、查看相片和补写进展。手机原有资料单独保留。[配对与断开连接](docs/nearby-sync.md) · [iPhone 使用指南](docs/phone-focus.md)
 
-The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.9.0/FocusGarden-3.9.0-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
+The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.10.0/FocusGarden-3.10.0-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
 
 ## Morning coffee · 来杯咖啡
 
@@ -63,7 +89,7 @@ The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.9.0/F
 
 Click the empty cup beside the cat and choose **Brew coffee**. The kettle pours, the cream settles and the steam fades. The first cup of the morning gets a stretch and a greeting.
 
-**Coffee follows the clock.** Choose 30, 60 or 90 minutes in the [paw menu](docs/screenshots/companion/coffee/menu-en.png). The default is 60. Changes apply to the next cup. Sleep, breaks and pauses all count. Once the cup is empty, choose **Brew again**.
+**Coffee follows the clock.** Choose 30, 60 or 90 minutes in **More → Chestnut & desktop**. The default is 60. Changes apply to the next cup. Sleep, breaks and pauses all count. Once the cup is empty, choose **Brew again**.
 
 **Focus lights the saucer.** Start a 25-minute session with a fresh coffee. When the fourth mark lights, the cup still has more than half its coffee. The animation speeds up the hour.
 
@@ -75,11 +101,11 @@ Click the empty cup beside the cat and choose **Brew coffee**. The kettle pours,
 
 <img src="docs/screenshots/companion/listening.gif" align="right" width="250" alt="The cat wears mint headphones as pixel notes float by, sitting during desk work and lying down during focus">
 
-Open **paw menu → gear → Environment**. The cat puts on headphones during sustained playback from supported music apps. During a call it slips away and the timer keeps running. Choose **Show for this call** to bring it back early. Both features start on. You can turn them off separately.
+Open **More → Settings → Focus preferences → Environment**. The cat puts on headphones during sustained playback from supported music apps. During a call it slips away and the timer keeps running. Choose **Show for this call** to bring it back early. Both features start on. You can turn them off separately.
 
 The app checks local audio stream activity, without recording sound or reading track or page titles. Add a running player or calling app if yours is missing. Browser music is optional because videos also count. Calls without an active microphone may go undetected. Voice messages and apps that keep streams open may trigger the effect.
 
-**菜单栏爪印 → 齿轮 → 环境感知**。听歌时猫咪戴上耳机，开会时暂时隐藏。工作和专注时都能用。[如何添加应用、识别网页音乐和控制会议隐藏](docs/focus-companion.md#环境感知)。
+**菜单栏爪印 → 更多 → 设置 → 专注与陪伴设置 → 环境感知**。听歌时猫咪戴上耳机，开会时暂时隐藏。工作和专注时都能用。[如何添加应用、识别网页音乐和控制会议隐藏](docs/focus-companion.md#环境感知)。
 
 <br clear="right">
 
@@ -89,19 +115,19 @@ The app checks local audio stream activity, without recording sound or reading t
 
 ## Local skies · 桌宠天气与月相
 
-**Paw menu → Style → Local weather** follows your approximate location after you allow access. Only the Sun appears during daylight. At sunset the Moon takes its place. When below the horizon, it stays low in the scene to show the phase. Distance changes the size of each disk slightly, and the illuminated part of the Moon changes through the month. The picture above uses a sample location and simulated weather on different wallpapers.
+**More → Chestnut & desktop → Change appearance → Local weather** follows your approximate location after you allow access. Only the Sun appears during daylight. At sunset the Moon takes its place. When below the horizon, it stays low in the scene to show the phase. Distance changes the size of each disk slightly, and the illuminated part of the Moon changes through the month. The picture above uses a sample location and simulated weather on different wallpapers.
 
 **Local weather is off by default.** When enabled, the Mac sends coordinates rounded to 0.1° to [Open-Meteo](https://open-meteo.com/) about every 20 minutes while the pet is shown. The app keeps coordinates in memory only. Weather data is adapted into pixel art under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the provider’s [terms and privacy information](https://open-meteo.com/en/terms) for logging and non-commercial API use.
 
 Without location, the sky follows the local clock and the Moon still follows the date. **Day & night** starts on. Turning it off also switches off weather. Low Power Mode and Reduce Motion freeze the animation while positions continue to update.
 
-点击[爪印 → 装扮 → 本地天气](docs/screenshots/companion/local-sky-settings.png)，允许定位后即可看到当地天空。白天看太阳，夜晚看月亮，月相随日期变化。天气默认关闭，未授权时仍可离线使用。[查看更新频率、隐私和使用说明](docs/focus-companion.md#桌宠天气与月相)。
+点击**更多 → 栗子和桌面 → 换个样子 → 本地天气**，允许定位后即可看到当地天空。白天看太阳，夜晚看月亮，月相随日期变化。天气默认关闭，未授权时仍可离线使用。[查看更新频率、隐私和使用说明](docs/focus-companion.md#桌宠天气与月相)。
 
 ## Choose where the cat appears · 显示范围
 
 <img src="docs/screenshots/companion/display-scope-en.png" align="right" width="254" alt="Focus settings with All desktops selected">
 
-Open the **paw menu → gear → Display scope** or right-click the cat and choose **Display scope**. The choice stays on this Mac.
+Open the **More → Settings → Focus preferences → Display scope** or right-click the cat and choose **Display scope**. The choice stays on this Mac.
 
 - **This desktop** is the default. Choose it again on another desktop to move the cat there. On launch, the cat uses the current desktop.
 - **All desktops** keeps one cat in the same screen position across Spaces.
@@ -111,19 +137,19 @@ Drag the cat to choose its relative position across screens. The cat remembers t
 
 Tracking stops while the cat is hidden. This feature uses only the pointer position and display layout. Full-screen visibility depends on macOS and the app.
 
-从**菜单栏爪印 → 齿轮 → 显示范围**选择「跟随当前屏幕」。同屏打开或缩放应用时，猫咪留在原位。鼠标移到另一屏停留约半秒，猫咪就会跟过去。[查看中文图解](docs/focus-companion.md#桌宠显示范围)。
+从**菜单栏爪印 → 更多 → 设置 → 专注与陪伴设置 → 显示范围**选择「跟随当前屏幕」。同屏打开或缩放应用时，猫咪留在原位。鼠标移到另一屏停留约半秒，猫咪就会跟过去。[查看中文图解](docs/focus-companion.md#桌宠显示范围)。
 
 <br clear="right">
 
 ## Pick up the last paragraph
 
 <p align="center">
-  <img src="docs/screenshots/companion/continue.png" width="246" alt="Continue brings back the last paragraph. The personal default is 25 minutes and the previous session was 15 minutes.">
+  <img src="docs/screenshots/paw/mac-home-en.png" width="246" alt="Focus Garden on Mac with an optional task and a 25-minute start button">
   &nbsp;
   <img src="docs/screenshots/companion/calendar.png" width="442" alt="Four paw prints at 100 minutes. Fifteen minutes writing a summary and ten finishing the last paragraph contributed the fourth print.">
 </p>
 
-You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself one line, “Write the last paragraph.” Next time, click **Continue** and **Count up**. Finish in ten minutes and those two short sessions earn a paw print together. The calendar keeps both the effort and the result.
+You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself one line, “Write the last paragraph.” Next time, select the recent task in the input field and choose **Duration → Count up until I stop**, then **Start stopwatch**. Finish in ten minutes and those two short sessions earn a paw print together. The calendar keeps both the effort and the result.
 
 <img src="docs/screenshots/companion/check-in.png" width="232" align="right" alt="A single focus check-in offers Refocus, Allow here and Pause">
 
@@ -141,15 +167,15 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.9.0/FocusGarden-3.9.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.10.0/FocusGarden-3.10.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
-3. Choose **Start** for 25 minutes or **Duration** for another length. You can work offline without an account or project setup.
+3. Choose **Focus for 25 min** or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.9.0/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.10.0/SHA256SUMS.txt).
 
 ## Daily paw prints
 
-**See today’s progress.** The idle menu bar shows a paw and your saved time. A running timer takes priority. Choose **Desktop → Icon only when idle** to hide the total.
+**See today’s progress.** The idle menu bar shows a paw and your saved time. A running timer takes priority. Choose **More → Chestnut & desktop → Desktop → Icon only when idle** to hide the total.
 
 **Fill the mat together.** Every 25 minutes of saved focus earns a print, even across shorter sessions. The cat gets a cookie at 50 minutes, a cushion at 75 and a blanket at 100. Additional minutes keep counting. Select **Paw calendar** to revisit any day or view the week.
 
@@ -159,7 +185,7 @@ This build is locally signed and has no Apple notarization. macOS may block the 
 
 ## Working in Studio
 
-**One click from the menu to Studio.** Choosing **Open Studio** closes the menu and brings back the same window, including when it was minimized. The menu opens again on the next click.
+**Open Studio from the paw.** Choosing **More → My sessions → Open Studio** closes the menu and brings back the same window, including when it was minimized. The menu opens again on the next click.
 
 **Focus and history.** Studio opens on **Focus**. Before starting, click the project name at the bottom to switch projects or create one. Click the digits to change the timer and add a task if you like. **History** automatically records time spent, excluding pauses. End early and those minutes still count. Open any session to write a note or plan your next step.
 
@@ -184,9 +210,9 @@ Each quarter of a countdown lights a mark on the saucer. Pausing holds the light
 
 <img src="docs/screenshots/style.png" align="right" width="252" alt="Style panel with the calico coat, mint cup, flower and a locked star">
 
-In **This desktop** or **All desktops**, drag the cat to any connected display to save its position. If the pointer passes through it, choose **Paw menu → Click-through → Disable click-through** first.
+In **This desktop** or **All desktops**, drag the cat to any connected display to save its position. If the pointer passes through it, choose **Paw menu → Enable clicks** first.
 
-Choose **Style** in the paw menu to change your cat’s name, coat, cup or charm. These choices stay on your Mac. Saved photos keep their original look.
+Choose **More → Chestnut & desktop → Change appearance** to change your cat’s name, coat, cup or charm. These choices stay on your Mac. Saved photos keep their original look.
 
 Your plant grows and charms unlock as you accumulate focus time, even on days you finish early. Reading counts just as much as typing.
 
@@ -205,13 +231,15 @@ Your plant grows and charms unlock as you accumulate focus time, even on days yo
 | Click the cat to pet it | Heart button or ⌘P |
 | Click an empty cup and choose Brew coffee | Brew coffee and the duration menu |
 | Click the cup to check time | Check cup or ⌘I |
-| Right-click to hide or enable click-through | Use the desktop menu to show the pet or turn off click-through |
+| Right-click to hide or enable click-through | Use **Bring Chestnut back** or **Enable clicks** on the home page |
 | Drag the artwork or pinch to scale | Choose a size between 50% and 200% |
 | Work or rest with the menu closed | Pause, resume, stop early, skip rest or repeat a duration |
 
-The shortcuts work while the paw menu is open. The app reads elapsed time since input for its idle pose. It does not need the contents of your keystrokes. There is no requirement to install a keyboard monitor.
+The shortcuts work in **More → Chestnut & desktop**. The app reads elapsed time since input for its idle pose. It does not need the contents of your keystrokes. There is no requirement to install a keyboard monitor.
 
 ## Build locally
+
+For Windows, follow the [Windows build and test guide](Windows/README.md). The steps below build the Apple clients.
 
 Use a Mac with full Xcode, its command-line tools and Python 3. The Xcode project is included. XcodeGen is only needed to regenerate it after editing [project.yml](project.yml).
 
@@ -243,7 +271,7 @@ The client saves sessions, notes, queued changes and original images locally. Pa
 
 [iPhone 使用指南](docs/phone-focus.md) · 本地开发版可直接开始 25 分钟专注、接续正计时和补写进展。
 
-**Mac 3.9.0 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
+**Mac 3.10.0 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → More → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
 
 **Optional development server.** For a separate Python and SQLite experiment, use this checkout's mock profile and a new named client library.
 
