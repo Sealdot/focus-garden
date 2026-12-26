@@ -239,32 +239,38 @@ struct ProjectSettings: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: GardenSpace.related) {
-                HStack {
-                    Text(tr("项目设置", "Project settings")).font(.gardenTitle)
-                    Spacer()
-                    Button {
-                        draft.persist(in: studio, projectID: projectID)
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill").font(.title3)
-                            .frame(minWidth: GardenSurface.standard.tapHeight, minHeight: GardenSurface.standard.tapHeight).contentShape(Rectangle())
-                    }.buttonStyle(.plain).foregroundStyle(Color.muted).accessibilityLabel(tr("关闭", "Close"))
-                }
-                let scopes = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: GardenSpace.label))
-                    : AnyLayout(HStackLayout(spacing: GardenSpace.label))
-                scopes {
-                    scopeButton(false, title: tr("这个项目", "This project"))
-                    scopeButton(true, title: tr("个人默认", "My defaults"))
-                }
-                Text(personal ? tr("应用于新项目及仍沿用个人默认的设置。", "Applies to new projects and inherited settings.") : tr("\(scopeText) · 应用于之后开始的专注。", "\(scopeText) · Applies to future sessions."))
-                    .font(.gardenMeta).foregroundStyle(Color.muted)
-            }.padding(.horizontal, GardenSurface.standard.pageInset).padding(.bottom, GardenSpace.group)
+            HStack {
+                Text(tr("项目设置", "Project settings")).font(.gardenTitle)
+                Spacer()
+                Button {
+                    draft.persist(in: studio, projectID: projectID)
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill").font(.title3)
+                        .frame(minWidth: GardenSurface.standard.tapHeight, minHeight: GardenSurface.standard.tapHeight).contentShape(Rectangle())
+                }.buttonStyle(.plain).foregroundStyle(Color.muted).accessibilityLabel(tr("关闭", "Close"))
+            }
+            .padding(.horizontal, GardenSurface.standard.pageInset)
+            .padding(.top, GardenSpace.group)
+            .padding(.bottom, GardenSpace.related)
             Separator()
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(alignment: .leading, spacing: GardenSpace.section) {
+                        // Let large scope labels and explanations scroll with the form.
+                        VStack(alignment: .leading, spacing: GardenSpace.related) {
+                            let scopes = typeSize.isAccessibilitySize
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: GardenSpace.related))
+                                : AnyLayout(HStackLayout(spacing: GardenSpace.related))
+                            scopes {
+                                scopeButton(false, title: tr("这个项目", "This project"))
+                                scopeButton(true, title: tr("个人默认", "My defaults"))
+                            }
+                            Text(personal ? tr("用于新项目和沿用默认值的设置。", "Applies to new projects and inherited settings.") :
+                                tr("\(scopeText) · 下次专注生效", "\(scopeText) · Applies to future sessions."))
+                                .font(.gardenMeta).foregroundStyle(Color.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         Text(tr("专注习惯", "Focus preferences")).font(.gardenSection)
                         durationControl
                         policy(tr("收工音效", "End sound"), $draft.preset.sound, inherited: inherited.sound ?? false)
@@ -318,9 +324,13 @@ struct ProjectSettings: View {
                 if !message.isEmpty {
                     Text(uiMessage(message)).font(.gardenMeta).foregroundStyle(Color.terra)
                 }
-                ViewThatFits(in: .horizontal) {
-                    HStack { status; Spacer(minLength: 16); saveButton.fixedSize(horizontal: true, vertical: false) }
-                    VStack(alignment: .leading, spacing: GardenSpace.label) { status; saveButton }
+                if typeSize.isAccessibilitySize {
+                    saveButton
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack { status; Spacer(minLength: GardenSpace.section); saveButton.fixedSize(horizontal: true, vertical: false) }
+                        VStack(alignment: .leading, spacing: GardenSpace.label) { status; saveButton }
+                    }
                 }
             }.padding(.horizontal, GardenSurface.standard.pageInset).padding(.vertical, GardenSpace.related)
         }
@@ -346,7 +356,10 @@ struct ProjectSettings: View {
             personal = value
             load()
         } label: {
-            Text(title).font(.gardenLink).padding(.horizontal, GardenSpace.group).frame(minHeight: GardenSurface.standard.controlHeight)
+            Text(title).font(.gardenLink)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, GardenSpace.group).padding(.vertical, GardenSpace.related)
+                .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, minHeight: GardenSurface.standard.controlHeight)
                 .foregroundStyle(selected ? Color.white : Color.ink)
                 .background(selected ? Color.moss : Color.white, in: Capsule())
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
@@ -411,6 +424,7 @@ struct ProjectSettings: View {
                         }
                     }
                 }.disabled(studio.projects.count < 2)
+                    .frame(minHeight: GardenSurface.standard.tapHeight)
             }
             Button(tr("恢复默认值", "Reset defaults")) {
                 draft.preset = StudioPreset()
@@ -418,18 +432,23 @@ struct ProjectSettings: View {
                 draft.cat = personal ? "栗子" : (studio.personalProject?.cat ?? "栗子")
                 draft.coat = personal ? .honey : (studio.personalProject?.coat ?? .honey)
             }
+            .frame(minHeight: GardenSurface.standard.tapHeight)
         }.font(.gardenDetail)
     }
 
     private var status: some View {
-        Text(dirty ? tr("有未保存更改", "Unsaved changes") : tr("无未保存更改", "No changes")).font(.gardenDetail).foregroundStyle(Color.muted)
-            .fixedSize(horizontal: true, vertical: false)
+        Text(dirty ? tr("有未保存更改", "Unsaved changes") : tr("无未保存更改", "No changes"))
+            .font(.gardenDetail).foregroundStyle(Color.muted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var saveButton: some View {
-        Button(personal ? tr("保存为个人默认", "Save my defaults") : tr("保存到本项目", "Save to project")) { save() }
+        let title = personal ? tr("保存为个人默认", "Save my defaults") : tr("保存到本项目", "Save to project")
+        return Button(typeSize.isAccessibilitySize ? tr("保存", "Save") : title) { save() }
             .buttonStyle(ActionStyle())
-            .disabled(!loaded || !dirty || !valid).fixedSize(horizontal: true, vertical: false)
+            .disabled(!loaded || !dirty || !valid)
+            .accessibilityLabel(title)
+            .accessibilityIdentifier("project.save")
     }
     private var durationControl: some View {
         VStack(alignment: .leading, spacing: GardenSpace.label) {
@@ -437,7 +456,7 @@ struct ProjectSettings: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: GardenSpace.related))
                 : AnyLayout(HStackLayout(alignment: .bottom, spacing: GardenSpace.related))
             controls {
-                StudioField(label: tr("默认时长（分钟）", "Focus length (minutes)"), prompt: inheritance + " · " + uiDuration(inherited.seconds ?? 1500),
+                StudioField(label: tr("默认时长（分钟）", "Focus length (minutes)"), prompt: (typeSize.isAccessibilitySize ? "" : inheritance + " · ") + uiDuration(inherited.seconds ?? 1500),
                             value: $draft.durationText)
                     #if os(iOS)
                     .keyboardType(.numbersAndPunctuation)

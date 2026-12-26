@@ -95,10 +95,18 @@ final class PhoneExperienceTests: XCTestCase {
         press("phone.pause", in: app)
         press("phone.settings", in: app)
         XCTAssertTrue(app.buttons["这个项目"].waitForExistence(timeout: 4))
-        XCTAssertGreaterThanOrEqual(app.buttons["这个项目"].frame.height, 44)
-        shot(app, "31-project-prefs")
-        press("个人默认", in: app)
-        shot(app, "32-defaults")
+        for (scope, name) in [("这个项目", "31-project-prefs"), ("个人默认", "32-defaults")] {
+            if scope == "个人默认" { press(scope, in: app) }
+            XCTAssertTrue(app.buttons[scope].isSelected)
+            for id in ["这个项目", "个人默认", "关闭", "project.save"] {
+                let frame = app.buttons[id].firstMatch.frame
+                XCTAssertGreaterThanOrEqual(frame.height, 44, id)
+                XCTAssertGreaterThanOrEqual(frame.minX, app.frame.minX + 15, id)
+                XCTAssertLessThanOrEqual(frame.maxX, app.frame.maxX - 15, id)
+            }
+            XCTAssertFalse(app.buttons["这个项目"].frame.intersects(app.buttons["个人默认"].frame))
+            shot(app, name)
+        }
         press("关闭", in: app)
         XCTAssertTrue(app.buttons["phone.pause"].waitForExistence(timeout: 4))
         XCTAssertEqual(app.staticTexts["phone.mode"].label, "倒计时 · 已暂停")

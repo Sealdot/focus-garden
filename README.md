@@ -275,6 +275,8 @@ The shortcuts work in **More → Chestnut & desktop**. The app reads elapsed tim
 
 For Windows, follow the [Windows build and test guide](Windows/README.md). The steps below build the Apple clients.
 
+The [Mac and iPhone design guide · 双端设计规范](docs/design-system.md) lists the shared type, color and control rules. Run `python3 Tests/design_contract.py` to check them before rendering the native views.
+
 Use a Mac with full Xcode, its command-line tools and Python 3. The Xcode project is included. XcodeGen is only needed to regenerate it after editing [project.yml](project.yml).
 
 ```sh
