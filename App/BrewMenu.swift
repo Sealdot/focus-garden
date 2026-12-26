@@ -105,14 +105,15 @@ private struct MenuWindowProbe: NSViewRepresentable {
 }
 
 enum PawPage: String {
-    case home, more, duration, todos, records, desktop, help, settings, preferences, care, quit
+    case home, more, duration, todos, records, desktop, help, settings, preferences, care, volume, volumeRules, volumeHistory, quit
 
     var parent: Self {
         switch self {
         case .home, .duration, .todos, .more: return .home
         case .preferences, .quit: return .settings
         case .care: return .help
-        case .records, .desktop, .help, .settings: return .more
+        case .volumeRules, .volumeHistory: return .volume
+        case .records, .desktop, .help, .settings, .volume: return .more
         }
     }
 
@@ -128,6 +129,9 @@ enum PawPage: String {
         case .settings: return tr("设置", "Settings")
         case .preferences: return tr("专注与陪伴", "Focus & companion")
         case .care: return tr("照看电脑", "Computer care")
+        case .volume: return tr("音量保护", "Volume protection")
+        case .volumeRules: return tr("应用与设备规则", "App & output rules")
+        case .volumeHistory: return tr("最近的调整", "Recent changes")
         case .quit: return tr("退出时景", "Quit Focus Garden")
         }
     }
@@ -263,6 +267,7 @@ struct MenuContent: View {
     @ObservedObject private var waiting = WaitingGuide.shared
     @ObservedObject private var startup = MacStartup.shared
     @ObservedObject private var care = ComputerCare.shared
+    @ObservedObject private var volume = VolumeCare.shared
     @State private var route = PawPage.home
     @State private var returnPage = PawPage.home
     @State private var draft = FocusDraft()
@@ -366,7 +371,13 @@ struct MenuContent: View {
     }
 
     private var navigation: some View {
-        PawHeader(title: route.title, identifier: "menu.back", back: back) { }
+        PawHeader(title: route.title, identifier: "menu.back", back: back) {
+            if route == .volume {
+                Toggle(route.title, isOn: Binding(get: { volume.settings.enabled },
+                    set: { on in volume.change { $0.enabled = on } }))
+                    .labelsHidden().toggleStyle(.switch).accessibilityIdentifier("volume.enabled")
+            }
+        }
     }
 
     private var restorePet: Bool { companion.meetingHidden || companion.petHidden || companion.mouseThrough }
@@ -521,6 +532,7 @@ struct MenuContent: View {
             entry(.records, "clock")
             entry(.desktop, "pawprint")
             entry(.help, "bell")
+            entry(.volume, "speaker.wave.2", volume.settings.enabled ? volume.status : nil)
             if studio.data.identity == nil {
                 row(studio.data.nearby == nil ? tr("连接 iPhone", "Connect iPhone") : tr("我的 iPhone", "My iPhone"),
                     "iphone", nil, id: "menu.nearby") { companion.openNearby() }
@@ -551,6 +563,8 @@ struct MenuContent: View {
             entry(.care, "desktopcomputer", care.enabled ? care.headline : nil)
         case .care:
             CarePanel(care: care)
+        case .volume, .volumeRules, .volumeHistory:
+            VolumePanel(care: volume, page: route) { route = $0 }
         case .settings:
             HStack { Text(tr("语言", "Language")); Spacer(); LanguagePicker() }
             StartupControl()
@@ -576,6 +590,10 @@ struct MenuContent: View {
                 Text(tr("本轮等待、临时纸条和没发出的草稿会清除。AI 任务仍会继续。",
                         "Unsaved notes, drafts and this wait will be cleared. AI tasks keep running."))
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if volume.settings.enabled {
+                Text(tr("退出后会停止音量保护，音量和静音状态保持不变。", "Quitting stops volume protection and leaves volume and mute unchanged."))
+                    .foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
             }
             Text(tr("退出会关闭桌宠和提醒。",
                     "Quitting turns off the pet and alerts."))

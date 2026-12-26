@@ -23,7 +23,10 @@ import SwiftUI
     }
 
     static func hasOtherPet(own: String, running: Set<String>) -> Bool {
-        let family: Set<String> = ["studio.shijing.focusgarden", "studio.shijing.focusgarden.waitpreview"]
+        let family: Set<String> = [
+            "studio.shijing.focusgarden", "studio.shijing.focusgarden.waitpreview",
+            "studio.shijing.focusgarden.volumepreview"
+        ]
         return family.contains(own) && !family.subtracting([own]).isDisjoint(with: running)
     }
 

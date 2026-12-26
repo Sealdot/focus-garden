@@ -104,6 +104,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             CoffeeBreak.shared.attach(studio)
             #if !ACCEPTANCE
             MacStartup.shared.start()
+            VolumeCare.shared.start()
             #endif
             DesktopCompanion.shared.attach(studio)
             FocusGuide.shared.attach(studio)
@@ -114,6 +115,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             WaitingGuide.shared.start(studio)
         }
     }
+    func applicationWillTerminate(_ notification: Notification) { VolumeCare.shared.stop() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 

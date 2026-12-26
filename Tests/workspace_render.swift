@@ -447,6 +447,25 @@ import SwiftUI
             try press("menu.more", in: entry)
             try check((try? button("menu.todos", in: entry)) == nil, "Duplicate to-do entry in More")
             try shot(entry, "paw-more-zh")
+            // The acceptance host never starts VolumeCare. Drive the real settings
+            // controls against qa defaults without binding a real output device.
+            let volume = VolumeCare.shared
+            try press("menu.volume", in: entry)
+            try check(!volume.settings.enabled && volume.report == nil, "Opening volume must not enable it")
+            try toggleFirstSwitch("volume.enabled", in: entry)
+            try check(volume.settings.enabled && volume.report == nil, "Volume opt-in and hardware isolation")
+            try press("menu.volumeRules", in: entry)
+            try check(volume.settings.rules.isEmpty, "Browsing rules must not add any")
+            try press("menu.back", in: entry)
+            try press("menu.volumeHistory", in: entry)
+            try toggleFirstSwitch("volume.notice", in: entry)
+            try check(!volume.settings.showNotice && volume.settings.enabled, "Separate pet notice setting")
+            try press("menu.back", in: entry)
+            try toggleFirstSwitch("volume.enabled", in: entry)
+            try check(!volume.settings.enabled && !taskDesk.muted && !ComputerCare.shared.enabled,
+                      "Disabling volume must leave other settings alone")
+            try press("menu.back", in: entry)
+            print("PASS volume navigation, enable, rules, history, pet hint, disable, return to More")
             try press("menu.settings", in: entry)
             try press("menu.quit", in: entry)
             try press("quit.cancel", in: entry)

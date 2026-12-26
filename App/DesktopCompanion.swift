@@ -173,6 +173,7 @@ struct DesktopPetView: View {
     @ObservedObject private var rest = CoffeeBreak.shared
     @ObservedObject private var coffee = DeskCoffee.shared
     @State private var expiredResponse: Date?
+    @State private var volumeHint: String?
     @State private var stillDate = Date()
     @EnvironmentObject var studio: Studio
     @ObservedObject private var companion = DesktopCompanion.shared
@@ -220,6 +221,7 @@ struct DesktopPetView: View {
         }()
         // A static preview still needs occasional updates as the bodies rise and set.
         let staticSky = style.showDayCycle && visible && !animated
+        let audioNotice = isPreview || desk.muted || companion.meetingHidden ? nil : volumeHint
         TimelineView(.animation(minimumInterval: lowPower ? 3 : 0.8, paused: !animated)) { tick in
             let date = Date()
             let progress = BrewProgress.read(studio, breakLeft: rest.remaining, at: date)
@@ -261,7 +263,7 @@ struct DesktopPetView: View {
                 let peek = DesktopCompanion.peekLabel(progress, studio: studio)
                 let greeting = coffee.picture.reaction == .morning && !isPreview
                     ? tr("早呀，今天也一起开工吧", "Morning! Let's get started") : nil
-                if let label = companion.peeking ? peek : (isPreview ? message : ((desk.muted ? nil : guide.bubble) ?? message ?? greeting)) {
+                if let label = companion.peeking ? peek : (isPreview ? message : ((desk.muted ? nil : guide.bubble) ?? audioNotice ?? message ?? greeting)) {
                     Text(label)
                         .font(.gardenDetail.weight(.semibold))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
@@ -273,10 +275,11 @@ struct DesktopPetView: View {
             }
             .accessibilityElement()
             .accessibilityLabel(style.name(fallback: studio.personalProject?.cat) + tr("，", ", ") + progress.caption)
-            .accessibilityValue(cup + detail + " · " + day.countText + skyDetail + (listening ? tr(" · 听歌中", " · Listening") : "") + (message.map { " · " + $0 } ?? ""))
+            .accessibilityValue(cup + detail + " · " + day.countText + skyDetail + (listening ? tr(" · 听歌中", " · Listening") : "") + ((audioNotice ?? message).map { " · " + $0 } ?? ""))
         }
         .aspectRatio(PetMetrics.grid.width / PetMetrics.grid.height, contentMode: .fit)
         .background(CompanionVisibilityProbe(visible: $visible))
+        .onReceive(VolumeCare.shared.$hint) { volumeHint = $0 }
         .environment(\.locale, language.locale)
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -826,6 +829,14 @@ final class DesktopCompanion: NSObject, ObservableObject {
         }
         let muted = TaskDesk.shared.muted
         menu.addItem(item(muted ? tr("恢复提醒", "Resume alerts") : tr("暂停提醒", "Mute alerts"), #selector(toggleQuiet)))
+        let volume = VolumeCare.shared
+        if volume.settings.enabled && !volume.otherGuard {
+            let shortcut = volume.settings.pauseUntil == nil
+                ? item(tr("暂停音量保护 15 分钟", "Pause volume protection for 15 min"), #selector(pauseVolume))
+                : item(tr("恢复音量保护", "Resume volume protection"), #selector(resumeVolume))
+            shortcut.identifier = NSUserInterfaceItemIdentifier("volume.shortcut")
+            menu.addItem(shortcut)
+        }
         if meetingHidden {
             menu.addItem(item(meetingOverrideTitle, #selector(menuMeeting)))
         } else if mouseThrough && !petHidden {
@@ -839,6 +850,8 @@ final class DesktopCompanion: NSObject, ObservableObject {
         return menu
     }
 
+    @objc private func pauseVolume() { VolumeCare.shared.pause(minutes: 15) }
+    @objc private func resumeVolume() { VolumeCare.shared.resume() }
     @objc private func toggleQuiet() { TaskDesk.shared.muted.toggle() }
     @objc private func pawSettings() {
         DispatchQueue.main.async { MenuPresentation.shared.showPage?(.settings) }
