@@ -329,7 +329,9 @@ struct MenuContent: View {
         .tint(tint)
         .buttonStyle(.plain)
         .onAppear { rest.refresh(); coffee.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSText.didChangeNotification)) { FocusInput.changed($0) }
         .onDisappear {
+            FocusInput.reset()
             dressing = false
             route = .home
             inbox.visible = false

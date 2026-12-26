@@ -207,9 +207,30 @@ struct OutcomeButtons: View {
 /// A key equivalent can arrive before an input method commits its selection.
 /// Never force an editor to unmark partially composed text.
 @MainActor enum FocusInput {
+    // AppKit can detach the field editor and clear its marked range before
+    // onSubmit runs. Keep the commit guarded for the rest of that event only.
+    private static weak var marked: NSTextView?
+    private static var committing = false
+
+    static func changed(_ notification: Notification) {
+        guard let editor = notification.object as? NSTextView else { return }
+        if editor.hasMarkedText(), let window = editor.window, window === MenuPresentation.shared.window {
+            marked = editor
+        } else if editor === marked {
+            marked = nil
+            committing = true
+            DispatchQueue.main.async { committing = false }
+        }
+    }
+
     static var composing: Bool {
         let responder = MenuPresentation.shared.window?.firstResponder
-        return (responder as? NSTextView)?.hasMarkedText() == true
+        return committing || marked?.hasMarkedText() == true || (responder as? NSTextView)?.hasMarkedText() == true
+    }
+
+    static func reset() {
+        marked = nil
+        committing = false
     }
 }
 

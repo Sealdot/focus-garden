@@ -152,6 +152,68 @@ import SwiftUI
         }
     }
 
+    /// Exercise the actual text fields and the AppKit end-editing path without
+    /// sending events to the desktop or changing the user's input method.
+    static func reviewInput(_ dir: URL) throws {
+        let studio = Studio(directory: dir.appendingPathComponent("input"))
+        studio.networkUp = false
+        let panel = mounted(MenuContent().frame(width: 348).fixedSize(horizontal: false, vertical: true),
+                            studio: studio, width: 348)
+        defer { panel.close() }
+        let root = panel.contentView!
+        func find(_ view: NSView) -> NSView? {
+            if let field = view as? NSTextField, field.isEditable { return field }
+            if let text = view as? NSTextView, text.isEditable { return text }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        func focus() throws -> NSTextView {
+            tick(root)
+            guard !panel.isKeyWindow, !panel.isVisible, let control = find(root), panel.makeFirstResponder(control),
+                  let editor = (panel.firstResponder as? NSTextView) ?? ((control as? NSTextField)?.currentEditor() as? NSTextView)
+            else { throw Failure("No local field editor") }
+            return editor
+        }
+        func enter(_ editor: NSTextView) {
+            editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            tick(root)
+        }
+        func mark(_ text: String) throws -> NSTextView {
+            let editor = try focus()
+            editor.string = ""
+            editor.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0),
+                                 replacementRange: NSRange(location: NSNotFound, length: 0))
+            tick(root)
+            guard editor.hasMarkedText(), FocusInput.composing else { throw Failure("Composition not started") }
+            return editor
+        }
+        func checkInput(_ spelling: String, _ text: String, active: String?) throws {
+            enter(try mark(spelling))
+            guard studio.active?.id == active, studio.todos.isEmpty else { throw Failure("Premature Return") }
+            let editor = try mark(spelling)
+            guard let save = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                    timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                    characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)
+            else { throw Failure("Missing shortcut") }
+            _ = panel.performKeyEquivalent(with: save)
+            tick(root)
+            guard studio.active?.id == active, studio.todos.isEmpty, editor.hasMarkedText()
+            else { throw Failure("Premature Command-Return") }
+            editor.insertText(text, replacementRange: editor.markedRange())
+            tick(root)
+            guard editor.string == text && !FocusInput.composing else { throw Failure("Commit missed") }
+            enter(editor)
+        }
+        try checkInput("zhou", "周报", active: nil)
+        guard let session = studio.active, session.task == "周报", studio.todos.isEmpty else { throw Failure("Start once") }
+        try press("menu.capture", in: panel)
+        enter(try focus())
+        guard studio.active == session, studio.todos.isEmpty else { throw Failure("Empty capture") }
+        try checkInput("yue", "约访谈", active: session.id)
+        guard studio.active == session, studio.todos.map(\.title) == ["约访谈"], !panel.isKeyWindow, !panel.isVisible
+        else { throw Failure("Capture once and keep the timer") }
+        print("PASS native AppKit fields: marked Return and Command-Return, blank capture, Chinese commit and single submit")
+    }
+
     /// Exercise the mounted paw. All edits go to a separate temporary library.
     static func reviewTodos(_ dir: URL, shot: (Host, String) throws -> Void) throws {
         let previousDay = Calendar.current.startOfDay(for: Date()).addingTimeInterval(-14 * 3600)
@@ -482,6 +544,7 @@ import SwiftUI
         try check(!uiEnglish && AppLanguage().choice == .zhHans, "Chinese preference did not persist")
         let taskDesk = TaskDesk.shared
         taskDesk.attach(studio)
+        try reviewInput(dir)
         try reviewTodos(dir, shot: shot)
         let entry = menu()
         do {
