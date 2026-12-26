@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/FocusGarden-3.10.1-Mac.zip">Mac 3.10.1 · 下载</a></strong>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.11.0/FocusGarden-3.11.0-Mac.zip">Mac 3.11.0 · 下载</a></strong>
   · <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/FocusGarden-Windows-1.5.0-win-x64.zip">Windows 1.5.0 x64 · 下载</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.10.1">Release notes · 版本说明</a><br>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.11.0">Release notes · 版本说明</a><br>
   <a href="docs/focus-companion.md">Mac 使用指南</a>
   · <a href="Windows/README.md">Windows 使用与构建</a>
   · <a href="#install-on-mac">Install on Mac</a>
@@ -22,7 +22,7 @@
 
 ## Start from the paw · 点爪印就能开始
 
-点 Mac 菜单栏或 Windows 任务栏通知区域的爪印。任务可以留空，点 **开始专注 25 分钟** 即可计时。**改时长** 只改变本轮选择。计时中可以暂停、继续或提前结束。收起小卡和隐藏栗子都不会停表。今天专注了多久在底部，记录、外观和设置都在 **更多**。
+点 Mac 菜单栏或 Windows 任务栏通知区域的爪印。任务可以留空，点 **开始专注 25 分钟** 即可计时。**改时长** 只改变本轮选择。计时中可以暂停、继续或提前结束。收起小卡和隐藏栗子都不会停表。在 Mac 上，点栗子名字下方的时长看今天的记录，点 **更多** 找待办、外观和设置。
 
 <p align="center">
   <img src="docs/screenshots/paw/mac-home.png" width="318" alt="Mac 菜单栏首屏，开始专注、改时长和更多">
@@ -46,13 +46,24 @@ Windows 用户更新前请先退出旧版，备份并复制 **Data** 到新程�
 </p>
 </details>
 
+## One task, several sessions · Mac 上的「我的待办」
+
+写周报时突然想起要约访谈，点计时旁的 **＋** 就能记下，周报继续计时。收工时点今天的专注时长，选 **留到下次**，写一句「核对渠道差异」。隔天点输入框或 **更多 → 我的待办** 找回它。
+
+<p align="center">
+  <img src="docs/screenshots/paw/mac-todos.png" width="307" alt="我的待办，写周报保留下一步和已投入的 18 分钟">
+  <img src="docs/screenshots/paw/mac-todo-history.png" width="307" alt="同一件事跨两天专注两轮，合计 33 分钟，能打开原手记">
+</p>
+
+**More → My to-dos** keeps the next step and session history together. Save a task without starting a timer, pick one line from a pasted list, or keep an AI review check for later. To-dos stay on this Mac. You choose when to mark a task complete and whether its title goes into the focus record. [操作与隐私说明](docs/mac-todos.md)
+
 ## Task alerts · 只提醒你关心的事
 
 普通任务、定时任务和自动化任务正常结束，默认只留记录。即使接连完成 12 轮，也不会弹气泡或增加未读。有明确的失败、中断或待确认信号时，栗子会优先提醒。
 
 | 平台 | 在爪印里开启 | 只等某一轮 | 回看普通结果 |
 | --- | --- | --- | --- |
-| [Mac](docs/mac-ai-wait.md#哪些事会打扰我) | 更多 → 栗子能帮你的事 → 任务提醒 | 在「正在关注」中点「完成时提醒」 | 静默完成 |
+| [Mac](docs/mac-ai-wait.md#哪些事会打扰我) | 更多 → 提醒与聊天 → 任务提醒 | 在「正在关注」中点「完成时提醒」 | 静默完成 |
 | [Windows](Windows/TRIAL.txt) | 更多 → 任务提醒 → 选择来源 | 本轮设置 → 完成时提醒 → 保存本轮设置 | 最近记录 |
 
 Mac 可以关注 Codex 和 Devin Local，待确认提醒需另行授权。Windows 支持本机 Codex 和本机脚本，两个来源默认关闭，只有脚本可以报告待确认。
@@ -63,16 +74,16 @@ Mac 可以关注 Codex 和 Devin Local，待确认提醒需另行授权。Window
   <sub>两端使用示例任务。12 轮普通完成都能回看，只有 Mac 示例中的待确认事项计入未读。</sub>
 </p>
 
-Choose **Notify when done** for one running turn. Routine results stay in **Quiet completions** on Mac and **Recent turns** on Windows. On Mac, enable Codex or Devin Local in **More → How Chestnut can help → Task alerts**. On Windows, open **More → Task alerts** to select local Codex or scripts. Choose **This turn** to set and save a reminder.
+Choose **Notify when done** for one running turn. Routine results stay in **Quiet completions** on Mac and **Recent turns** on Windows. On Mac, enable Codex or Devin Local in **More → Alerts & chat → Task alerts**. On Windows, open **More → Task alerts** to select local Codex or scripts. Choose **This turn** to set and save a reminder.
 
 ## While AI works on Mac · 在 Mac 上等 AI
 
-**专注和等待各自计时。** 点 **等 AI 时陪我**，专注不会暂停。点 **详情** 记下验收时要看的地方，或选一轮 Codex 任务。**不等了** 只结束等待。**暂停提醒** 保留爪印标记。
+**专注和等待各自计时。** 点 **陪我等 AI**，专注不会暂停。点 **详情** 记下验收时要看的地方，或选一轮 Codex 任务。**不等了** 只结束等待。**暂停提醒** 保留爪印标记。
 
-**照看电脑** 在 **更多 → 栗子能帮你的事** 里，默认关闭。打开后，电脑持续繁忙时，时景会减少动画并在方便时提示你。可自己查看原因，或先编辑摘要再问 Codex。时景不会删除文件、结束进程或自动安排 AI 任务。[本机检查与授权说明](docs/mac-ai-wait.md#照看电脑)
+**照看电脑** 在 **更多 → 提醒与聊天** 里，默认关闭。打开后，电脑持续繁忙时，时景会减少动画并在方便时提示你。可自己查看原因，或先编辑摘要再问 Codex。时景不会删除文件、结束进程或自动安排 AI 任务。[本机检查与授权说明](docs/mac-ai-wait.md#照看电脑)
 
 <p align="center">
-  <img src="docs/screenshots/paw/mac-help.png" width="294" alt="分别选择任务提醒、和栗子聊聊或照看电脑">
+  <img src="docs/screenshots/paw/mac-help.png" width="294" alt="分别选择任务提醒、聊一句或照看电脑">
   <img src="docs/screenshots/paw/mac-concurrent.png" width="294" alt="同时专注和等待，停止等待不影响专注">
 </p>
 
@@ -88,23 +99,23 @@ Choose **Notify when done** for one running turn. Routine results stay in **Quie
 | What you want · 想做什么 | Where to start · 从哪里开始 |
 | --- | --- |
 | Watch a task · 任务提醒 | Choose **Notify when done** for a single turn. Approval alerts require a separate opt-in to install hooks. |
-| Take a short break · 换换脑子 | **和栗子聊聊 → 偏好**。写下一个兴趣，或允许栗子在等待时主动问一句。同一批任务只邀请一次，忽略后不追问。 |
-| Review a result · 留到验收 | **Talk to Chestnut → Project**. Save a check for this task or remember it for the next time you work on this project. |
-| Ask a question · 追问一句 | **问 Codex · 先预览**。编辑发送内容，逐次确认后使用本机 Codex 的 ChatGPT 订阅。回答直接回到小卡。也可复制问题，自行发给 Devin。 |
+| Take a short break · 换换脑子 | **聊一句 → … → 聊天偏好**。写下一个兴趣，或允许栗子在等待时主动问一句。同一批任务只邀请一次，忽略后不追问。 |
+| Review a result · 留到验收 | **Chat → … → Review note**. Save a check for this task or remember it for the next time you work on this project. |
+| Ask a question · 追问一句 | **预览提问**。编辑发送内容，逐次确认后使用本机 Codex 的 ChatGPT 订阅。回答直接回到小卡。也可复制问题，自行发给 Devin。 |
 
 **Your choice.** New installs start with no saved interests. Alerts, idle invitations and use of project names and task titles are separate opt-ins. Suggestions run locally. Each question you send to Codex uses your existing subscription. No API key is required. The two cards above use sample tasks and interests.
 
 **Devin usage** can time out after a macOS launch. Check the last refresh time and use **Task alerts → Settings → Check connections** or `/usage` in Devin. Task alerts work independently.
 
-[等候小聊、权限与用量说明](docs/mac-ai-wait.md) · [Release notes · 3.10.1 更新记录](docs/releases/v3.10.1.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/SHA256SUMS.txt)
+[等候小聊、权限与用量说明](docs/mac-ai-wait.md) · [Release notes · 3.11.0 更新记录](docs/releases/v3.11.0.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.11.0/SHA256SUMS.txt)
 
 ## Continue on iPhone · 在手机上接着专注
 
 Start on Mac and pause on iPhone. On a trusted Wi-Fi network, choose **Paw menu → More → Connect iPhone** on the Mac and enter the six digits on your phone. Pairing is optional. The Mac app works on its own.
 
-Mac 端打开 **爪印 → 更多 → 连接手机**，在 iPhone 的 **连接 Mac** 中输入匹配码。连上后可以接着计时、查看相片和补写进展。手机原有资料单独保留。[配对与断开连接](docs/nearby-sync.md) · [iPhone 使用指南](docs/phone-focus.md)
+Mac 端打开 **爪印 → 更多 → 连接 iPhone**，在 iPhone 的 **连接 Mac** 中输入匹配码。连上后可以接着计时、查看相片和补写进展。手机原有资料单独保留。[配对与断开连接](docs/nearby-sync.md) · [iPhone 使用指南](docs/phone-focus.md)
 
-The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/FocusGarden-3.10.1-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
+The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.11.0/FocusGarden-3.11.0-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
 
 ## Morning coffee · 来杯咖啡
 
@@ -128,7 +139,7 @@ Open **More → Settings → Focus preferences → Environment**. The cat puts o
 
 The app checks local audio stream activity, without recording sound or reading track or page titles. Add a running player or calling app if yours is missing. Browser music is optional because videos also count. Calls without an active microphone may go undetected. Voice messages and apps that keep streams open may trigger the effect.
 
-**菜单栏爪印 → 更多 → 设置 → 专注与陪伴设置 → 环境感知**。听歌时猫咪戴上耳机，开会时暂时隐藏。工作和专注时都能用。[如何添加应用、识别网页音乐和控制会议隐藏](docs/focus-companion.md#环境感知)。
+**菜单栏爪印 → 更多 → 设置 → 专注与陪伴 → 环境感知**。听歌时猫咪戴上耳机，开会时暂时隐藏。工作和专注时都能用。[如何添加应用、识别网页音乐和控制会议隐藏](docs/focus-companion.md#环境感知)。
 
 <br clear="right">
 
@@ -144,7 +155,7 @@ The app checks local audio stream activity, without recording sound or reading t
 
 Without location, the sky follows the local clock and the Moon still follows the date. **Day & night** starts on. Turning it off also switches off weather. Low Power Mode and Reduce Motion freeze the animation while positions continue to update.
 
-点击**更多 → 栗子和桌面 → 换个样子 → 本地天气**，允许定位后即可看到当地天空。白天看太阳，夜晚看月亮，月相随日期变化。天气默认关闭，未授权时仍可离线使用。[查看更新频率、隐私和使用说明](docs/focus-companion.md#桌宠天气与月相)。
+点击**更多 → 桌宠与外观 → 装扮 → 本地天气**，允许定位后即可看到当地天空。白天看太阳，夜晚看月亮，月相随日期变化。天气默认关闭，未授权时仍可离线使用。[查看更新频率、隐私和使用说明](docs/focus-companion.md#桌宠天气与月相)。
 
 ## Choose where the cat appears · 显示范围
 
@@ -160,7 +171,7 @@ Drag the cat to choose its relative position across screens. The cat remembers t
 
 Tracking stops while the cat is hidden. This feature uses only the pointer position and display layout. Full-screen visibility depends on macOS and the app.
 
-从**菜单栏爪印 → 更多 → 设置 → 专注与陪伴设置 → 显示范围**选择「跟随当前屏幕」。同屏打开或缩放应用时，猫咪留在原位。鼠标移到另一屏停留约半秒，猫咪就会跟过去。[查看中文图解](docs/focus-companion.md#桌宠显示范围)。
+从**菜单栏爪印 → 更多 → 设置 → 专注与陪伴 → 显示范围**选择「跟随当前屏幕」。同屏打开或缩放应用时，猫咪留在原位。鼠标移到另一屏停留约半秒，猫咪就会跟过去。[查看中文图解](docs/focus-companion.md#桌宠显示范围)。
 
 <br clear="right">
 
@@ -172,11 +183,11 @@ Tracking stops while the cat is hidden. This feature uses only the pointer posit
   <img src="docs/screenshots/companion/calendar.png" width="442" alt="Four paw prints at 100 minutes. Fifteen minutes writing a summary and ten finishing the last paragraph contributed the fourth print.">
 </p>
 
-You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself one line, “Write the last paragraph.” Next time, select the recent task in the input field and choose **Duration → Count up until I stop**, then **Start stopwatch**. Finish in ten minutes and those two short sessions earn a paw print together. The calendar keeps both the effort and the result.
+You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself one line, “Write the last paragraph.” Next time, select the recent task in the input field and choose **Duration → Stopwatch**, then **Start stopwatch**. Finish in ten minutes on the same day and those two short sessions earn a paw print together. The calendar keeps both the effort and the result.
 
 <img src="docs/screenshots/companion/check-in.png" width="232" align="right" alt="A single focus check-in offers Refocus, Allow here and Pause">
 
-**Start from the menu bar.** Leave the task blank for a one-click start. Choose 5, 10, 15, 20, 25, 30 or 50 minutes, set a custom duration, or count up from zero. The gear sets your personal default. Picking a shorter session once keeps that default intact.
+**Start from the menu bar.** Leave the task blank for a one-click start. Choose 5, 10, 15, 20, 25, 30 or 50 minutes, set a custom duration, or count up from zero. More → Settings sets your personal default. Picking a shorter session once keeps that default intact.
 
 **Check the cup.** Click the desktop cup to recall the time and task. Hide task text in settings when sharing your screen.
 
@@ -190,11 +201,11 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/FocusGarden-3.10.1-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.11.0/FocusGarden-3.11.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Focus for 25 min** or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.11.0/SHA256SUMS.txt).
 
 ## Daily paw prints
 
@@ -294,7 +305,7 @@ The client saves sessions, notes, queued changes and original images locally. Pa
 
 [iPhone 使用指南](docs/phone-focus.md) · 本地开发版可直接开始 25 分钟专注、接续正计时和补写进展。
 
-**Mac 3.10.1 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → More → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
+**Mac 3.11.0 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → More → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
 
 **Optional development server.** For a separate Python and SQLite experiment, use this checkout's mock profile and a new named client library.
 
