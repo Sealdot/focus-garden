@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.11.0/FocusGarden-3.11.0-Mac.zip">Mac 3.11.0 · 下载</a></strong>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.12.0/FocusGarden-3.12.0-Mac.zip">Mac 3.12.0 · 下载</a></strong>
   · <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/FocusGarden-Windows-1.5.0-win-x64.zip">Windows 1.5.0 x64 · 下载</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.11.0">Release notes · 版本说明</a><br>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.12.0">Release notes · 版本说明</a><br>
   <a href="docs/focus-companion.md">Mac 使用指南</a>
   · <a href="Windows/README.md">Windows 使用与构建</a>
   · <a href="#install-on-mac">Install on Mac</a>
@@ -22,10 +22,10 @@
 
 ## Start from the paw · 点爪印就能开始
 
-点 Mac 菜单栏或 Windows 任务栏通知区域的爪印。任务可以留空，点 **开始专注 25 分钟** 即可计时。**改时长** 只改变本轮选择。计时中可以暂停、继续或提前结束。收起小卡和隐藏栗子都不会停表。在 Mac 上，点栗子名字下方的时长看今天的记录，点 **更多** 找待办、外观和设置。
+点 Mac 菜单栏或 Windows 任务栏通知区域的爪印。任务可以留空，点 **开始专注 25 分钟** 即可计时。**改时长** 只改变本轮选择。计时中可以暂停、继续或提前结束。收起小卡和隐藏栗子都不会停表。在 Mac 上，点栗子名字下方的时长看今天的记录，点底栏 **待办** 看清单，点 **更多** 找外观和设置。
 
 <p align="center">
-  <img src="docs/screenshots/paw/mac-home.png" width="318" alt="Mac 菜单栏首屏，开始专注、改时长和更多">
+  <img src="docs/screenshots/paw/mac-home.png" width="318" alt="Mac 菜单栏首屏，开始专注、改时长和待办">
   <img src="docs/screenshots/paw/windows-home.png" width="318" alt="Windows 托盘首屏，开始专注、改时长和更多">
 </p>
 
@@ -48,14 +48,16 @@ Windows 用户更新前请先退出旧版，备份并复制 **Data** 到新程�
 
 ## One task, several sessions · Mac 上的「我的待办」
 
-写周报时突然想起要约访谈，点计时旁的 **＋** 就能记下，周报继续计时。收工时点今天的专注时长，选 **留到下次**，写一句「核对渠道差异」。隔天点输入框或 **更多 → 我的待办** 找回它。
+写下任务，按回车开始专注。只想先记下来，按 **⌘ Return** 或点 **只记下来**。计时中点 **＋ 记一件**，原来的计时继续。
+
+打开爪印，点 **待办** 查看清单。昨天写了 18 分钟周报，后来又记了三件事。今天点 **接着做**，就能带回「写周报」和「核对渠道差异」。可以换一件、改时长或直接点开始。
 
 <p align="center">
   <img src="docs/screenshots/paw/mac-todos.png" width="307" alt="我的待办，写周报保留下一步和已投入的 18 分钟">
   <img src="docs/screenshots/paw/mac-todo-history.png" width="307" alt="同一件事跨两天专注两轮，合计 33 分钟，能打开原手记">
 </p>
 
-**More → My to-dos** keeps the next step and session history together. Save a task without starting a timer, pick one line from a pasted list, or keep an AI review check for later. To-dos stay on this Mac. You choose when to mark a task complete and whether its title goes into the focus record. [操作与隐私说明](docs/mac-todos.md)
+Open **To-dos** at the bottom of the paw menu. Press **⌘ Return** to save a task for later, or **Return** to start focusing. **Continue** brings back your pinned task or the last open to-do you worked on. New captures leave your current timer and your place intact. To-dos stay on this Mac. You choose when to mark a task complete and whether its title goes into the focus record. [操作与隐私说明](docs/mac-todos.md)
 
 ## Task alerts · 只提醒你关心的事
 
@@ -107,7 +109,7 @@ Choose **Notify when done** for one running turn. Routine results stay in **Quie
 
 **Devin usage** can time out after a macOS launch. Check the last refresh time and use **Task alerts → Settings → Check connections** or `/usage` in Devin. Task alerts work independently.
 
-[等候小聊、权限与用量说明](docs/mac-ai-wait.md) · [Release notes · 3.11.0 更新记录](docs/releases/v3.11.0.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.11.0/SHA256SUMS.txt)
+[等候小聊、权限与用量说明](docs/mac-ai-wait.md) · [Release notes · 3.12.0 更新记录](docs/releases/v3.12.0.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.12.0/SHA256SUMS.txt)
 
 ## Continue on iPhone · 在手机上接着专注
 
@@ -115,7 +117,7 @@ Start on Mac and pause on iPhone. On a trusted Wi-Fi network, choose **Paw menu 
 
 Mac 端打开 **爪印 → 更多 → 连接 iPhone**，在 iPhone 的 **连接 Mac** 中输入匹配码。连上后可以接着计时、查看相片和补写进展。手机原有资料单独保留。[配对与断开连接](docs/nearby-sync.md) · [iPhone 使用指南](docs/phone-focus.md)
 
-The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.11.0/FocusGarden-3.11.0-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
+The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.12.0/FocusGarden-3.12.0-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
 
 ## Morning coffee · 来杯咖啡
 
@@ -201,11 +203,11 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.11.0/FocusGarden-3.11.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.12.0/FocusGarden-3.12.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Focus for 25 min** or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.11.0/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.12.0/SHA256SUMS.txt).
 
 ## Daily paw prints
 
@@ -307,7 +309,7 @@ The client saves sessions, notes, queued changes and original images locally. Pa
 
 [iPhone 使用指南](docs/phone-focus.md) · 本地开发版可直接开始 25 分钟专注、接续正计时和补写进展。
 
-**Mac 3.11.0 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → More → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
+**Mac 3.12.0 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → More → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
 
 **Optional development server.** For a separate Python and SQLite experiment, use this checkout's mock profile and a new named client library.
 
