@@ -69,12 +69,12 @@ struct TodoBoard: View {
     @State private var noLines = false
     @FocusState private var writing: Bool
 
-    private var tint: Color { scheme == .dark ? Color(hex: 0xB2DEC0) : .moss }
-    private var muted: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
-    private var warning: Color { scheme == .dark ? Color(hex: 0xFFBD98) : .terra }
+    private var tint: Color { GardenPalette(scheme).accent }
+    private var muted: Color { GardenPalette(scheme).muted }
+    private var warning: Color { GardenPalette(scheme).warning }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             PawHeader(title: page.title, identifier: "todo.back", back: goBack) {
                 switch page {
                 case .list:
@@ -96,7 +96,7 @@ struct TodoBoard: View {
             }
             if failed {
                 Text(tr("未能保存更改，请重试。", "Couldn’t save changes. Try again."))
-                    .font(.callout).foregroundStyle(warning)
+                    .font(.gardenDetail).foregroundStyle(warning)
             } else if let undo {
                 HStack {
                     Text((undo.completedAt == nil ? tr("已完成 · ", "Completed · ") : tr("已重新打开 · ", "Reopened · ")) + undo.title)
@@ -107,7 +107,7 @@ struct TodoBoard: View {
                             self.undo = nil
                         } else { failed = true }
                     }.foregroundStyle(tint).fixedSize().accessibilityIdentifier("todo.undo")
-                }.font(.callout)
+                }.font(.gardenDetail)
             }
             PawList(limit: failed || undo != nil ? 352 : 388) {
                 switch page {
@@ -178,11 +178,11 @@ struct TodoBoard: View {
             }
             Spacer(minLength: 4)
             Text(tr("仅本机", "On this Mac")).fixedSize()
-        }.font(.caption).foregroundStyle(muted)
+        }.font(.gardenMeta).foregroundStyle(muted)
         if open.isEmpty {
             Text(all.isEmpty ? tr("记下想做的事，准备好再专注。", "Add a to-do and focus when you’re ready.") :
                     tr("当前项目没有待办。", "No open to-dos here."))
-                .font(.callout).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                .font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
         }
         ForEach(open) { row($0) }
         if !others.isEmpty {
@@ -200,8 +200,8 @@ struct TodoBoard: View {
                 Image(systemName: expanded.wrappedValue ? "chevron.down" : "chevron.right").frame(width: 14)
                 Text(label + " · \(items.count)")
                 Spacer()
-            }.frame(minHeight: 22).contentShape(Rectangle())
-        }.foregroundStyle(muted).font(.callout).accessibilityIdentifier(id)
+            }.frame(minHeight: 28).contentShape(Rectangle())
+        }.foregroundStyle(muted).font(.gardenDetail).accessibilityIdentifier(id)
         if expanded.wrappedValue {
             ForEach(items) { row($0) }
         }
@@ -222,16 +222,16 @@ struct TodoBoard: View {
 
     private func row(_ item: GardenTodo) -> some View {
         let done = item.completedAt != nil
-        return HStack(spacing: 6) {
+        return HStack(spacing: GardenSpace.related) {
             check(item)
             Button { go(.detail(item.id)) } label: {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: GardenSpace.label) {
                     Text(verbatim: item.title).fontWeight(.medium).strikethrough(done).lineLimit(2)
                     if !done, !item.nextStep.isEmpty {
-                        Text(tr("下一步 · ", "Next · ") + item.nextStep).lineLimit(1).font(.callout).foregroundStyle(muted)
+                        Text(tr("下一步 · ", "Next · ") + item.nextStep).lineLimit(1).font(.gardenDetail).foregroundStyle(muted)
                     }
                     if item.projectID == nil || !current(item) || !item.sessionIDs.isEmpty {
-                        HStack(spacing: 6) {
+                        HStack(spacing: GardenSpace.related) {
                             if item.projectID == nil || !current(item) { Text(project(item)).lineLimit(1) }
                             if !item.sessionIDs.isEmpty {
                                 if let active = studio.active, item.sessionIDs.contains(active.id) {
@@ -240,15 +240,15 @@ struct TodoBoard: View {
                                     Label(uiDuration(studio.todoSeconds(item)), systemImage: "clock")
                                 }
                             }
-                        }.font(.caption).foregroundStyle(muted).lineLimit(1)
+                        }.font(.gardenMeta).foregroundStyle(muted).lineLimit(1)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.accessibilityIdentifier("todo.detail." + item.id)
             if !done && current(item) && studio.active == nil {
                 Button { pick(item) } label: {
-                    Text(tr("去专注", "Focus")).font(.callout.weight(.medium))
-                        .padding(.horizontal, 9).frame(minHeight: 28)
-                        .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                    Text(tr("去专注", "Focus")).font(.gardenDetail.weight(.medium))
+                        .padding(.horizontal, GardenSpace.related).frame(minHeight: 28)
+                        .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: GardenRadius.small))
                 }.foregroundStyle(tint).fixedSize().accessibilityIdentifier("todo.pick." + item.id)
             }
         }
@@ -256,11 +256,11 @@ struct TodoBoard: View {
 
     @ViewBuilder private func detail(_ item: GardenTodo) -> some View {
         let sessions = studio.todoSessions(item)
-        HStack(alignment: .top, spacing: 6) {
+        HStack(alignment: .top, spacing: GardenSpace.related) {
             check(item)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(verbatim: item.title).font(.headline).fixedSize(horizontal: false, vertical: true)
-                Text(project(item)).font(.caption).foregroundStyle(muted)
+            VStack(alignment: .leading, spacing: GardenSpace.label) {
+                Text(verbatim: item.title).font(.gardenSection).fixedSize(horizontal: false, vertical: true)
+                Text(project(item)).font(.gardenMeta).foregroundStyle(muted)
                 if !item.nextStep.isEmpty {
                     Text(tr("下一步 · ", "Next · ") + item.nextStep).fixedSize(horizontal: false, vertical: true)
                 }
@@ -268,16 +268,16 @@ struct TodoBoard: View {
         }
         if item.completedAt != nil {
             Text(tr("已完成，点勾可重新打开。", "Completed. Click the checkmark to reopen."))
-                .font(.callout).foregroundStyle(muted)
+                .font(.gardenDetail).foregroundStyle(muted)
         } else if !current(item) {
             Text(tr("切回原项目后可专注这条待办。", "Switch to the original project to focus on this to-do."))
-                .font(.callout).foregroundStyle(muted)
+                .font(.gardenDetail).foregroundStyle(muted)
         } else if studio.active != nil {
             Text(tr("本轮结束后可选择待办。", "Choose a to-do after this session."))
-                .font(.callout).foregroundStyle(muted)
+                .font(.gardenDetail).foregroundStyle(muted)
         } else {
             Button(tr("用这条待办专注", "Focus on this to-do")) { pick(item) }
-                .buttonStyle(PawAction()).accessibilityIdentifier("todo.pick." + item.id)
+                .buttonStyle(ActionStyle()).accessibilityIdentifier("todo.pick." + item.id)
         }
         Divider()
         HStack {
@@ -286,7 +286,7 @@ struct TodoBoard: View {
             Text(uiDuration(studio.todoSeconds(item))).monospacedDigit().foregroundStyle(muted)
         }.accessibilityIdentifier("todo.history")
         ForEach(sessions) { session in
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: GardenSpace.label) {
                 HStack {
                     Text(Date(timeIntervalSince1970: session.started), format: .dateTime.year().month().day().hour().minute())
                     Spacer(minLength: 2)
@@ -296,7 +296,7 @@ struct TodoBoard: View {
                         Label(tr("查看本轮手记", "Open session"), systemImage: "arrow.up.right.square")
                             .labelStyle(.iconOnly).frame(width: 22, height: 22)
                     }.help(tr("查看本轮手记", "Open session")).accessibilityIdentifier("todo.record." + session.id)
-                }.font(.caption).foregroundStyle(muted)
+                }.font(.gardenMeta).foregroundStyle(muted)
                 if !session.task.isEmpty, session.task != item.title {
                     Text(verbatim: session.task).fontWeight(.medium)
                 }
@@ -309,7 +309,7 @@ struct TodoBoard: View {
                         ForEach(more) { entry in
                             HStack(alignment: .firstTextBaseline) {
                                 Text(Date(timeIntervalSince1970: entry.created), format: .dateTime.hour().minute())
-                                    .font(.caption).foregroundStyle(muted).fixedSize()
+                                    .font(.gardenMeta).foregroundStyle(muted).fixedSize()
                                 Text(verbatim: entry.text).frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
@@ -318,7 +318,7 @@ struct TodoBoard: View {
                 if let next = session.nextStep, !next.isEmpty {
                     Text(tr("当时的下一步 · ", "Next step · ") + next).foregroundStyle(muted)
                 }
-            }.font(.callout).fixedSize(horizontal: false, vertical: true)
+            }.font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -339,54 +339,52 @@ struct TodoBoard: View {
     }
 
     @ViewBuilder private func editor(_ id: String?) -> some View {
-        TextField(tr("要做什么？", "What needs doing?"), text: $title, axis: .vertical)
-            .textFieldStyle(.roundedBorder).lineLimit(1...4)
+        GardenTextField(tr("要做什么？", "What needs doing?"), text: $title, axis: .vertical)
+            .gardenField().lineLimit(1...4)
             .focused($writing).onAppear { writing = true }
             .accessibilityIdentifier("todo.title").onSubmit { save(id) }
-        TextField(tr("下一步（选填）", "Next step (optional)"), text: $step, axis: .vertical)
-            .textFieldStyle(.roundedBorder).lineLimit(1...4)
+        GardenTextField(tr("下一步（选填）", "Next step (optional)"), text: $step, axis: .vertical)
+            .gardenField().lineLimit(1...4)
             .accessibilityIdentifier("todo.step").onSubmit { save(id) }
         Text(id == nil ? tr("待办仅保存在本机。", "To-dos are stored on this Mac.") :
                 tr("修改待办不会改动专注记录。", "Editing a to-do leaves past sessions unchanged."))
-            .font(.callout).foregroundStyle(muted)
+            .font(.gardenDetail).foregroundStyle(muted)
         Button(tr("保存待办", "Save to-do")) { save(id) }
-            .buttonStyle(PawAction()).disabled(title.trimmed.isEmpty).accessibilityIdentifier("todo.save")
+            .buttonStyle(ActionStyle()).disabled(title.trimmed.isEmpty).accessibilityIdentifier("todo.save")
     }
 
     @ViewBuilder private func confirmRemoval(_ item: GardenTodo) -> some View {
-        Text(verbatim: item.title).font(.headline).lineLimit(3)
+        Text(verbatim: item.title).font(.gardenSection).lineLimit(3)
         Text(tr("删除后不能恢复，已有的专注记录和时长会保留。", "This can’t be undone. Session history and focus time are kept."))
-            .font(.callout).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+            .font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
         HStack {
             Button(tr("取消", "Cancel"), action: goBack)
             Spacer()
             Button(tr("删除待办", "Delete to-do"), role: .destructive) {
                 if studio.deleteTodo(item.id) { go(.list) } else { failed = true }
             }.accessibilityIdentifier("todo.confirmDelete")
-        }.buttonStyle(.bordered)
+        }.buttonStyle(ActionStyle(secondary: true, compact: true))
     }
 
     @ViewBuilder private var paste: some View {
         Text(tr("每行一条，支持纯文本和 Markdown 清单。预览会跳过已勾选项。",
                 "Paste plain text or a Markdown list, one item per line. Checked items are skipped."))
-            .font(.callout).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+            .font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
         TextEditor(text: $pasted)
-            .font(.body).scrollContentBackground(.hidden).padding(6).frame(height: 132)
-            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)).allowsHitTesting(false))
+            .scrollContentBackground(.hidden).frame(height: 132).gardenField()
             .focused($writing).onAppear { writing = true }
             .accessibilityLabel(tr("待预览的文本", "Text to preview")).accessibilityIdentifier("todo.paste")
             .onChange(of: pasted) { _, _ in noLines = false }
         if noLines {
             Text(tr("没有未完成的条目，试试别的文本。", "No open items. Try pasting other text."))
-                .font(.callout).foregroundStyle(warning)
+                .font(.gardenDetail).foregroundStyle(warning)
         }
         Button(tr("预览", "Preview")) {
             preview = TodoImport.lines(in: pasted)
             noLines = preview.isEmpty
             if preview.count == 1 { select(preview[0]) }
             else if !preview.isEmpty { go(.choose) }
-        }.buttonStyle(PawAction()).disabled(pasted.trimmed.isEmpty).accessibilityIdentifier("todo.preview")
+        }.buttonStyle(ActionStyle()).disabled(pasted.trimmed.isEmpty).accessibilityIdentifier("todo.preview")
     }
 
     private func select(_ line: TodoImport.Line) {
@@ -396,30 +394,30 @@ struct TodoBoard: View {
     }
 
     private var chooser: some View {
-        LazyVStack(alignment: .leading, spacing: 10) {
+        LazyVStack(alignment: .leading, spacing: GardenSpace.group) {
             ForEach(preview) { line in
                 Button { select(line) } label: {
                     HStack {
-                        Text(String(line.id + 1)).font(.caption.monospacedDigit()).foregroundStyle(muted)
+                        Text(String(line.id + 1)).font(.gardenMeta.monospacedDigit()).foregroundStyle(muted)
                         Text(verbatim: line.title).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(muted)
-                    }.frame(minHeight: 26).contentShape(Rectangle())
+                        Image(systemName: "chevron.right").font(.gardenMeta).foregroundStyle(muted)
+                    }.frame(minHeight: 28).contentShape(Rectangle())
                 }.accessibilityIdentifier("todo.line.\(line.id)")
             }
         }
     }
 
     @ViewBuilder private var review: some View {
-        TextField(tr("任务", "Task"), text: $title, axis: .vertical)
-            .textFieldStyle(.roundedBorder).lineLimit(1...6).accessibilityIdentifier("todo.title")
+        GardenTextField(tr("任务", "Task"), text: $title, axis: .vertical)
+            .gardenField().lineLimit(1...6).accessibilityIdentifier("todo.title")
         Text(tr("只使用上方这条文字，其他行不会保存。", "Only this text is used. Other lines aren’t saved."))
-            .font(.callout).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+            .font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
         if studio.active == nil {
             Button(tr("只填入本轮", "Use for one session")) { useText(title.trimmed) }
-                .buttonStyle(PawAction()).disabled(title.trimmed.isEmpty).accessibilityIdentifier("todo.useText")
+                .buttonStyle(ActionStyle()).disabled(title.trimmed.isEmpty).accessibilityIdentifier("todo.useText")
         }
         Button(tr("存为本机待办", "Save as a local to-do")) { save(nil) }
-            .buttonStyle(.bordered).disabled(title.trimmed.isEmpty).accessibilityIdentifier("todo.save")
+            .buttonStyle(ActionStyle(secondary: true, compact: true)).disabled(title.trimmed.isEmpty).accessibilityIdentifier("todo.save")
     }
 }
 #endif

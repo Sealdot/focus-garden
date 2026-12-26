@@ -199,23 +199,23 @@ struct PawHeader<Actions: View>: View {
     @ViewBuilder var actions: () -> Actions
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: GardenSpace.related) {
             Button(action: back) {
-                Image(systemName: "chevron.left").frame(width: 26, height: 28).contentShape(Rectangle())
+                Image(systemName: "chevron.left").frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .accessibilityLabel(tr("返回", "Back")).accessibilityIdentifier(identifier)
             .help(tr("返回", "Back"))
             if pet { PawPortrait().frame(width: 33, height: 27) }
-            Text(title).font(.headline).lineLimit(1).layoutPriority(1)
+            Text(title).font(.gardenSection).lineLimit(1).layoutPriority(1)
             if let context, !context.isEmpty {
-                Text(verbatim: context).font(.callout)
-                    .foregroundStyle(scheme == .dark ? Color(hex: 0xBDCCBF) : .muted)
+                Text(verbatim: context).font(.gardenDetail)
+                    .foregroundStyle(GardenPalette(scheme).muted)
                     .lineLimit(1).truncationMode(.middle).help(context)
             }
             Spacer(minLength: 0)
             actions()
             PawDismiss()
-        }.font(.body.weight(.medium))
+        }.font(.gardenBody.weight(.medium))
     }
 }
 
@@ -237,28 +237,13 @@ struct PawList<Content: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12, content: content)
+            VStack(alignment: .leading, spacing: GardenSpace.group, content: content)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 3).padding(.horizontal, 2)
+                .padding(.vertical, GardenSpace.label).padding(.horizontal, 2)
                 .onGeometryChange(for: CGFloat.self, of: { ceil($0.size.height) }) { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(height: min(height ?? limit, limit))
-    }
-}
-
-struct PawAction: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.colorScheme) private var scheme
-    func makeBody(configuration: Configuration) -> some View {
-        let dark = scheme == .dark
-        configuration.label
-            .font(.system(size: 14, weight: .semibold))
-            .frame(maxWidth: .infinity, minHeight: 36)
-            .foregroundStyle(dark ? Color.ink : .white)
-            .background(dark ? Color(hex: 0xB2DEC0) : Color.moss, in: RoundedRectangle(cornerRadius: 10))
-            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.76 : 1)
-            .contentShape(Rectangle())
     }
 }
 
@@ -289,17 +274,17 @@ struct MenuContent: View {
         _dressing = State(initialValue: dressing)
     }
 
-    private var ink: Color { scheme == .dark ? Color(hex: 0xEEF2E7) : .ink }
-    private var muted: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
-    private var paper: Color { scheme == .dark ? Color(hex: 0x202E29) : Color(hex: 0xFBF3E3) }
-    private var tint: Color { scheme == .dark ? Color(hex: 0xB2DEC0) : .moss }
-    private var warning: Color { scheme == .dark ? Color(hex: 0xFFBD98) : .terra }
+    private var ink: Color { GardenPalette(scheme).ink }
+    private var muted: Color { GardenPalette(scheme).muted }
+    private var paper: Color { GardenPalette(scheme).paper }
+    private var tint: Color { GardenPalette(scheme).accent }
+    private var warning: Color { GardenPalette(scheme).warning }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             if startup.otherPet {
                 Text(tr("另一版时景正在运行。退出它后，桌宠会自动回来。", "Another edition is running. The pet returns when it quits."))
-                    .font(.caption).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.gardenMeta).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
             }
             if waiting.visible {
                 WaitingCard(guide: waiting)
@@ -327,8 +312,10 @@ struct MenuContent: View {
                 pages
             }
         }
-        .padding(15)
+        .padding(GardenSurface.menu.pageInset)
         .frame(width: 348)
+        .environment(\.gardenSurface, .menu)
+        .font(.gardenBody)
         .background(paper)
         .background(MenuWindowProbe().allowsHitTesting(false))
         .environment(\.locale, language.locale)
@@ -391,16 +378,16 @@ struct MenuContent: View {
     }
 
     @ViewBuilder private var home: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: GardenSpace.group) {
             PawPortrait().frame(width: 48, height: 39)
             VStack(alignment: .leading, spacing: 2) {
-                Text(companion.catName).font(.system(size: 16, weight: .semibold, design: .rounded)).lineLimit(1)
+                Text(companion.catName).font(.gardenSection).lineLimit(1)
                 Button { returnPage = .home; route = .records } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: GardenSpace.label) {
                         Text(todayText)
-                        Image(systemName: "chevron.right").font(.caption2)
+                        Image(systemName: "chevron.right").font(.gardenMeta)
                     }.frame(minHeight: 20).contentShape(Rectangle())
-                }.font(.callout).foregroundStyle(muted).accessibilityIdentifier("menu.today")
+                }.font(.gardenDetail).foregroundStyle(muted).accessibilityIdentifier("menu.today")
             }
             Spacer(minLength: 0)
             let mute = desk.muted ? tr("恢复提醒", "Resume alerts") : tr("暂停提醒", "Mute alerts")
@@ -419,7 +406,7 @@ struct MenuContent: View {
                     .foregroundStyle(muted)
                 Spacer()
                 petAction.foregroundStyle(tint)
-            }.font(.callout)
+            }.font(.gardenDetail)
         }
         if hasMessage {
             TaskSummary(desk: desk, inbox: inbox)
@@ -430,9 +417,9 @@ struct MenuContent: View {
                     Image(systemName: "desktopcomputer")
                     Text(care.headline).lineLimit(2)
                     Spacer()
-                    Image(systemName: "chevron.right").font(.caption)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
-                    .background(warning.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
+                    Image(systemName: "chevron.right").font(.gardenMeta)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(GardenSpace.group)
+                    .background(warning.opacity(0.11), in: RoundedRectangle(cornerRadius: GardenRadius.control))
                     .contentShape(Rectangle())
             }.accessibilityIdentifier("menu.careNotice")
         }
@@ -453,7 +440,7 @@ struct MenuContent: View {
                     Spacer()
                     Button { desk.clearNext(studio) } label: { Image(systemName: "checkmark.circle") }
                         .accessibilityLabel(tr("完成这一步", "Complete this step"))
-                }.font(.caption)
+                }.font(.gardenMeta)
             }
             QuickFocus(draft: $draft, scope: studio.focusDraftScope, secondary: hasMessage,
                        duration: { route = .duration }, todos: { returnPage = .home; route = .todos })
@@ -471,19 +458,19 @@ struct MenuContent: View {
                     if studio.active != nil { desk.go(.home) }
                 } label: {
                     Label(tr("陪我等 AI", "Wait for AI"), systemImage: "hourglass")
-                        .frame(minHeight: 26).contentShape(Rectangle())
+                        .frame(minHeight: 28).contentShape(Rectangle())
                 }.accessibilityIdentifier("menu.wait")
             } else {
                 WaitingButton()
             }
             Spacer()
             Button { route = .more } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: GardenSpace.label) {
                     Text(tr("更多", "More"))
-                    Image(systemName: "chevron.right").font(.caption)
-                }.frame(minHeight: 26).contentShape(Rectangle())
+                    Image(systemName: "chevron.right").font(.gardenMeta)
+                }.frame(minHeight: 28).contentShape(Rectangle())
             }.accessibilityIdentifier("menu.more")
-        }.font(.callout.weight(.medium)).foregroundStyle(tint)
+        }.font(.gardenDetail.weight(.medium)).foregroundStyle(tint)
     }
 
     private var petAction: some View {
@@ -510,15 +497,15 @@ struct MenuContent: View {
     private func row(_ title: String, _ icon: String, _ hint: String?, id: String,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: GardenSpace.group) {
                 Image(systemName: icon).frame(width: 20).foregroundStyle(tint)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: GardenSpace.label) {
                     Text(title).fontWeight(.medium).lineLimit(1)
-                    if let hint { Text(hint).foregroundStyle(muted).font(.caption).lineLimit(2) }
+                    if let hint { Text(hint).foregroundStyle(muted).font(.gardenMeta).lineLimit(2) }
                 }
                 Spacer(minLength: 1)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(muted)
-            }.frame(minHeight: 32).padding(.horizontal, 5).contentShape(Rectangle())
+                Image(systemName: "chevron.right").font(.gardenMeta).foregroundStyle(muted)
+            }.frame(minHeight: 32).padding(.horizontal, GardenSpace.label).contentShape(Rectangle())
         }.accessibilityIdentifier(id)
     }
 
@@ -547,7 +534,7 @@ struct MenuContent: View {
                 }.accessibilityIdentifier("menu.style")
                 Spacer()
                 petAction
-            }.foregroundStyle(tint).frame(minHeight: 26)
+            }.foregroundStyle(tint).frame(minHeight: 28)
             Divider()
             interactions(invested: studio.growth.investedSeconds)
         case .help:
@@ -577,7 +564,7 @@ struct MenuContent: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Button(tr("先暂停再退出", "Pause and quit")) {
                     if studio.pause(current.id) { NSApp.terminate(nil) }
-                }.buttonStyle(.bordered).accessibilityIdentifier("quit.pause")
+                }.buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier("quit.pause")
             }
             if desk.isWaiting || !draft.task.isEmpty || waiting.preview != nil || !waiting.reply.isEmpty ||
                care.question.preview != nil || !waiting.check.isEmpty {
@@ -602,18 +589,18 @@ struct MenuContent: View {
     @ViewBuilder private var records: some View {
         let today = studio.paws.current
         HStack {
-            Text(tr("今天已专注 ", "Today · ") + (today.seconds == 0 ? FocusDraft.label(0) : today.duration)).font(.headline)
+            Text(tr("今天已专注 ", "Today · ") + (today.seconds == 0 ? FocusDraft.label(0) : today.duration)).font(.gardenSection)
             Spacer()
             PawMarks(day: today, tint: tint)
         }
-        Text(today.nextText).font(.caption).foregroundStyle(muted)
+        Text(today.nextText).font(.gardenMeta).foregroundStyle(muted)
         if studio.growth.investedSeconds > 0 {
-            Text(tr("累计 ", "Total · ") + uiDuration(studio.growth.investedSeconds)).font(.callout).foregroundStyle(muted)
+            Text(tr("累计 ", "Total · ") + uiDuration(studio.growth.investedSeconds)).font(.gardenDetail).foregroundStyle(muted)
         }
-        if let project = studio.selected { Divider(); Text(project.name).font(.headline).lineLimit(1) }
+        if let project = studio.selected { Divider(); Text(project.name).font(.gardenSection).lineLimit(1) }
         if let previous = studio.records.first(where: { $0.projectID == studio.selected?.id }) {
             Text((previous.task.isEmpty ? tr("上次专注", "Last focus") : previous.task) + " · " + uiDuration(previous.invested))
-                .lineLimit(2).font(.callout)
+                .lineLimit(2).font(.gardenDetail)
             OutcomeButtons(record: previous).id(previous.id)
         }
         Divider()
@@ -636,7 +623,7 @@ struct MenuContent: View {
         let alert = save.kind == .writeFailed || save.kind == .conflict || save.kind == .needsAttention
         if alert || save.kind == .offline || save.kind == .pending {
             Label(save.uiTitle, systemImage: save.icon)
-                .foregroundStyle(alert ? warning : muted).font(.caption).lineLimit(2)
+                .foregroundStyle(alert ? warning : muted).font(.gardenMeta).lineLimit(2)
                 .help(save.uiDetail).accessibilityHint(save.uiDetail)
         }
     }
@@ -650,24 +637,24 @@ struct MenuContent: View {
                 .fontWeight(.medium).foregroundStyle(tint)
             Spacer()
             Text(verbatim: clockText(session.displaySeconds(at: studio.now)))
-                .font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit()
-        }.padding(10).background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                .font(.gardenClock)
+        }.padding(GardenSpace.group).background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: GardenRadius.control))
         RunningTask(session: session, capture: $draft.capture).id(session.id)
         FocusActions(session: session, scope: "menu").id(session.id)
         if remaining == 0, let message = studio.presentedNotice {
-            Text(uiMessage(message)).lineLimit(2).font(.caption).foregroundStyle(warning).help(uiMessage(message))
+            Text(uiMessage(message)).lineLimit(2).font(.gardenMeta).foregroundStyle(warning).help(uiMessage(message))
         }
     }
 
 
     private func scene<Details: View>(@ViewBuilder details: () -> Details) -> some View {
-        HStack(spacing: 4) {
-            VStack(alignment: .leading, spacing: 5, content: details)
+        HStack(spacing: GardenSpace.label) {
+            VStack(alignment: .leading, spacing: GardenSpace.label, content: details)
                 .frame(maxWidth: .infinity, alignment: .leading)
             BrewPreview(studio: studio).frame(width: 145, height: 84)
         }
-        .padding(.leading, 14).padding(.trailing, 5).padding(.vertical, 8)
-        .background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.leading, GardenSpace.group).padding(.trailing, GardenSpace.label).padding(.vertical, GardenSpace.related)
+        .background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: GardenRadius.card))
     }
 
     // Offer the highest threshold crossed by this save. Old history alone
@@ -683,20 +670,20 @@ struct MenuContent: View {
     }
 
     private func interactions(invested: Int) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: GardenSpace.related) {
+            HStack(spacing: GardenSpace.related) {
                 if coffee.hasCoffee {
                     Label(coffee.title, systemImage: "cup.and.saucer.fill")
                 } else {
                     Button { _ = coffee.brew() } label: {
                         Label(coffee.title, systemImage: "cup.and.saucer")
-                            .fontWeight(.semibold).padding(.horizontal, 9).padding(.vertical, 4)
+                            .fontWeight(.semibold).padding(.horizontal, GardenSpace.related).padding(.vertical, GardenSpace.label)
                             .background(tint.opacity(0.1), in: Capsule())
                     }.accessibilityIdentifier("menu.brew")
                 }
                 Spacer(minLength: 2)
                 Text(coffee.hasCoffee ? tr("下一杯", "Next cup") : tr("喝完时间", "Duration"))
-                    .foregroundStyle(muted).font(.caption)
+                    .foregroundStyle(muted).font(.gardenMeta)
                 Menu {
                     ForEach(DeskCoffee.durations, id: \.self) { minutes in
                         Button { coffee.choose(minutes: minutes) } label: {
@@ -708,18 +695,18 @@ struct MenuContent: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: GardenSpace.label) {
                         Text(uiDuration(coffee.minutes * 60))
-                        Image(systemName: "chevron.down").font(.caption2)
+                        Image(systemName: "chevron.down").font(.gardenMeta)
                     }
-                    .padding(.horizontal, 7).padding(.vertical, 4)
+                    .padding(.horizontal, GardenSpace.related).padding(.vertical, GardenSpace.label)
                     .background(tint.opacity(0.08), in: Capsule())
                 }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .accessibilityLabel(tr("喝完时间", "Coffee duration"))
                     .accessibilityValue(uiDuration(coffee.minutes * 60))
                     .accessibilityIdentifier("menu.coffeeDuration")
-            }.font(.callout).foregroundStyle(tint)
-            HStack(spacing: 9) {
+            }.font(.gardenDetail).foregroundStyle(tint)
+            HStack(spacing: GardenSpace.related) {
                 Button { companion.pet() } label: {
                     Label(tr("抚摸 ⌘P", "Pet ⌘P"), systemImage: "heart")
                 }
@@ -733,7 +720,7 @@ struct MenuContent: View {
                 Spacer(minLength: 0)
                 desktopMenu
             }
-            HStack(spacing: 6) {
+            HStack(spacing: GardenSpace.related) {
                 if companion.meetingHidden {
                     Button(companion.meetingOverrideTitle) { companion.setShowDuringMeeting(true) }
                         .foregroundStyle(tint).fontWeight(.semibold)
@@ -748,7 +735,7 @@ struct MenuContent: View {
                 }
                 Text(tr("快捷键仅限本页", "Shortcuts only here"))
             }
-            .font(.caption).foregroundStyle(muted)
+            .font(.gardenMeta).foregroundStyle(muted)
         }
     }
 
@@ -805,7 +792,7 @@ struct MenuContent: View {
                 Spacer()
                 if let sky = DeskSky.scene(at: Date(), enabled: style.showDayCycle, moving: false,
                                            focusing: false, site: weather.site) {
-                    Text(sky.phaseName).font(.caption).foregroundStyle(muted)
+                    Text(sky.phaseName).font(.gardenMeta).foregroundStyle(muted)
                 }
             }
         }
@@ -823,13 +810,13 @@ struct MenuContent: View {
                 .accessibilityIdentifier("style.localWeather")
                 Spacer(minLength: 4)
                 Text(companion.panelHidden ? tr("桌宠已隐藏", "Pet hidden") : weather.summary)
-                    .font(.caption).foregroundStyle(muted)
+                    .font(.gardenMeta).foregroundStyle(muted)
             }
-            HStack(spacing: 3) {
+            HStack(spacing: GardenSpace.label) {
                 Text(tr("仅在开启后发送大致位置给", "When on, send approx. location to"))
                 Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
             }
-            .font(.caption).foregroundStyle(muted)
+            .font(.gardenMeta).foregroundStyle(muted)
         }
     }
 
@@ -843,17 +830,17 @@ struct MenuContent: View {
                 style.decorations = []
                 style.showDayCycle = true
                 weather.setEnabled(false)
-            }.font(.callout).foregroundStyle(tint)
+            }.font(.gardenDetail).foregroundStyle(tint)
         }
         scene {
-            Text(companion.catName).font(.title3.weight(.semibold))
+            Text(companion.catName).font(.gardenSection)
                 .lineLimit(1).help(companion.catName)
-            Text(tr("累计 ", "Total ") + uiDuration(invested)).font(.caption).foregroundStyle(muted)
+            Text(tr("累计 ", "Total ") + uiDuration(invested)).font(.gardenMeta).foregroundStyle(muted)
         }
-        HStack(spacing: 4) {
+        HStack(spacing: GardenSpace.label) {
             wardrobeTab(tr("外观", "Appearance"), index: 0)
             wardrobeTab(tr("饰品与布置", "Charms & desk"), index: 1)
-        }.padding(3).background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+        }.padding(GardenSpace.label).background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: GardenRadius.control))
         if wardrobeSection == 0 {
             appearance
         } else {
@@ -864,9 +851,9 @@ struct MenuContent: View {
     private func wardrobeTab(_ title: String, index: Int) -> some View {
         let selected = wardrobeSection == index
         return Button { wardrobeSection = index } label: {
-            Text(title).font(.callout.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 27)
+            Text(title).font(.gardenDetail.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 27)
                 .foregroundStyle(selected ? ink : muted)
-                .background(selected ? paper : .clear, in: RoundedRectangle(cornerRadius: 7))
+                .background(selected ? paper : .clear, in: RoundedRectangle(cornerRadius: GardenRadius.small))
                 .contentShape(Rectangle())
         }.accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier(index == 0 ? "style.appearance" : "style.accessories")
@@ -876,11 +863,11 @@ struct MenuContent: View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
             GridRow {
                 Text(tr("昵称", "Name"))
-                TextField(tr("留空跟随原名", "Leave blank for default"), text: Binding(
+                GardenTextField(tr("留空跟随原名", "Leave blank for default"), text: Binding(
                     get: { style.nickname },
                     set: { style.nickname = String($0.prefix(12)) }
                 ))
-                .textFieldStyle(.roundedBorder)
+                .gardenField()
                 .accessibilityLabel(tr("桌宠昵称，最多 12 个字符", "Nickname, up to 12 characters"))
                 .help(tr("最多 12 个字符，留空跟随原名", "Up to 12 characters. Leave blank for the original name."))
             }
@@ -904,29 +891,29 @@ struct MenuContent: View {
                     .id("cup." + language.choice.rawValue)
             }
         }
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: GardenSpace.related) {
             skyControls
         }
     }
 
     @ViewBuilder private func accessories(invested: Int) -> some View {
         HStack {
-            Text(tr("成长饰品", "Charms")).font(.headline)
+            Text(tr("成长饰品", "Charms")).font(.gardenSection)
             Spacer()
-            Text(tr("按专注时长解锁", "Unlock with saved focus time")).font(.caption).foregroundStyle(muted)
+            Text(tr("按专注时长解锁", "Unlock with saved focus time")).font(.gardenMeta).foregroundStyle(muted)
         }
-        VStack(spacing: 3) {
+        VStack(spacing: GardenSpace.label) {
             ForEach(BrewCharm.allCases) { charm in
                 charmRow(charm, invested: invested)
             }
         }
         Divider()
         HStack {
-            Text(tr("桌面布置", "Desk")).font(.headline)
+            Text(tr("桌面布置", "Desk")).font(.gardenSection)
             Spacer()
-            Text(tr("可同时选择多件", "Mix and match")).font(.caption).foregroundStyle(muted)
+            Text(tr("可同时选择多件", "Mix and match")).font(.gardenMeta).foregroundStyle(muted)
         }
-        HStack(spacing: 6) {
+        HStack(spacing: GardenSpace.related) {
             ForEach(PawDecor.allCases) { item in
                 let locked = invested < item.seconds
                 let selected = style.unlocked(invested).contains(item)
@@ -934,15 +921,15 @@ struct MenuContent: View {
                     guard studio.growth.investedSeconds >= item.seconds else { return }
                     if selected { style.decorations.remove(item) } else { style.decorations.insert(item) }
                 } label: {
-                    VStack(spacing: 4) {
+                    VStack(spacing: GardenSpace.label) {
                         Label(item.title, systemImage: locked ? "lock" : selected ? "checkmark.circle.fill" : "circle")
-                            .font(.callout.weight(.medium)).lineLimit(1).minimumScaleFactor(0.82)
+                            .font(.gardenDetail.weight(.medium)).lineLimit(1).minimumScaleFactor(0.82)
                         Text(locked ? tr("还差 \(uiDuration(item.seconds - invested))", "\(uiDuration(item.seconds - invested)) left")
                                     : selected ? tr("已选", "Selected") : tr("可选", "Available"))
-                            .font(.caption).lineLimit(1).minimumScaleFactor(0.75)
-                    }.frame(maxWidth: .infinity).padding(.vertical, 7)
+                            .font(.gardenMeta).lineLimit(1).minimumScaleFactor(0.75)
+                    }.frame(maxWidth: .infinity).padding(.vertical, GardenSpace.related)
                     .foregroundStyle(locked ? muted : tint)
-                    .background(tint.opacity(selected ? 0.14 : 0.05), in: RoundedRectangle(cornerRadius: 7))
+                    .background(tint.opacity(selected ? 0.14 : 0.05), in: RoundedRectangle(cornerRadius: GardenRadius.small))
                 }.buttonStyle(CharmAction()).disabled(locked)
                     .help(tr("累计专注 \(uiDuration(item.seconds)) 解锁", "Unlock at \(uiDuration(item.seconds))"))
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -961,15 +948,15 @@ struct MenuContent: View {
             guard studio.growth.investedSeconds >= charm.seconds else { return }
             style.charm = charm
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: GardenSpace.related) {
                 Image(systemName: locked ? "lock" : equipped ? "checkmark.circle.fill" : "circle")
                     .frame(width: 16)
                 Text(charm.title)
                 Spacer(minLength: 4)
-                Text(status).font(.caption).foregroundStyle(equipped ? tint : muted)
+                Text(status).font(.gardenMeta).foregroundStyle(equipped ? tint : muted)
             }
-            .padding(.vertical, 6).padding(.horizontal, 8)
-            .background(equipped ? tint.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .padding(.vertical, GardenSpace.related).padding(.horizontal, GardenSpace.related)
+            .background(equipped ? tint.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: GardenRadius.small))
             .contentShape(Rectangle())
         }
         .buttonStyle(CharmAction())
@@ -985,23 +972,6 @@ struct MenuContent: View {
 private struct CharmAction: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.76 : 1)
-    }
-}
-
-struct BrewAction: ButtonStyle {
-    var secondary = false
-    @Environment(\.colorScheme) private var scheme
-
-    func makeBody(configuration: Configuration) -> some View {
-        let dark = scheme == .dark
-        let fill: Color = secondary ? (dark ? Color(hex: 0x384B42) : Color(hex: 0xE4E9DE)) : Color(hex: 0xA94A26)
-        configuration.label
-            .font(.system(size: 14, weight: .semibold))
-            .frame(maxWidth: .infinity, minHeight: 36)
-            .foregroundStyle(secondary && !dark ? Color.ink : Color.white)
-            .background(fill, in: RoundedRectangle(cornerRadius: 9))
-            .opacity(configuration.isPressed ? 0.76 : 1)
-            .contentShape(Rectangle())
     }
 }
 #endif

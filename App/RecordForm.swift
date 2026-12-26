@@ -112,46 +112,46 @@ struct RecordForm: View {
         FormPanel(title: tr("记录详情", "Session details")) {
             if let record {
                 let project = studio.projects.first { $0.id == record.projectID }
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(record.scene?.projectName ?? project?.name ?? tr("历史项目", "Past project")).font(.callout).foregroundStyle(Color.muted)
+                VStack(alignment: .leading, spacing: GardenSpace.related) {
+                    Text(record.scene?.projectName ?? project?.name ?? tr("历史项目", "Past project")).font(.gardenDetail).foregroundStyle(Color.muted)
                     Text(record.task.isEmpty ? tr("自由专注", "Free focus") : record.task)
-                        .font(.system(.title2, design: .serif).weight(.semibold))
+                        .font(.gardenQuestion)
                         .accessibilityIdentifier("journal.read.task")
                     let phase = record.stopwatch ? tr("正计时", "Count up") : record.phase == .completed ? tr("已完成", "Completed") : tr("提前结束", "Ended early")
                     let ended = Date(timeIntervalSince1970: record.ended ?? record.started)
                     Text(phase + " · " + uiDuration(record.invested) + " · " +
                          ended.formatted(.dateTime.year().month().day().hour().minute().locale(language.locale)))
-                        .font(.caption).foregroundStyle(Color.muted)
+                        .font(.gardenMeta).foregroundStyle(Color.muted)
                 }
                 if !editing && hasDraft {
                     Button(tr("有未保存草稿 · 继续编辑", "Unsaved draft · Continue editing")) { editing = true }
-                        .buttonStyle(.bordered).accessibilityIdentifier("record.restoreDraft")
+                        .buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier("record.restoreDraft")
                 }
                 Separator()
                 #if os(macOS)
                 HStack {
-                    Text(tr("本轮笔记", "Notes")).font(.headline)
+                    Text(tr("本轮笔记", "Notes")).font(.gardenSection)
                     Spacer()
-                    Button(tr("补写进展", "Edit record")) { editing = true }.buttonStyle(.bordered)
+                    Button(tr("补写进展", "Edit record")) { editing = true }.buttonStyle(ActionStyle(secondary: true, compact: true))
                 }
                 if !record.note.trimmed.isEmpty { Text(verbatim: record.note).textSelection(.enabled) }
                 if let next = record.nextStep, !next.trimmed.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(tr("下一步", "Next step")).font(.headline)
+                    VStack(alignment: .leading, spacing: GardenSpace.related) {
+                        Text(tr("下一步", "Next step")).font(.gardenSection)
                         Text(verbatim: next).textSelection(.enabled)
                     }
                 }
                 #else
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: GardenSpace.related) {
                     HStack {
-                        Text(tr("做了什么", "What you did")).font(.headline)
+                        Text(tr("做了什么", "What you did")).font(.gardenSection)
                         Spacer()
-                        Button(tr("补写进展", "Edit record")) { editing = true }.buttonStyle(.bordered)
+                        Button(tr("补写进展", "Edit record")) { editing = true }.buttonStyle(ActionStyle(secondary: true, compact: true))
                     }
                     Text(record.note.isEmpty ? tr("可选，随时补写。", "Optional. Add a note anytime.") : record.note).textSelection(.enabled)
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("下一步", "Next step")).font(.headline)
+                VStack(alignment: .leading, spacing: GardenSpace.related) {
+                    Text(tr("下一步", "Next step")).font(.gardenSection)
                     Text((record.nextStep ?? "").trimmed.isEmpty ? tr("可选，留空也能继续专注。", "Optional. Add a reminder for next time.") : (record.nextStep ?? "")).textSelection(.enabled)
                 }
                 #endif
@@ -161,26 +161,26 @@ struct RecordForm: View {
                 OutcomeButtons(record: record, inDetail: true).id(record.id)
                 #else
                 if let outcome = record.outcome {
-                    Label(outcome.title, systemImage: "flag").font(.callout)
+                    Label(outcome.title, systemImage: "flag").font(.gardenDetail)
                 }
                 #endif
                 if let exclusions = record.exclusions {
                     let seconds = Int(exclusions.reduce(0) { $0 + (($1.end ?? $1.start) - $1.start) })
-                    Text(tr("已扣除离开时间 ", "Time away excluded · ") + uiDuration(seconds)).font(.caption)
+                    Text(tr("已扣除离开时间 ", "Time away excluded · ") + uiDuration(seconds)).font(.gardenMeta)
                 }
                 if let photo = record.scenePhoto { attachment(scene: true, hash: photo) }
                 else if record.phase == .early && !record.stopwatch {
                     Text(tr("提前结束只记录实际投入，不生成相片。", "Early finishes keep your time without a photo."))
-                        .font(.caption).foregroundStyle(Color.muted)
+                        .font(.gardenMeta).foregroundStyle(Color.muted)
                 }
                 if let hash = record.attachment { attachment(scene: false, hash: hash) }
-                if !record.tags.isEmpty { Text(record.tags.map { "#" + $0 }.joined(separator: "  ")).font(.caption).foregroundStyle(Color.moss) }
+                if !record.tags.isEmpty { Text(record.tags.map { "#" + $0 }.joined(separator: "  ")).font(.gardenMeta).foregroundStyle(Color.moss) }
                 if let entries = record.entries, !entries.isEmpty {
                     DisclosureGroup(tr("进展记录（\(entries.count)）", "Updates (\(entries.count))")) { entriesView(entries) }
                 }
                 if let project {
                     DisclosureGroup(tr("相框与接续", "Frame and resume options")) {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: GardenSpace.group) {
                             if record.phase == .completed {
                                 Button(project.pinnedSessionID == id ? tr("取消置顶相框", "Unpin photo") : tr("设为工作室置顶相框", "Pin photo in studio")) {
                                     message = studio.pinPhoto(record) ? "" : "相框设置未保存，请重试。"
@@ -189,26 +189,26 @@ struct RecordForm: View {
                             Button(project.continuationSessionID == id ? tr("接续改为跟随最近一场", "Resume from latest session") : tr("指定这场作为项目接续", "Resume project from here")) {
                                 message = studio.setContinuation(record, pinned: project.continuationSessionID != id) ? "" : "项目接续未保存，请重试。"
                             }
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, GardenSpace.related)
                     }
                 }
-                if !message.isEmpty { Text(uiMessage(message)).font(.caption).foregroundStyle(Color.terra) }
+                if !message.isEmpty { Text(uiMessage(message)).font(.gardenMeta).foregroundStyle(Color.terra) }
             } else { Text(tr("当前资料库中没有这条专注记录。", "Record unavailable in this library.")) }
         }
     }
 
     private func attachment(scene: Bool, hash: String) -> some View {
         let photo = RecordPhoto(scene: scene, hash: hash)
-        return HStack(spacing: 11) {
+        return HStack(spacing: GardenSpace.group) {
             MediaPhoto(hash: hash, small: true).frame(width: 72, height: 50)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .clipShape(RoundedRectangle(cornerRadius: GardenRadius.small))
                 .onTapGesture { openedPhoto = photo }
-            Text(photo.title).font(.callout.weight(.medium))
+            Text(photo.title).font(.gardenDetail.weight(.medium))
             Spacer()
             Button(tr("查看原图", "View")) { openedPhoto = photo }
-                .buttonStyle(.bordered).accessibilityLabel(tr("查看", "View ") + photo.title)
-        }.padding(9).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                .buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityLabel(tr("查看", "View ") + photo.title)
+        }.padding(GardenSpace.related).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white.opacity(0.65), in: RoundedRectangle(cornerRadius: GardenRadius.small))
     }
 
     private var editor: some View {
@@ -219,17 +219,17 @@ struct RecordForm: View {
                 StudioField(label: tr("任务", "Task"), prompt: tr("可后补", "Optional"), value: $fields.task)
                 StudioField(label: tr("标签", "Tags"), prompt: tr("多个用逗号分开", "Separate tags with commas"), value: $fields.tags)
                 DisclosureGroup(tr("追加进展记录", "More updates"), isExpanded: $historyOpen) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: GardenSpace.related) {
                         entriesView(record.entries ?? [])
                         ForEach(additions.indices, id: \.self) { index in
-                            Text(tr("待保存 · ", "Draft · ") + additions[index]).font(.callout)
+                            Text(tr("待保存 · ", "Draft · ") + additions[index]).font(.gardenDetail)
                         }
                         multiline(tr("追加进展", "Add an update"), tr("补充一条独立记录", "Write a separate update"), $progressText)
                         Button(tr("加入待保存的进展", "Add to draft")) {
                             additions.append(progressText.trimmed)
                             progressText = ""
-                        }.buttonStyle(.bordered).disabled(progressText.trimmed.isEmpty)
-                    }.padding(.top, 5)
+                        }.buttonStyle(ActionStyle(secondary: true, compact: true)).disabled(progressText.trimmed.isEmpty)
+                    }.padding(.top, GardenSpace.label)
                 }
                 if let hash = fields.attachment { attachment(scene: false, hash: hash) }
                 HStack {
@@ -237,19 +237,19 @@ struct RecordForm: View {
                     if fields.attachment != nil { Button(tr("移除截图", "Remove")) { fields.attachment = nil } }
                 }
                 if let remoteConflict {
-                    Text(tr("另一端也修改了这些内容。当前草稿已保留，可以先对照再保存。", "Another device edited this record. Compare its changes with your draft before saving.")).font(.callout).foregroundStyle(Color.terra)
+                    Text(tr("另一端也修改了这些内容。当前草稿已保留，可以先对照再保存。", "Another device edited this record. Compare its changes with your draft before saving.")).font(.gardenDetail).foregroundStyle(Color.terra)
                     Text([remoteConflict.task, remoteConflict.tags, remoteConflict.note, remoteConflict.nextStep].filter { !$0.isEmpty }.joined(separator: "\n"))
-                        .font(.callout).textSelection(.enabled)
+                        .font(.gardenDetail).textSelection(.enabled)
                     if let hash = remoteConflict.attachment { MediaPhoto(hash: hash, small: true) }
                     HStack {
                         Button(tr("采用另一端", "Use other version")) { base = remoteConflict; fields = remoteConflict; self.remoteConflict = nil }
                         Button(tr("以当前草稿继续编辑", "Keep editing my draft")) { base = remoteConflict; self.remoteConflict = nil }
                     }
                 }
-                if !message.isEmpty { Text(uiMessage(message)).font(.callout).foregroundStyle(Color.terra) }
+                if !message.isEmpty { Text(uiMessage(message)).font(.gardenDetail).foregroundStyle(Color.terra) }
                 HStack {
                     #if os(macOS)
-                    Button(tr("取消", "Cancel"), action: requestClose).buttonStyle(.bordered).disabled(busy)
+                    Button(tr("取消", "Cancel"), action: requestClose).buttonStyle(ActionStyle(secondary: true)).disabled(busy)
                     #endif
                     Button(tr("保存记录", "Save record")) { save() }.buttonStyle(ActionStyle())
                         .disabled(busy || remoteConflict != nil || base == nil).accessibilityIdentifier("record.save")
@@ -286,12 +286,12 @@ struct RecordForm: View {
     }
 
     private func entriesView(_ entries: [ProgressEntry]) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: GardenSpace.related) {
             ForEach(entries) { entry in
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: GardenSpace.label) {
                     Text(Date(timeIntervalSince1970: entry.created), format: .dateTime.month().day().hour().minute())
-                        .font(.caption).foregroundStyle(Color.muted)
-                    Text(entry.text).font(.callout).textSelection(.enabled)
+                        .font(.gardenMeta).foregroundStyle(Color.muted)
+                    Text(entry.text).font(.gardenDetail).textSelection(.enabled)
                 }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -333,12 +333,10 @@ struct RecordForm: View {
     }
 
     private func multiline(_ title: String, _ prompt: String, _ value: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.caption.weight(.medium)).foregroundStyle(Color.muted)
+        VStack(alignment: .leading, spacing: GardenSpace.related) {
+            Text(title).font(.gardenMeta.weight(.medium)).foregroundStyle(Color.muted)
                 .accessibilityHidden(true)
-            TextField(prompt, text: value, axis: .vertical).lineLimit(2...8).textFieldStyle(.plain)
-                .padding(10).background(Color.white, in: RoundedRectangle(cornerRadius: 7))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.rule)).accessibilityLabel(title)
+            GardenTextField(prompt, text: value, axis: .vertical).lineLimit(2...8).gardenField().accessibilityLabel(title)
         }
     }
     private func save() {

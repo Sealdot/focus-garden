@@ -345,13 +345,13 @@ struct GuidePrompt: View {
     var body: some View {
         if let notice = guide.notice, let session = studio.data.snapshot.sessions.first(where: { $0.id == notice.id }),
            session.active || (studio.active == nil && studio.records.first?.id == session.id) {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: GardenSpace.related) {
                 switch notice.reason {
                 case .detour(let key):
                     let task = session.task.isEmpty ? tr("这轮专注", "your task") : session.task
                     Text(tr("还要继续「\(task)」吗？", "Continue \(task)?")).lineLimit(2).fontWeight(.medium)
                     Text((guide.options.applications[key] ?? key) + " · " + uiDuration(guide.options.dwell))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.gardenMeta).foregroundStyle(.secondary)
                     HStack {
                         Button(tr("回到任务", "Refocus")) { guide.back(notice) }
                         Button(tr("这次需要", "Allow here")) { guide.resolve(notice, allow: true) }
@@ -363,7 +363,7 @@ struct GuidePrompt: View {
                 case .returned(let low, let high):
                     let amount = uiDuration(Int(high - low))
                     Text(tr("刚才这 \(amount) 也在专注吗？", "Count the last \(amount) as focus?")).fontWeight(.medium)
-                    Text(tr("扣除只调整投入统计，计时终点不变。", "Excluding time keeps the original deadline.")).font(.caption)
+                    Text(tr("扣除只调整投入统计，计时终点不变。", "Excluding time keeps the original deadline.")).font(.gardenMeta)
                     HStack {
                         Button(tr("保留", "Keep")) { guide.resolve(notice) }.accessibilityIdentifier("guide.keep")
                         Button(tr("扣除", "Exclude")) {
@@ -393,9 +393,9 @@ struct GuidePrompt: View {
                 }
                 if error { Text(tr("操作失败，请重试", "Couldn't save. Try again.")).foregroundStyle(Color.terra) }
             }.onDisappear { confirmEndID = nil }
-            .font(.callout).buttonStyle(.bordered).controlSize(.small)
-                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.moss.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+            .font(.gardenDetail).buttonStyle(ActionStyle(secondary: true, compact: true)).controlSize(.small)
+                .padding(GardenSpace.group).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.moss.opacity(0.1), in: RoundedRectangle(cornerRadius: GardenRadius.control))
         }
     }
 }

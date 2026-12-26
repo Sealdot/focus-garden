@@ -263,7 +263,7 @@ struct DesktopPetView: View {
                     ? tr("早呀，今天也一起开工吧", "Morning! Let's get started") : nil
                 if let label = companion.peeking ? peek : (isPreview ? message : ((desk.muted ? nil : guide.bubble) ?? message ?? greeting)) {
                     Text(label)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .font(.gardenDetail.weight(.semibold))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                         .foregroundStyle(Color.paper)
                         .padding(.horizontal, 5).padding(.vertical, 1)

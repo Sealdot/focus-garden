@@ -22,25 +22,30 @@ import SwiftUI
         countUp.countUpStart = date.addingTimeInterval(-91)
         countUp.localOnly = true
         countUp.todaySummary = "今日 35 分钟 · 1 枚爪印"
-        let samples = [(GardenWidgetMode.time,paused,date), (.time,expired,date), (.task,paused,date), (.progress,expired,date),
-                       (.time,delayed,prior), (.time,countUp,date)]
+        let samples: [(GardenWidgetMode, SystemSnapshot?, Date)] = [(.time,paused,date), (.time,expired,date), (.task,paused,date), (.progress,expired,date),
+                       (.time,delayed,prior), (.time,countUp,date), (.time,nil,date)]
         let out = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         var bitmaps = [NSBitmapImageRep]()
-        for (index, sample) in samples.enumerated() {
-            let view = GardenWidgetView(entry: GardenWidgetEntry(date: sample.2, mode: sample.0, state: sample.1))
-                .padding(14).frame(width: 164, height: 164).background(Color.white)
-                .environment(\.locale, Locale(identifier: "zh_CN"))
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 2
-            guard let cg = renderer.cgImage else { throw CocoaError(.fileWriteUnknown) }
-            let bitmap = NSBitmapImageRep(cgImage: cg)
-            bitmaps.append(bitmap)
-            guard let png = bitmap.representation(using: .png, properties: [:]) else {
-                throw CocoaError(.fileWriteUnknown)
+        for width in [164, 348] {
+            for (index, sample) in samples.enumerated() {
+                let view = GardenWidgetView(entry: GardenWidgetEntry(date: sample.2, mode: sample.0, state: sample.1))
+                    .padding(14).frame(width: CGFloat(width), height: 164)
+                    .background(Color(red: 247/255, green: 245/255, blue: 238/255))
+                    .environment(\.locale, Locale(identifier: "zh_CN"))
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 2
+                guard let cg = renderer.cgImage else { throw CocoaError(.fileWriteUnknown) }
+                let bitmap = NSBitmapImageRep(cgImage: cg)
+                guard cg.width == width * 2, cg.height == 328 else { throw CocoaError(.fileReadCorruptFile) }
+                if width == 164 { bitmaps.append(bitmap) }
+                guard let png = bitmap.representation(using: .png, properties: [:]) else {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+                let prefix = width == 164 ? "widget-" : "widget-medium-"
+                try png.write(to: out.appendingPathComponent(prefix + "\(index).png"))
+                print("PASS offscreen widget view", sample.0.rawValue, sample.1?.phaseLabel(at: date) ?? "empty", cg.width, cg.height)
             }
-            try png.write(to: out.appendingPathComponent("widget-\(index).png"))
-            print("PASS offscreen widget view", sample.0.rawValue, sample.1.phaseLabel(at: date), cg.width, cg.height)
         }
         guard expired.displaySeconds(at: date) == 0, delayed.displaySeconds(at: date) == 0,
               delayed.phaseLabel(at: date) == expired.phaseLabel(at: date),

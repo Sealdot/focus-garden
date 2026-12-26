@@ -30,6 +30,7 @@ import SwiftUI
 
     static func mounted<V: View>(_ view: V, studio: Studio, width: Int = 640, height: Int = 540) -> Host {
         let root = NSHostingView(rootView: view.environmentObject(studio).environment(\.accessibilityEnabled, true)
+            .environment(\.gardenSurface, width == 348 ? .menu : .studio)
             .environment(\.colorScheme, .light).background(Color.paper))
         let panel = Host(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -65,6 +66,14 @@ import SwiftUI
             }
         }
         throw Failure("Missing AX control \(id)")
+    }
+
+    static func checkAction(_ id: String, in panel: Host, surface: GardenSurface) throws {
+        let item = try button(id, in: panel)
+        guard let rect = item.accessibilityFrame?(), abs(rect.height - surface.controlHeight) <= 1 else {
+            throw Failure("Action geometry " + id + ": " + String(describing: item.accessibilityFrame?()))
+        }
+        print("PASS action height", id, rect.height)
     }
 
     static func press(_ id: String, in panel: Host) throws {
@@ -203,11 +212,16 @@ import SwiftUI
         try check(studio.active == nil && studio.todos.count == 2, "Save without focus")
         try hit("menu.more")
         try hit("menu.todos")
+        try hit("todo.new")
+        try shot(panel, "todo-new-zh")
+        try hit("todo.back")
         try hit("todo.import")
+        try shot(panel, "todo-paste-zh")
         try fill("todo.paste", "- [x] 已做\n- [ ] 给海报补图例\n2. 复核文案")
         try hit("todo.preview")
         try shot(panel, "todo-import-zh")
         try hit("todo.line.1")
+        try shot(panel, "todo-review-zh")
         try hit("todo.save")
         try check(studio.todos.count == 3 && studio.todos.first?.title == "给海报补图例", "Save selected line only")
         try hit("todo.check." + item.id)
@@ -257,6 +271,13 @@ import SwiftUI
         try hit("menu.allTodos")
         try hit("todo.detail." + item.id)
         try shot(panel, "todo-detail-zh")
+        try hit("todo.edit")
+        try shot(panel, "todo-edit-zh")
+        try hit("todo.back")
+        try hit("todo.delete")
+        try shot(panel, "todo-delete-zh")
+        try hit("todo.back")
+        try check(studio.openTodos.contains(where: { $0.id == item.id }), "Back must keep to-do")
         lang.choice = .english
         update()
         try shot(panel, "todo-detail-en")
@@ -319,6 +340,14 @@ import SwiftUI
         func shot(_ panel: Host, _ name: String) throws {
             guard let view = panel.contentView else { throw Failure("Detached host") }
             tick(view)
+            if view.bounds.width == 348 {
+                let fit = view.fittingSize
+                guard fit.width <= 349 && fit.height <= 700 else {
+                    throw Failure("Card overflow " + name + ": " + String(describing: fit))
+                }
+                panel.setContentSize(NSSize(width: 348, height: ceil(fit.height)))
+                tick(view)
+            }
             guard !panel.isVisible, !panel.isKeyWindow, let b = view.bitmapImageRepForCachingDisplay(in: view.bounds)
             else { throw Failure("Unexpected window state") }
             view.cacheDisplay(in: view.bounds, to: b)
@@ -342,6 +371,7 @@ import SwiftUI
         do {
             WaitingGuide.shared.start(studio)
             try shot(entry, "paw-home-zh")
+            try checkAction("menu.start", in: entry, surface: .menu)
             try check(entry.contentView!.fittingSize.height <= 300, "First screen must fit a compact card")
             for hidden in ["waiting.open", "alerts.open", "menu.nearby", "menu.brew", "menu.openStudio", "menu.countUp", "menu.todos", "menu.allTodos"] {
                 try check((try? button(hidden, in: entry)) == nil, "Secondary control leaked: " + hidden)
@@ -436,6 +466,7 @@ import SwiftUI
             try check(editors(panel22.contentView!) == 1, "Only the reply editor should be editable")
             guide.reply = "先看第一步"
             try press("waiting.next", in: panel22)
+            try shot(panel22, "waiting-keep")
             try press("waiting.keep", in: panel22)
             try check(guide.reply == "先看第一步", "Keep reply when cancelling a change")
             try press("waiting.prepare", in: panel22)
@@ -462,6 +493,7 @@ import SwiftUI
             try press("waiting.prepare", in: panel22)
             try check(guide.canSend && mock.sent.isEmpty && guide.preview?.contains("时景") == false && guide.preview?.contains("只回一句") == true, "Preview, no send")
             try shot(panel22, "waiting-preview")
+            try checkAction("waiting.send", in: panel22, surface: .menu)
             try press("waiting.cancel", in: panel22)
             try check(guide.reply == "再给我一个例子" && !guide.canSend, "Keep unsent reply")
             try press("waiting.prepare", in: panel22)
@@ -469,6 +501,7 @@ import SwiftUI
             try press("waiting.send", in: panel22)
             guide.send()
             try check(mock.sent == ["only edited"] && guide.answer == "测试回复", "One explicit send")
+            try shot(panel22, "waiting-answer")
             guide.prepare()
             try check(guide.preview?.contains("测试回复") == true, "Visible follow-up")
             guide.cancel()
@@ -648,6 +681,14 @@ import SwiftUI
         let panel = mounted(WorkspaceView(navigation: nav), studio: studio)
         defer { panel.close() }
         try shot(panel, "first-zh")
+        try checkAction("focus.start", in: panel, surface: .studio)
+        let create = mounted(FormPanel(title: "新建项目") { ProjectForm(coat: .constant(.honey)) {} },
+                             studio: studio, width: 440, height: 490)
+        try shot(create, "create-zh")
+        create.close()
+        let durationForm = mounted(DurationForm(seconds: .constant(1500)), studio: studio, width: 440, height: 500)
+        try shot(durationForm, "duration-zh")
+        durationForm.close()
         lang.choice = .english
         try shot(panel, "first-en")
         let enIdle = menu()
@@ -672,6 +713,8 @@ import SwiftUI
         try shot(panel, "paused-en")
         let enMenu = menu()
         try shot(enMenu, "menu-en")
+        try checkAction("menu.pause", in: enMenu, surface: .menu)
+        try checkAction("menu.finish", in: enMenu, surface: .menu)
         try press("menu.finish", in: enMenu)
         try check(studio.active?.phase == .paused, "Menu ended a paused session without confirmation")
         try shot(enMenu, "confirm-finish-en")
@@ -705,6 +748,30 @@ import SwiftUI
         try shot(panel, "return-zh")
         try press("focus.history", in: panel)
         try shot(panel, "history-zh")
+        try press("history.filter", in: panel)
+        try shot(panel, "filters-zh")
+        try press("history.filter", in: panel)
+        let editor = mounted(RecordForm(id: session.id, startEditing: true), studio: studio, width: 470, height: 610)
+        try shot(editor, "edit-zh")
+        editor.close()
+        let room = mounted(ProjectRoom(project: studio.selected!), studio: studio, width: 450, height: 460)
+        try shot(room, "room-zh")
+        room.close()
+        let photos = mounted(AlbumView(projectID: studio.selected!.id), studio: studio, width: 470, height: 500)
+        try shot(photos, "album-zh")
+        photos.close()
+        do {
+            let manual = mounted(SyncSettings(address: "", showManual: true), studio: studio, width: 475, height: 610)
+            try shot(manual, "manual-zh")
+            manual.close()
+            var remote = studio.records[0]
+            remote.note = "补充了一条例子"
+            let issue = SyncIssue(key: remote.id, reason: "两端都修改了这条记录", created: clock.wall,
+                                  operations: [Change(session: studio.records[0])], remoteSession: remote)
+            let recovery = mounted(IssueForm(issue: issue), studio: studio, width: 475, height: 610)
+            try shot(recovery, "conflict-zh")
+            recovery.close()
+        }
         let data = try Data(contentsOf: studio.file)
         lang.choice = .english
         try shot(panel, "history-en")
@@ -865,6 +932,7 @@ import SwiftUI
         try check(path.showingPaws, "Calendar route")
         try shot(calendar, "calendar-en")
         try press("paws.previous", in: calendar)
+        try shot(calendar, "calendar-previous")
         try press("paws.next", in: calendar)
         try press("paws.today", in: calendar)
         lang.choice = .zhHans
@@ -957,6 +1025,11 @@ import SwiftUI
         try press("menu.preferences", in: prefs)
         if let root = prefs.contentView { prefs.setContentSize(root.fittingSize) }
         try shot(prefs, "34-settings")
+        try press("preferences.awareness", in: prefs)
+        if let root = prefs.contentView { prefs.setContentSize(root.fittingSize) }
+        try shot(prefs, "awareness-zh")
+        try press("awareness.back", in: prefs)
+        if let root = prefs.contentView { prefs.setContentSize(root.fittingSize) }
         let pet = DesktopCompanion.shared
         try check(pet.window == nil && pet.displayScope == .current, "Expected a detached pet on this desktop")
         try press("preferences.display", in: prefs)

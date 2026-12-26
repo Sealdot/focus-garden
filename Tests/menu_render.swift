@@ -49,13 +49,24 @@ import Network
             // Sparse task substeps size to their content. Bound the home and wait
             // surfaces separately so a duplicate toolbar cannot fill them again.
             let compact = ["idle", "task-wait", "task-choose", "task-ask"]
-            let range: ClosedRange<CGFloat> = compact.contains(state) ? 155...350 : 200...700
+            let base = state.replacingOccurrences(of: "-dark", with: "")
+            let range: ClosedRange<CGFloat>
+            if state.hasPrefix("page-") { range = 100...560 }
+            else { range = compact.contains(base) ? 155...350 : 200...700 }
             guard size.width == 348, range.contains(size.height) else {
                 throw Failure("Unexpected menu size for \(state): \(size)")
             }
             panel.setContentSize(NSSize(width: size.width, height: ceil(size.height)))
             host.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+            host.layoutSubtreeIfNeeded()
+            // Scrolling groups report their content height after the first layout.
+            // Refit the host as the real status popover does before capturing.
+            let fitted = host.fittingSize
+            guard fitted.width == 348, range.contains(fitted.height) else {
+                throw Failure("Menu settled outside its size budget for \(state): \(fitted)")
+            }
+            panel.setContentSize(NSSize(width: fitted.width, height: ceil(fitted.height)))
             host.layoutSubtreeIfNeeded()
             guard !panel.isVisible, !panel.isKeyWindow,
                   let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
@@ -71,18 +82,39 @@ import Network
         }
 
         try render("idle")
+        try render("idle-dark", dark: true)
+        let menuPages: [PawPage] = [.more, .duration, .todos, .records, .desktop, .help, .settings, .preferences, .care, .quit]
+        for page in menuPages {
+            try render("page-" + page.rawValue, page: page)
+            try render("page-" + page.rawValue + "-dark", dark: true, page: page)
+        }
+        let language = AppLanguage.shared
+        let initialLanguage = language.choice
+        let initialTime = studio.defaultTime
+        language.choice = .english
+        guard studio.savePersonalTime(1440 * 60) else { throw Failure("Fixture duration") }
+        try render("page-duration-long-en", page: .duration)
+        language.choice = .zhHans
+        guard studio.savePersonalTime(20 * 60) else { throw Failure("Fixture duration") }
+        try render("page-duration-20-zh", page: .duration)
+        language.choice = initialLanguage
+        guard studio.savePersonalTime(initialTime) else { throw Failure("Restore fixture duration") }
         let desk = TaskDesk.shared
         desk.begin(studio)
         desk.update(\.check, "缩到手机宽度看浅色字")
         try render("task-wait")
+        try render("task-wait-dark", dark: true)
         desk.go(.choose)
         try render("task-choose")
+        try render("task-choose-dark", dark: true)
         desk.go(.ask)
         desk.update(\.draft, "怎样检查屏幕稿的对比度？")
         try render("task-ask")
+        try render("task-ask-dark", dark: true)
         let turn = CodexTurn(thread: UUID(), id: UUID(), started: Date(), state: .done)
         desk.select(turn)
         try render("task-review")
+        try render("task-review-dark", dark: true)
         desk.finish()
         let style = BrewStyle.shared
         style.nickname = "Maple"
@@ -94,6 +126,7 @@ import Network
         clock.wall += 810
         clock.uptime += 810
         try render("active")
+        try render("active-dark", dark: true)
         let coffee = DeskCoffee.shared
         let receipt = try Data(contentsOf: studio.file)
         let builder = DesktopCompanion.shared
@@ -132,6 +165,7 @@ import Network
         print("PASS meeting visibility: temporary hide, override reset, original focus and defaults intact")
         guard studio.pause(session.id) else { throw Failure("Could not pause") }
         try render("paused")
+        try render("paused-dark", dark: true)
         let paused = try Data(contentsOf: studio.file)
         pet.peek()
         pet.peek()

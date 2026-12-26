@@ -39,33 +39,33 @@ struct GardenWidgetProvider: AppIntentTimelineProvider {
 
 struct GardenWidgetView: View {
     let entry: GardenWidgetEntry
-    private let ink = Color(red: 0.13, green: 0.24, blue: 0.19)
-    private let secondary = Color(red: 0.29, green: 0.37, blue: 0.28)
+    private let ink = Color(red: 36/255, green: 60/255, blue: 53/255)
+    private let secondary = Color(red: 89/255, green: 107/255, blue: 96/255)
 
     var body: some View {
         // WidgetKit can deliver a previously requested entry after its deadline.
         let displayDate = max(entry.date, Date.now)
         VStack(alignment: .leading, spacing: 4) {
             if let state = entry.state, state.projectID != nil {
-                Label(state.projectName, systemImage: "sun.and.horizon").font(.caption.bold()).lineLimit(1)
+                Label(state.projectName, systemImage: "sun.and.horizon").font(.caption.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 0)
                 switch entry.mode {
                 case .time:
                     if state.phase == .idle {
-                        Text("待开工").font(.title2.bold())
+                        Text("待开工").font(.title2.weight(.semibold))
                     } else if let start = state.countUpStart, state.phase == .running,
                               let end = state.deadline, end > displayDate {
                         Text(timerInterval: min(start, end)...end, pauseTime: end, countsDown: false)
-                            .font(.system(.title, design: .rounded).weight(.semibold)).monospacedDigit()
+                            .font(.system(.title, design: .rounded).weight(.medium)).monospacedDigit()
                             .lineLimit(1).minimumScaleFactor(0.65)
                     } else if state.phase == .running, let end = state.deadline, end > displayDate {
                         Text(timerInterval: min(end, max(state.savedAt, displayDate))...end, pauseTime: end, countsDown: true)
-                            .font(.system(.title, design: .rounded).weight(.semibold)).monospacedDigit()
+                            .font(.system(.title, design: .rounded).weight(.medium)).monospacedDigit()
                     } else {
                         let n = state.displaySeconds(at: displayDate)
                         Text(n < 3600 ? String(format: "%02d:%02d", n / 60, n % 60)
                              : String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60))
-                            .font(.system(.title, design: .rounded).bold()).monospacedDigit()
+                            .font(.system(.title, design: .rounded).weight(.medium)).monospacedDigit()
                             .lineLimit(1).minimumScaleFactor(0.65)
                     }
                     if state.phase != .idle { Text(state.phaseLabel(at: displayDate)).font(.caption) }
@@ -88,7 +88,7 @@ struct GardenWidgetView: View {
                     } else if let summary = state.dailyText(at: displayDate) {
                         Label(summary, systemImage: "pawprint.fill").minimumScaleFactor(0.85)
                     }
-                }.font(.system(size: 10)).foregroundStyle(secondary).lineLimit(1)
+                }.font(.caption2).foregroundStyle(secondary).lineLimit(1)
             } else {
                 Label("时景", systemImage: "sun.and.horizon").font(.headline)
                 Spacer()
@@ -99,7 +99,7 @@ struct GardenWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(ink)
         .privacySensitive()
-        .containerBackground(Color(red: 0.96, green: 0.95, blue: 0.89), for: .widget)
+        .containerBackground(Color(red: 247/255, green: 245/255, blue: 238/255), for: .widget)
         .widgetURL(entry.state.flatMap { state in state.link(forProgress: entry.mode == .progress)?.url(scope: state.scope) })
     }
 }

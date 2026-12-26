@@ -73,7 +73,7 @@ import SwiftUI
 struct StartupControl: View {
     @ObservedObject private var service = MacStartup.shared
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
             Toggle(isOn: Binding(get: { service.status == .enabled || service.status == .requiresApproval },
                                  set: { service.setEnabled($0) })) {
                 Label(tr("登录 Mac 时启动", "Launch at login"), systemImage: "power")
@@ -84,7 +84,7 @@ struct StartupControl: View {
                     SMAppService.openSystemSettingsLoginItems()
                 }.buttonStyle(.link)
             } else if service.error {
-                Text(tr("更新失败，请在系统设置的登录项中检查。", "Update failed. Check Login Items in System Settings.")).font(.caption)
+                Text(tr("更新失败，请在系统设置的登录项中检查。", "Update failed. Check Login Items in System Settings.")).font(.gardenMeta)
             }
         }.onAppear { service.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in service.refresh() }

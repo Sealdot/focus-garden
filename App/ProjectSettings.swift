@@ -239,35 +239,38 @@ struct ProjectSettings: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: GardenSpace.related) {
                 HStack {
-                    Text(tr("项目设置", "Project settings")).font(.title2.weight(.semibold))
+                    Text(tr("项目设置", "Project settings")).font(.gardenTitle)
                     Spacer()
                     Button {
                         draft.persist(in: studio, projectID: projectID)
                         dismiss()
                     } label: {
                         Image(systemName: "xmark.circle.fill").font(.title3)
-                            .frame(minWidth: 44, minHeight: 44)
+                            .frame(minWidth: GardenSurface.standard.tapHeight, minHeight: GardenSurface.standard.tapHeight).contentShape(Rectangle())
                     }.buttonStyle(.plain).foregroundStyle(Color.muted).accessibilityLabel(tr("关闭", "Close"))
                 }
-                HStack(spacing: 5) {
+                let scopes = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: GardenSpace.label))
+                    : AnyLayout(HStackLayout(spacing: GardenSpace.label))
+                scopes {
                     scopeButton(false, title: tr("这个项目", "This project"))
                     scopeButton(true, title: tr("个人默认", "My defaults"))
                 }
                 Text(personal ? tr("应用于新项目及仍沿用个人默认的设置。", "Applies to new projects and inherited settings.") : tr("\(scopeText) · 应用于之后开始的专注。", "\(scopeText) · Applies to future sessions."))
-                    .font(.caption).foregroundStyle(Color.muted)
-            }.padding(.horizontal, 18).padding(.bottom, 10)
+                    .font(.gardenMeta).foregroundStyle(Color.muted)
+            }.padding(.horizontal, GardenSurface.standard.pageInset).padding(.bottom, GardenSpace.group)
             Separator()
             ScrollViewReader { reader in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 15) {
-                        Text(tr("专注习惯", "Focus preferences")).font(.headline)
+                    VStack(alignment: .leading, spacing: GardenSpace.section) {
+                        Text(tr("专注习惯", "Focus preferences")).font(.gardenSection)
                         durationControl
                         policy(tr("收工音效", "End sound"), $draft.preset.sound, inherited: inherited.sound ?? false)
                         if applied.sound == true {
                             HStack {
-                                Text(tr("本机音量", "Volume")).font(.caption)
+                                Text(tr("本机音量", "Volume")).font(.gardenMeta)
                                 Slider(value: $level, in: 0...1).accessibilityLabel(tr("本机收工音量", "End sound volume on this device"))
                             }
                         }
@@ -277,9 +280,9 @@ struct ProjectSettings: View {
                             appearanceExpanded.toggle()
                         } label: {
                             HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(tr("伙伴与房间", "Cat and room")).font(.headline)
-                                    Text(combination).font(.callout).foregroundStyle(Color.muted)
+                                VStack(alignment: .leading, spacing: GardenSpace.label) {
+                                    Text(tr("伙伴与房间", "Cat and room")).font(.gardenSection)
+                                    Text(combination).font(.gardenDetail).foregroundStyle(Color.muted)
                                 }
                                 Spacer()
                                 Image(systemName: appearanceExpanded ? "chevron.up" : "chevron.down")
@@ -291,11 +294,11 @@ struct ProjectSettings: View {
                         Separator()
                         secondaryActions
                         if !draft.conflicts.isEmpty {
-                            Text(tr("核对两端修改", "Review both versions")).font(.headline).id("settings.conflicts")
+                            Text(tr("核对两端修改", "Review both versions")).font(.gardenSection).id("settings.conflicts")
                             ForEach(draft.conflicts, id: \.field) { conflict in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(conflict.field.uiTitle).font(.headline)
-                                    Text(tr("编辑前 · ", "Original · ") + conflict.field.uiDisplay(conflict.original)).font(.caption).foregroundStyle(Color.muted)
+                                VStack(alignment: .leading, spacing: GardenSpace.related) {
+                                    Text(conflict.field.uiTitle).font(.gardenSection)
+                                    Text(tr("编辑前 · ", "Original · ") + conflict.field.uiDisplay(conflict.original)).font(.gardenMeta).foregroundStyle(Color.muted)
                                     Text(tr("本机 · ", "This device · ") + conflict.field.uiDisplay(conflict.local)).textSelection(.enabled)
                                     Text(tr("另一端 v\(conflict.remoteVersion) · ", "Other device v\(conflict.remoteVersion) · ") + conflict.field.uiDisplay(conflict.remote)).textSelection(.enabled)
                                     HStack {
@@ -305,21 +308,21 @@ struct ProjectSettings: View {
                                 }
                             }
                         }
-                    }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                    }.padding(GardenSurface.standard.pageInset).frame(maxWidth: .infinity, alignment: .leading)
                 }.onChange(of: message) { _, _ in
                     if !draft.conflicts.isEmpty { reader.scrollTo("settings.conflicts", anchor: .top) }
                 }
             }
             Separator()
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: GardenSpace.label) {
                 if !message.isEmpty {
-                    Text(uiMessage(message)).font(.caption).foregroundStyle(Color.terra)
+                    Text(uiMessage(message)).font(.gardenMeta).foregroundStyle(Color.terra)
                 }
                 ViewThatFits(in: .horizontal) {
-                    HStack { status; Spacer(minLength: 15); saveButton }
-                    VStack(alignment: .leading, spacing: 4) { status; saveButton }
+                    HStack { status; Spacer(minLength: 16); saveButton.fixedSize(horizontal: true, vertical: false) }
+                    VStack(alignment: .leading, spacing: GardenSpace.label) { status; saveButton }
                 }
-            }.padding(.horizontal, 18).padding(.vertical, 8)
+            }.padding(.horizontal, GardenSurface.standard.pageInset).padding(.vertical, GardenSpace.related)
         }
         .background(Color.paper).foregroundStyle(Color.ink)
         #if os(macOS)
@@ -343,23 +346,23 @@ struct ProjectSettings: View {
             personal = value
             load()
         } label: {
-            Text(title).font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 34)
+            Text(title).font(.gardenLink).padding(.horizontal, GardenSpace.group).frame(minHeight: GardenSurface.standard.controlHeight)
                 .foregroundStyle(selected ? Color.white : Color.ink)
                 .background(selected ? Color.moss : Color.white, in: Capsule())
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var appearance: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             if !personal { StudioField(label: tr("项目名", "Project name"), prompt: tr("输入项目名", "Name this project"), value: $draft.name) }
             StudioField(label: tr("伙伴名字", "Cat name"), prompt: tr("伙伴名字", "Cat name"), value: $draft.cat)
-            Text(tr("伙伴花色", "Coat")).font(.caption.weight(.medium))
+            Text(tr("伙伴花色", "Coat")).font(.gardenMeta.weight(.medium))
             optionGrid {
                 ForEach(Coat.allCases) { item in
                     optionButton(uiCoat(item), selected: draft.coat == item) { draft.coat = item }
                 }
             }
-            Text(tr("场景主题", "Room")).font(.caption.weight(.medium))
+            Text(tr("场景主题", "Room")).font(.gardenMeta.weight(.medium))
             optionGrid {
                 optionButton(inheritance + " · " + (inherited.theme ?? .daylight).uiTitle, selected: draft.preset.theme == nil) {
                     draft.preset.theme = nil
@@ -370,21 +373,21 @@ struct ProjectSettings: View {
             }
             StudioArt(coat: draft.coat, theme: applied.theme ?? .daylight, motion: applied.motion ?? true)
                 .frame(maxHeight: 165)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: GardenRadius.control))
                 .accessibilityLabel(tr("外观预览 · ", "Preview · ") + combination)
         }
     }
 
     private func optionGrid<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 145 : (uiEnglish ? 115 : 86)), spacing: 6)],
-                  alignment: .leading, spacing: 6) { content() }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 145 : (uiEnglish ? 115 : 86)), spacing: GardenSpace.related)],
+                  alignment: .leading, spacing: GardenSpace.related) { content() }
     }
 
     private func optionButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.callout).fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, minHeight: 30).padding(.horizontal, 3)
-                .background(selected ? Color.moss : Color.white, in: RoundedRectangle(cornerRadius: 6))
+            Text(title).font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: GardenSurface.standard.tapHeight).padding(.horizontal, GardenSpace.label)
+                .background(selected ? Color.moss : Color.white, in: RoundedRectangle(cornerRadius: GardenRadius.small))
                 .foregroundStyle(selected ? Color.white : Color.ink)
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -415,22 +418,25 @@ struct ProjectSettings: View {
                 draft.cat = personal ? "栗子" : (studio.personalProject?.cat ?? "栗子")
                 draft.coat = personal ? .honey : (studio.personalProject?.coat ?? .honey)
             }
-        }.font(.callout)
+        }.font(.gardenDetail)
     }
 
     private var status: some View {
-        Text(dirty ? tr("有未保存更改", "Unsaved changes") : tr("无未保存更改", "No changes")).font(.callout).foregroundStyle(Color.muted)
+        Text(dirty ? tr("有未保存更改", "Unsaved changes") : tr("无未保存更改", "No changes")).font(.gardenDetail).foregroundStyle(Color.muted)
             .fixedSize(horizontal: true, vertical: false)
     }
 
     private var saveButton: some View {
         Button(personal ? tr("保存为个人默认", "Save my defaults") : tr("保存到本项目", "Save to project")) { save() }
-            .buttonStyle(.borderedProminent).tint(Color.moss).controlSize(.large)
+            .buttonStyle(ActionStyle())
             .disabled(!loaded || !dirty || !valid).fixedSize(horizontal: true, vertical: false)
     }
     private var durationControl: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .bottom) {
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
+            let controls = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: GardenSpace.related))
+                : AnyLayout(HStackLayout(alignment: .bottom, spacing: GardenSpace.related))
+            controls {
                 StudioField(label: tr("默认时长（分钟）", "Focus length (minutes)"), prompt: inheritance + " · " + uiDuration(inherited.seconds ?? 1500),
                             value: $draft.durationText)
                     #if os(iOS)
@@ -441,26 +447,20 @@ struct ProjectSettings: View {
                     ForEach(FocusSession.presets, id: \.self) { n in
                         Button(uiDuration(n)) { draft.seconds = String(n) }
                     }
-                }.fixedSize().padding(.bottom, 5)
+                }.fixedSize().frame(minHeight: GardenSurface.standard.controlHeight)
             }
-            #if os(iOS)
-            optionGrid {
-                ForEach([15, 25, 50], id: \.self) { minutes in
-                    optionButton(tr("\(minutes) 分钟", "\(minutes) min"), selected: draft.seconds == String(minutes * 60)) {
-                        draft.seconds = String(minutes * 60)
-                    }
-                }
-            }
-            #endif
             Text(draft.durationIsValid ? tr("留空沿用默认；精确到秒可填 1:30。", "Leave blank for the default. Use 1:30 for 90 seconds.") : tr("请输入 1 秒至 1440 分钟，可填 17 或 1:30。", "Enter 1 second to 1,440 minutes, such as 17 or 1:30."))
-                .font(.caption).foregroundStyle(draft.durationIsValid ? Color.muted : Color.terra)
+                .font(.gardenMeta).foregroundStyle(draft.durationIsValid ? Color.muted : Color.terra)
         }
     }
 
     private func policy(_ label: String, _ binding: Binding<Bool?>, inherited: Bool) -> some View {
-        HStack {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: GardenSpace.label))
+            : AnyLayout(HStackLayout(spacing: GardenSpace.related))
+        return layout {
             Text(label)
-            Spacer()
+            if !typeSize.isAccessibilitySize { Spacer() }
             Picker(label, selection: binding) {
                 Text(inheritance + (inherited ? tr(" · 开启", " · On") : tr(" · 关闭", " · Off"))).tag(nil as Bool?)
                 Text(tr("开启", "On")).tag(Optional(true))
@@ -473,7 +473,7 @@ struct ProjectSettings: View {
             draft.choose(choice, for: conflict.field)
         } label: {
             Label(label, systemImage: conflict.choice == choice ? "checkmark.circle.fill" : "circle")
-        }.buttonStyle(.bordered)
+        }.buttonStyle(ActionStyle(secondary: true, compact: true))
     }
     private func load() {
         draft = PreferenceDraft.restore(in: studio, projectID: projectID)

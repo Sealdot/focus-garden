@@ -323,7 +323,7 @@ struct CarePanel: View {
     @ObservedObject var care: ComputerCare
     @State private var showHistory = false
     @Environment(\.colorScheme) private var scheme
-    private var muted: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
+    private var muted: Color { GardenPalette(scheme).muted }
     @ObservedObject private var question: WaitingGuide
 
     init(care: ComputerCare) {
@@ -335,7 +335,7 @@ struct CarePanel: View {
         if care.enabled && question.preview != nil {
             SendPreview(guide: question)
         } else if care.enabled && !question.answer.isEmpty {
-            Text(tr("Codex 的建议", "Advice from Codex")).font(.headline)
+            Text(tr("Codex 的建议", "Advice from Codex")).font(.gardenSection)
             ScrollView { Text(verbatim: question.answer).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
                 .frame(height: 215)
             Text(tr("这是建议，时景没有操作电脑。", "Advice only. No action has been taken.")).foregroundStyle(muted)
@@ -347,14 +347,14 @@ struct CarePanel: View {
 
     @ViewBuilder private var settings: some View {
         HStack {
-            Text(tr("电脑忙时提醒我", "Alert when busy")).font(.headline)
+            Text(tr("电脑忙时提醒我", "Alert when busy")).font(.gardenSection)
             Spacer()
             Button(care.enabled ? tr("关闭提醒", "Turn off") : tr("开启提醒", "Turn on")) {
                 care.setEnabled(!care.enabled)
-            }.buttonStyle(.bordered).accessibilityIdentifier("care.enable")
+            }.buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier("care.enable")
         }
         if care.enabled {
-            Label(care.headline, systemImage: "desktopcomputer").font(.headline)
+            Label(care.headline, systemImage: "desktopcomputer").font(.gardenSection)
             DisclosureGroup(tr("查看读数", "View readings")) {
                 line(tr("内存", "Memory"), level(care.readings.memory))
                 line(tr("发热", "Temperature"), level(care.readings.heat))
@@ -362,7 +362,7 @@ struct CarePanel: View {
                 line(tr("主目录所在磁盘", "Home disk"), care.readings.freeGB.map {
                     tr("还剩 ", "Free ") + String(format: "%.1f GB", $0)
                 })
-            }.font(.callout)
+            }.font(.gardenDetail)
             if care.state.active {
                 Text(care.state.priority == .space
                      ? tr("先看看哪些文件不再需要。我不会删除文件。", "Review files you no longer need. I won't delete any.")
@@ -375,7 +375,7 @@ struct CarePanel: View {
                 DisclosureGroup(tr("为什么要等", "Why wait?")) {
                     Text(tr("多项工作一起运行可能拖慢电脑。只能看到整台电脑的情况，无法判断是哪个应用引起的。",
                             "Several tasks can slow a Mac down. These readings can't identify which app caused it."))
-                        .font(.callout).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                        .font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
                     Button(tr("问 Codex，先看要发的内容", "Ask Codex · preview first")) {
                         let active = CareState.Reason.allCases.filter { care.state.reasons.contains($0) }
                         let fallback = care.state.priority ?? care.history.first?.1
@@ -389,7 +389,7 @@ struct CarePanel: View {
                 if care.history.isEmpty { Text(tr("还没有提醒", "Nothing yet")) }
                 else {
                     ForEach(care.history.prefix(3), id: \.0) { date, reason in
-                        HStack { Text(date, style: .time); Spacer(); Text(reason.message) }.font(.caption)
+                        HStack { Text(date, style: .time); Spacer(); Text(reason.message) }.font(.gardenMeta)
                     }
                     Button(tr("清除记录", "Clear history")) { care.clearHistory() }
                 }
@@ -399,7 +399,7 @@ struct CarePanel: View {
              ? tr("关闭后停止检查，清除提醒记录。", "Turning off stops checks and clears alert history.")
              : tr("在本机检查内存、发热、处理器和磁盘空间。不读屏幕或文件内容。",
                   "Checks memory, heat, processor and disk space locally. No screen or file contents."))
-            .font(.callout).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+            .font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
     }
 
     private func line(_ title: String, _ value: String?) -> some View {

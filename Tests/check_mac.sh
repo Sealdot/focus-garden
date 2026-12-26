@@ -34,6 +34,8 @@ build_client() {
     echo "PASS $config build"
 }
 
+python3 Tests/design_contract.py
+
 build_client Acceptance -destination "platform=macOS,arch=$arch" \
     ENABLE_TESTABILITY=YES ENABLE_APP_SANDBOX=NO ENABLE_DEBUG_DYLIB=NO
 "$client" --verify-features "$run/features" --library "$profile" | tee "$run/features.log"

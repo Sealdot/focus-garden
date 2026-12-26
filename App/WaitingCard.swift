@@ -6,7 +6,7 @@ struct WaitingButton: View {
     var body: some View {
         Button { WaitingGuide.shared.open(studio) } label: {
             Label(tr("聊一句", "Chat"), systemImage: "bubble.left.and.bubble.right")
-                .font(.callout.weight(.medium)).frame(minHeight: 28)
+                .font(.gardenDetail.weight(.medium)).frame(minHeight: 28)
         }.accessibilityIdentifier("waiting.open")
     }
 }
@@ -28,8 +28,8 @@ struct WaitingCard: View {
     @State private var topic = ""
     @State private var note = ""
 
-    private var accent: Color { scheme == .dark ? Color(hex: 0xB2DEC0) : .moss }
-    private var secondary: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
+    private var accent: Color { GardenPalette(scheme).accent }
+    private var secondary: Color { GardenPalette(scheme).muted }
     private var previewing: Bool { guide.preview != nil }
     private var personal: Bool { guide.idea?.topic != nil }
     private var context: String? {
@@ -50,7 +50,7 @@ struct WaitingCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             let chatting = page == .chat && !previewing
             PawHeader(title: heading, identifier: previewing ? "waiting.cancel" : "waiting.back", back: back,
                       pet: chatting, context: chatting ? context : nil) {
@@ -79,7 +79,7 @@ struct WaitingCard: View {
                     Spacer()
                     Button(tr("清空并继续", "Clear and continue")) {
                         if let pending { apply(pending) }
-                    }.foregroundStyle(scheme == .dark ? Color(hex: 0xFFBD98) : .terra)
+                    }.foregroundStyle(GardenPalette(scheme).warning)
                         .accessibilityIdentifier("waiting.confirm")
                 }
             } else if previewing {
@@ -132,7 +132,7 @@ struct WaitingCard: View {
     }
 
     private func caption(_ text: String) -> some View {
-        Text(text).font(.callout).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.gardenDetail).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var conversation: some View {
@@ -141,39 +141,36 @@ struct WaitingCard: View {
         } else if let idea = guide.idea {
             if guide.answer.isEmpty {
                 Text(verbatim: idea.question)
-                    .font(.system(size: 19, weight: .semibold, design: .rounded)).lineSpacing(3)
+                    .font(.gardenQuestion).lineSpacing(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                    .padding(.horizontal, 3).padding(.vertical, 6)
+                    .padding(.horizontal, GardenSpace.label).padding(.vertical, GardenSpace.related)
                     .accessibilityAddTraits(.isHeader)
                 if !guide.check.isEmpty && !personal {
                     Button(action: openNote) {
-                        Label(guide.check, systemImage: "checklist").lineLimit(2).font(.callout)
+                        Label(guide.check, systemImage: "checklist").lineLimit(2).font(.gardenDetail)
                     }.foregroundStyle(secondary).help(guide.check)
                 }
             } else {
                 PawList(limit: 220) {
-                    Text(tr("Codex 回复", "Codex reply")).font(.callout.weight(.semibold)).foregroundStyle(accent)
-                    Text(verbatim: guide.answer).font(.system(size: 15)).lineSpacing(3)
+                    Text(tr("Codex 回复", "Codex reply")).font(.gardenDetail.weight(.semibold)).foregroundStyle(accent)
+                    Text(verbatim: guide.answer).font(.gardenInput).lineSpacing(3)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
             }
             let placeholder = guide.answer.isEmpty ? tr("说说你的想法…", "Your thoughts…") : tr("接着问…", "Ask a follow-up…")
-            TextField(placeholder, text: $guide.reply, axis: .vertical)
-                .textFieldStyle(.plain).lineLimit(1...4).font(.system(size: 14))
-                .padding(.horizontal, 12).padding(.vertical, 11)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(secondary.opacity(0.36)).allowsHitTesting(false))
+            GardenTextField(placeholder, text: $guide.reply, axis: .vertical)
+                .lineLimit(1...4).gardenField()
                 .accessibilityLabel(placeholder).accessibilityIdentifier("waiting.reply")
-            HStack(spacing: 16) {
+            HStack(spacing: GardenSpace.section) {
                 Button { change(.another) } label: {
                     Label(tr("换一句", "New prompt"), systemImage: "shuffle")
-                        .font(.callout.weight(.medium)).frame(minHeight: 34).padding(.horizontal, 4)
+                        .font(.gardenDetail.weight(.medium)).frame(minHeight: 34).padding(.horizontal, GardenSpace.label)
                         .contentShape(Rectangle())
                 }.fixedSize().foregroundStyle(secondary).accessibilityIdentifier("waiting.next")
                 Button(guide.answer.isEmpty ? tr("预览提问", "Preview question") : tr("预览追问", "Preview follow-up")) {
                     guide.prepare()
-                }.buttonStyle(PawAction()).accessibilityIdentifier("waiting.prepare")
+                }.buttonStyle(ActionStyle()).accessibilityIdentifier("waiting.prepare")
                     .help(tr("发送给 Codex 前可编辑", "Edit before sending to Codex"))
             }
         }
@@ -187,21 +184,21 @@ struct WaitingCard: View {
 
     private func option(_ title: String, _ symbol: String, _ id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: GardenSpace.group) {
                 Image(systemName: symbol).frame(width: 20).foregroundStyle(accent)
                 Text(title)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(secondary)
+                Image(systemName: "chevron.right").font(.gardenMeta).foregroundStyle(secondary)
             }.frame(minHeight: 30).contentShape(Rectangle())
         }.accessibilityIdentifier(id)
     }
 
     private func menuLabel(_ title: String, _ symbol: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: GardenSpace.group) {
             Image(systemName: symbol).frame(width: 20)
             Text(title)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.down").font(.caption)
+            Image(systemName: "chevron.down").font(.gardenMeta)
         }.frame(minHeight: 30).contentShape(Rectangle())
     }
 
@@ -262,19 +259,19 @@ struct WaitingCard: View {
                     page = .chat
                 } label: {
                     Label(quiet ? tr("恢复搭话", "Resume invitations") : tr("今天不再搭话", "Quiet today"), systemImage: "moon")
-                        .frame(minHeight: 26)
+                        .frame(minHeight: 28)
                 }
             }
             Button(tr("清空这次聊天", "Clear chat")) { change(.clear) }.foregroundStyle(secondary)
-                .frame(minHeight: 26).accessibilityIdentifier("waiting.clear")
+                .frame(minHeight: 28).accessibilityIdentifier("waiting.clear")
         }
     }
 
     @ViewBuilder private var noteEditor: some View {
         if let work = guide.work {
             if !work.project.isEmpty { caption(work.project) }
-            TextField(tr("结果回来先看什么？", "What should I check?"), text: $note, axis: .vertical)
-                .textFieldStyle(.roundedBorder).lineLimit(2...5)
+            GardenTextField(tr("结果回来先看什么？", "What should I check?"), text: $note, axis: .vertical)
+                .gardenField().lineLimit(2...5)
                 .onChange(of: note) { _, value in note = String(value.prefix(120)) }
                 .accessibilityIdentifier("waiting.check")
             if !guide.answer.isEmpty {
@@ -290,7 +287,7 @@ struct WaitingCard: View {
                 let saved = guide.pins[work.id] == note.trimmed
                 Button(saved ? tr("本轮已保存", "Saved for this turn") : tr("本轮结束时提醒", "Remind me after this turn")) {
                     guide.pin(note.trimmed)
-                }.buttonStyle(PawAction()).disabled(saved || note.trimmed.isEmpty).accessibilityIdentifier("waiting.pin")
+                }.buttonStyle(ActionStyle()).disabled(saved || note.trimmed.isEmpty).accessibilityIdentifier("waiting.pin")
             }
             if let key = work.projectKey {
                 let saved = guide.prefs.reminders[key] == note.trimmed
@@ -316,10 +313,10 @@ struct WaitingCard: View {
         }.toggleStyle(.switch).accessibilityIdentifier("waiting.labels")
         caption(tr("只取目录名和一条标题。不读正文，不自动发送。", "One label for a project invitation or card. No file or conversation text. No automatic AI requests."))
         Divider()
-        Text(tr("我感兴趣的", "My interests")).font(.headline)
+        Text(tr("我感兴趣的", "My interests")).font(.gardenSection)
         HStack {
-            TextField(tr("写一个你想聊的话题", "A topic to explore"), text: $topic)
-                .textFieldStyle(.roundedBorder).onSubmit { add() }
+            GardenTextField(tr("写一个你想聊的话题", "A topic to explore"), text: $topic)
+                .gardenField().onSubmit { add() }
             Button(tr("添加", "Add")) { add() }.disabled(topic.isEmpty || guide.prefs.topics.count >= 12)
                 .foregroundStyle(accent).accessibilityIdentifier("waiting.add")
         }
@@ -331,26 +328,26 @@ struct WaitingCard: View {
                     Button(guide.prefs.less.contains(name) ? tr("恢复推荐", "Resume") : tr("取消优先", "Unprioritize")) {
                         guide.prefs.preferred.removeAll { $0 == name }
                         guide.prefs.less.removeAll { $0 == name }
-                    }.font(.caption).foregroundStyle(accent)
+                    }.font(.gardenMeta).foregroundStyle(accent)
                 }
                 Button {
                     if guide.idea?.topic == name { change(.remove(name)) } else { guide.prefs.remove(name) }
                 } label: {
-                    Image(systemName: "minus.circle").frame(width: 22, height: 22)
+                    Image(systemName: "minus.circle").frame(width: 28, height: 28).contentShape(Rectangle())
                 }.accessibilityLabel(tr("删除", "Remove ") + name)
             }
         }
         Divider()
-        Text(tr("希望 AI 怎么回", "Preferred AI replies")).font(.headline)
+        Text(tr("希望 AI 怎么回", "Preferred AI replies")).font(.gardenSection)
         Picker(tr("表达方式", "Style"), selection: Binding(get: { guide.prefs.style ?? .natural }, set: { guide.prefs.style = $0 })) {
             ForEach(WaitingPreferences.Style.allCases, id: \.self) { style in Text(style.name).tag(style) }
         }.pickerStyle(.segmented).labelsHidden().accessibilityIdentifier("waiting.style")
         if !guide.prefs.reminders.isEmpty {
             Divider()
-            Text(tr("项目提醒", "Project reminders")).font(.headline)
+            Text(tr("项目提醒", "Project reminders")).font(.gardenSection)
             ForEach(guide.prefs.reminders.keys.sorted(), id: \.self) { key in
                 HStack {
-                    Text(guide.prefs.reminders[key] ?? "").font(.callout)
+                    Text(guide.prefs.reminders[key] ?? "").font(.gardenDetail)
                     Spacer()
                     Button(tr("忘掉", "Forget")) { guide.prefs.reminders[key] = nil }
                 }
@@ -373,11 +370,11 @@ struct SendPreview: View {
     @ObservedObject var guide: WaitingGuide
     @State private var copied = false
     @Environment(\.colorScheme) private var scheme
-    private var accent: Color { scheme == .dark ? Color(hex: 0xB2DEC0) : .moss }
-    private var secondary: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
+    private var accent: Color { GardenPalette(scheme).accent }
+    private var secondary: Color { GardenPalette(scheme).muted }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             HStack {
                 Text(tr("只发送下方文字，可编辑", "Only the text below will be sent")).foregroundStyle(secondary)
                 Spacer()
@@ -385,21 +382,21 @@ struct SendPreview: View {
                     NSPasteboard.general.clearContents()
                     copied = NSPasteboard.general.setString(guide.preview ?? "", forType: .string)
                 }.foregroundStyle(accent).accessibilityIdentifier("waiting.copy")
-            }.font(.callout)
-            TextField(tr("发送内容", "Message"), text: Binding(get: { guide.preview ?? "" }, set: {
+            }.font(.gardenDetail)
+            GardenTextField(tr("发送内容", "Message"), text: Binding(get: { guide.preview ?? "" }, set: {
                 guide.preview = $0; copied = false
-            }), axis: .vertical).lineLimit(4...10).textFieldStyle(.roundedBorder).disabled(guide.busy)
+            }), axis: .vertical).lineLimit(4...10).gardenField().disabled(guide.busy)
                 .accessibilityIdentifier("waiting.message")
             if let offer = guide.offer {
-                Text("Codex · " + offer.model).font(.callout.weight(.semibold))
+                Text("Codex · " + offer.model).font(.gardenDetail.weight(.semibold))
                 Text(tr("使用当前 ChatGPT 订阅额度。只回答一次，不执行操作。",
                         "Uses your current ChatGPT plan. One reply, no actions."))
-                    .font(.callout).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.gardenDetail).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
                 if (guide.preview?.utf8.count ?? 0) > 3200 {
                     Text(tr("请缩短到 3200 字节内。", "Shorten to 3200 bytes.")).foregroundStyle(secondary)
                 }
                 Button(tr("发送给 Codex", "Send to Codex")) { guide.send() }
-                    .buttonStyle(PawAction()).disabled(!guide.canSend).accessibilityIdentifier("waiting.send")
+                    .buttonStyle(ActionStyle()).disabled(!guide.canSend).accessibilityIdentifier("waiting.send")
             } else if guide.busy {
                 HStack {
                     ProgressView().controlSize(.small)
@@ -410,7 +407,7 @@ struct SendPreview: View {
                 Text(guide.issue).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
                 Button(tr("重新检查 Codex", "Check Codex again")) {
                     if let draft = guide.preview { guide.prepareOnce(draft) }
-                }.buttonStyle(PawAction())
+                }.buttonStyle(ActionStyle())
             }
         }
     }

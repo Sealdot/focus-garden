@@ -91,24 +91,24 @@ struct WebsitePreferences: View {
         PawHeader(title: tr("网站提醒 · 试用", "Website alerts · Beta"), identifier: "sites.back", back: close) { }
         PawList {
             Text(tr("开启并添加域名后，仅专注时向前台的 Safari 或 Chrome 请求当前标签页地址。系统可能询问自动化权限。只匹配域名和子域名，不读取网页正文，不保留访问记录。", "During focus, request the front tab URL from Safari or Chrome only if enabled with domains. macOS may ask for Automation access. Matches hosts and subdomains locally. No page text or browsing log."))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.gardenMeta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle(tr("匹配指定网站", "Match selected sites"), isOn: $guide.options.sites)
             if guide.options.sites {
-                TextField(tr("域名，如 example.com", "Domain, e.g. example.com"), text: $domain)
-                    .textFieldStyle(.roundedBorder)
+                GardenTextField(tr("域名，如 example.com", "Domain, e.g. example.com"), text: $domain)
+                    .gardenField()
                 HStack {
-                    TextField(tr("工作用途，如查财报（选填）", "Work topic (optional)"), text: $purpose)
-                        .textFieldStyle(.roundedBorder)
+                    GardenTextField(tr("工作用途，如查财报（选填）", "Work topic (optional)"), text: $purpose)
+                        .gardenField()
                     Button(tr("添加", "Add")) {
                         guard let name = SiteRules.domain(domain) else { return }
                         guide.options.domains[name] = String(purpose.trimmed.prefix(128))
                         domain = ""
                         purpose = ""
-                    }.buttonStyle(.bordered).disabled(SiteRules.domain(domain) == nil)
+                    }.buttonStyle(ActionStyle(secondary: true, compact: true)).disabled(SiteRules.domain(domain) == nil)
                 }
                 if !guide.options.domains.isEmpty {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: GardenSpace.related) {
                             ForEach(guide.options.domains.keys.sorted(), id: \.self) { host in
                                 HStack {
                                     Text(host).lineLimit(1)
@@ -117,17 +117,17 @@ struct WebsitePreferences: View {
                                     Button { guide.options.domains.removeValue(forKey: host) } label: {
                                         Image(systemName: "minus.circle")
                                     }.accessibilityLabel(tr("移除 ", "Remove ") + host)
-                                }.font(.callout)
+                                }.font(.gardenDetail)
                             }
                         }
                     }.frame(height: min(100, CGFloat(guide.options.domains.count) * 25))
                 }
                 Toggle(tr("用本机模型减少误提醒", "On-device relevance check"), isOn: $guide.options.localMatching)
                 Text(tr("比较任务与填写的工作用途，明显相关时跳过提醒。没有可用模型时只匹配文字。网站规则优先于整个浏览器的设置。", "Skip reminders for a task matching the site's work topic. Without a model, only literal matches count. Site rules override whole-browser rules."))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.gardenMeta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !guide.denied.isEmpty {
                     Text(tr("缺少浏览器权限，可在系统设置的「隐私与安全性 → 自动化」中检查后重新开启。", "Check Privacy & Security → Automation, then turn this option off and on."))
-                        .font(.caption).foregroundStyle(Color.terra).fixedSize(horizontal: false, vertical: true)
+                        .font(.gardenMeta).foregroundStyle(Color.terra).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }.toggleStyle(.switch).controlSize(.small)

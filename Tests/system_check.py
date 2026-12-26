@@ -49,7 +49,7 @@ def main():
     picture_result = {
         "requirements":["FOCUS-F07"],"gate":["G01","G04"],"type":"actual_local_offscreen","time":datetime.now().astimezone().isoformat(),
         "environment":platform.platform(),"command":"python3 Tests/system_check.py","exit_code":0,
-        "renderer":"SwiftUI ImageRenderer, host macOS, 164×164 pt, 2x",
+        "renderer":"SwiftUI ImageRenderer, host macOS, 164×164 and 348×164 pt, 2x",
         "source_sha256":{s:hashlib.sha256((ROOT/s).read_bytes()).hexdigest() for s in WIDGET + [RENDER]},
         "results":rendered.splitlines(),
         "pictures":[{"path":str(p.relative_to(ROOT)),"sha256":hashlib.sha256(p.read_bytes()).hexdigest()}

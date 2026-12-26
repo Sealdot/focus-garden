@@ -26,6 +26,7 @@
 		1EB0950410A111E8345D80F3 /* DisplayMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 852B762A70B2034969A69119 /* DisplayMessages.swift */; };
 		25523F2048C7B984FB260BFF /* DeskCoffee.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB6D9D13A01FC5C879D9E46 /* DeskCoffee.swift */; };
 		25C8BB591D965F2AC1CAE81F /* ProjectSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C73DE16D1E534242EE8A509 /* ProjectSettings.swift */; };
+		268C7B72980CED8F43402BFF /* GardenDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61A917E7BC79C4AADA043D20 /* GardenDesign.swift */; };
 		2753FEFE30C21A25D368A91E /* LocalActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98317EEF20D159D0E2E3815E /* LocalActivity.swift */; };
 		29A1851AAD59455F9F8C95EF /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C05461F4885B643DDEEB049 /* Design.swift */; };
 		29AB0EF3E2FF8EB217426185 /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A3D7C12AA4EDFC0582ED52 /* SyncEngine.swift */; };
@@ -69,6 +70,7 @@
 		64EFB6489AEFD5EF6162AD1E /* ComputerCare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5015B819245F22E084B2802C /* ComputerCare.swift */; };
 		6B87FDBC3BD0D5FD503B7D48 /* TaskDesk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48DF7DEC416E7755D5136BCE /* TaskDesk.swift */; };
 		7145BD935A57C71734524078 /* Journal.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D04865FE7C177646A53559 /* Journal.swift */; };
+		72F6A09288F39AC74D72AC20 /* GardenDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61A917E7BC79C4AADA043D20 /* GardenDesign.swift */; };
 		74E0FE41B04E1209E43C9EED /* SiteGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C1729104C70F3AA40C861F /* SiteGuide.swift */; };
 		77CD59F1B72A2F639F6FAA70 /* DeskBubble.swift in Sources */ = {isa = PBXBuildFile; fileRef = C070B9389419CFB2E37D25E2 /* DeskBubble.swift */; };
 		79746DD94E6A7B567AA661F5 /* status_acceptance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4512A603E283969BC4857C33 /* status_acceptance.swift */; };
@@ -234,6 +236,7 @@
 		523F9FA40BFFDD346808702E /* brew_acceptance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = brew_acceptance.swift; sourceTree = "<group>"; };
 		533650E87E9A2DCE77BA8521 /* GardenTodos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GardenTodos.swift; sourceTree = "<group>"; };
 		562F8CDC8FD397447161AA41 /* GardenMac.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = GardenMac.icon; sourceTree = "<group>"; };
+		61A917E7BC79C4AADA043D20 /* GardenDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GardenDesign.swift; sourceTree = "<group>"; };
 		62E0BEEDB86037BF6EECEAAA /* PawCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PawCalendar.swift; sourceTree = "<group>"; };
 		670780F3AA2DB59329C055A6 /* NearbyLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyLink.swift; sourceTree = "<group>"; };
 		709B7016177D41A3C901908C /* GardenSystemUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = GardenSystemUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -336,6 +339,7 @@
 				852B762A70B2034969A69119 /* DisplayMessages.swift */,
 				A25FD86C0628A399FDF9F5EE /* FocusGuide.swift */,
 				2B5196EA18FF84A3EC8D7C98 /* GardenApp.swift */,
+				61A917E7BC79C4AADA043D20 /* GardenDesign.swift */,
 				533650E87E9A2DCE77BA8521 /* GardenTodos.swift */,
 				CEBDB3430AE0E8940E43AFFB /* InboxCard.swift */,
 				B1D04865FE7C177646A53559 /* Journal.swift */,
@@ -653,6 +657,7 @@
 				57368B3D4EB29B47EB702BC8 /* FocusFilter.swift in Sources */,
 				D9039A7FF16733FB32A54925 /* FocusGuide.swift in Sources */,
 				E481E836841B77A8D96800C3 /* GardenApp.swift in Sources */,
+				72F6A09288F39AC74D72AC20 /* GardenDesign.swift in Sources */,
 				80BCD5AFFF189F15CF6F9AFA /* GardenTodos.swift in Sources */,
 				DC16DD7B9C46A56ED1AFE1D1 /* InboxCard.swift in Sources */,
 				3C373447D44185EC0F1DEF6C /* Journal.swift in Sources */,
@@ -739,6 +744,7 @@
 				C41239157765B888DB05C4FA /* FocusFilter.swift in Sources */,
 				E26FFCA5CB4F9517051D832A /* FocusGuide.swift in Sources */,
 				ECAB65D0861117B21651FE8D /* GardenApp.swift in Sources */,
+				268C7B72980CED8F43402BFF /* GardenDesign.swift in Sources */,
 				314EDCABE0C6E70BB5E793BF /* InboxCard.swift in Sources */,
 				7145BD935A57C71734524078 /* Journal.swift in Sources */,
 				7D25F0025714F6549E0AFFDD /* Language.swift in Sources */,

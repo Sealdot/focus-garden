@@ -1,31 +1,10 @@
 import SwiftUI
 
-struct ActionStyle: ButtonStyle {
-    var secondary = false
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            #if os(iOS)
-            .font(.body.weight(.semibold))
-            #else
-            .font(.system(size: 14, weight: .semibold))
-            #endif
-            .frame(maxWidth: .infinity).padding(.vertical, 10).frame(minHeight: 44)
-            .foregroundStyle(secondary ? Color.ink : Color.white)
-            .background(secondary ? Color(hex: 0xE7EADF) : Color.moss, in: RoundedRectangle(cornerRadius: 9))
-            .opacity(configuration.isPressed ? 0.74 : 1)
-            .contentShape(Rectangle())
-    }
-}
-
 struct Heading: View {
     var title: String
     var body: some View {
         Text(title)
-            #if os(iOS)
-            .font(.system(.title2, design: .serif).weight(.semibold))
-            #else
-            .font(.system(size: 23, weight: .semibold, design: .serif))
-            #endif
+            .font(.gardenTitle)
             .foregroundStyle(Color.ink)
     }
 }
@@ -40,14 +19,11 @@ struct StudioField: View {
     @Binding var value: String
     var axis: Axis = .horizontal
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.caption.weight(.medium)).foregroundStyle(Color.muted)
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
+            Text(label).font(.gardenMeta.weight(.medium)).foregroundStyle(Color.muted)
                 .accessibilityHidden(true)
-            TextField(prompt, text: $value, axis: axis).textFieldStyle(.plain).font(.body)
+            GardenTextField(prompt, text: $value, axis: axis).gardenField()
                 .lineLimit(axis == .vertical ? 4 : 1)
-                .padding(.horizontal, 11).padding(.vertical, 9)
-                .background(Color.white.opacity(0.72), in: RoundedRectangle(cornerRadius: 7))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.rule))
                 .accessibilityLabel(label)
         }
     }
@@ -71,7 +47,7 @@ struct FormPanel<Content: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: GardenSpace.section) {
                 HStack {
                     Heading(title: title)
                     Spacer()
@@ -79,13 +55,12 @@ struct FormPanel<Content: View>: View {
                         if let onClose { onClose() } else { dismiss() }
                     } label: {
                         Image(systemName: "xmark.circle.fill").font(.title3)
-                            #if os(iOS)
-                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                            #endif
+                            .frame(minWidth: GardenSurface.standard.tapHeight, minHeight: GardenSurface.standard.tapHeight)
+                            .contentShape(Rectangle())
                     }.buttonStyle(.plain).foregroundStyle(Color.muted).accessibilityLabel(tr("关闭", "Close"))
                 }
                 content
-            }.padding(24)
+            }.padding(GardenSurface.standard.pageInset)
         }
         .scrollDismissesKeyboard(.interactively)
         .frame(maxWidth: .infinity).background(Color.paper).foregroundStyle(Color.ink)
@@ -99,36 +74,41 @@ struct FormPanel<Content: View>: View {
 
 struct Brand: View {
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: GardenSpace.related) {
             Image(systemName: "sun.and.horizon.fill").font(.system(size: 16, weight: .medium))
                 .foregroundStyle(Color(hex: 0xF3DCAC)).frame(width: 30, height: 30)
-                .background(Color.moss, in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.moss, in: RoundedRectangle(cornerRadius: GardenRadius.small))
             Text(tr("时景", "Focus Garden")).font(.system(size: 22, weight: .semibold, design: .serif)).tracking(2)
         }
     }
 }
 
 struct ProjectForm: View {
+    @Environment(\.dynamicTypeSize) private var size
     @EnvironmentObject var studio: Studio
     @State private var name = ""
     @State private var cat = tr("栗子", "Chestnut")
     @Binding var coat: Coat
     var saved: () -> Void
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             StudioField(label: tr("项目名", "Project name"), prompt: tr("例如，开发见想", "For example, Reading"), value: $name)
             StudioField(label: tr("猫咪名字", "Cat name"), prompt: tr("给伙伴起个名字", "Name your cat"), value: $cat)
-            VStack(alignment: .leading, spacing: 7) {
-                Text(tr("花色", "Coat")).font(.caption.weight(.medium)).foregroundStyle(Color.muted)
-                HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: GardenSpace.related) {
+                Text(tr("花色", "Coat")).font(.gardenMeta.weight(.medium)).foregroundStyle(Color.muted)
+                let choices = size.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: GardenSpace.related))
+                    : AnyLayout(HStackLayout(spacing: GardenSpace.related))
+                choices {
                     ForEach(Coat.allCases) { item in
                         Button { coat = item } label: {
-                            HStack(spacing: 5) {
+                            HStack(spacing: GardenSpace.label) {
                                 Circle().fill(item == .honey ? Color(hex: 0xD4A16A) : item == .smoke ? Color(hex: 0x879A9D) : Color(hex: 0xAC886C))
                                     .frame(width: 10,height: 10)
-                                Text(uiCoat(item)).font(.callout)
-                            }.padding(.horizontal, 9).padding(.vertical, 7)
-                                .background(coat == item ? Color(hex: 0xDFE7D8) : Color.clear, in: Capsule())
+                                if coat == item { Image(systemName: "checkmark").font(.gardenMeta) }
+                                Text(uiCoat(item)).font(.gardenDetail)
+                            }.padding(.horizontal, GardenSpace.group).frame(minHeight: GardenSurface.standard.tapHeight)
+                                .background(coat == item ? Color.gardenSoft : Color.clear, in: Capsule())
                                 .overlay(Capsule().stroke(coat == item ? Color.moss : Color.rule))
                         }.buttonStyle(.plain).accessibilityAddTraits(coat == item ? .isSelected : [])
                     }
@@ -137,7 +117,6 @@ struct ProjectForm: View {
             Button { if studio.create(name: name, cat: cat, coat: coat) { saved() } }
             label: { Label(tr("进入工作室", "Create project"), systemImage: "arrow.right") }
                 .buttonStyle(ActionStyle()).disabled(name.trimmed.isEmpty || cat.trimmed.isEmpty)
-                .opacity(name.trimmed.isEmpty || cat.trimmed.isEmpty ? 0.55 : 1)
         }
         .onAppear {
             cat = studio.personalProject?.cat ?? tr("栗子", "Chestnut")
@@ -164,7 +143,7 @@ struct FocusActions: View {
         let remaining = session.remaining(at: studio.now)
         let paused = session.phase == .paused
         let early = remaining > 0 && !session.stopwatch
-        VStack(spacing: 8) {
+        VStack(spacing: GardenSpace.related) {
             if confirming && early {
                 #if os(iOS)
                 let state = paused ? "仍在暂停。" : "计时继续。"
@@ -173,7 +152,7 @@ struct FocusActions: View {
                 let warning = tr("提前结束会保留实际专注时间，但不会生成相片。", "Keep your focus time and end without a photo?")
                 #endif
                 Text(warning)
-                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                    .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier(scope + ".finishWarning")
                     #if os(iOS)
                     // Even if the text fits one line, clear the old End button's tap area.
@@ -191,7 +170,7 @@ struct FocusActions: View {
                     if !size.isAccessibilitySize { confirmEnd }
                     #else
                     Button(tr("确认结束", "Confirm end")) { finish() }
-                        .buttonStyle(ActionStyle(secondary: true)).accessibilityIdentifier(scope + ".confirmFinish")
+                        .buttonStyle(ActionStyle(destructive: true)).accessibilityIdentifier(scope + ".confirmFinish")
                     Button(tr("取消", "Cancel")) { confirming = false }
                         .buttonStyle(ActionStyle()).accessibilityIdentifier(scope + ".cancelFinish")
                     #endif
@@ -216,7 +195,7 @@ struct FocusActions: View {
 
     @Environment(\.dynamicTypeSize) private var size
     private func buttons<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: GardenSpace.related)) : AnyLayout(HStackLayout(spacing: GardenSpace.related))
         return layout { content() }
     }
 
@@ -244,15 +223,10 @@ private struct ConfirmEarlyEnd: View {
             guard ready else { return }
             action()
         } label: {
-            Text("确认结束").font(.body.weight(.semibold))
-                .frame(maxWidth: .infinity).padding(.vertical, 10).frame(minHeight: 44)
-                .foregroundStyle(Color(hex: 0x9C372A))
-                .background(Color(hex: 0xF9E9E2), in: RoundedRectangle(cornerRadius: 9))
-                .contentShape(Rectangle())
+            Text("确认结束")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ActionStyle(destructive: true))
         .disabled(!ready)
-        .opacity(ready ? 1 : 0.7)
         .task {
             // With large text, scrolling before End can put Confirm under the same finger
             // when the clock scrolls back into view. Allow time for that movement too.

@@ -56,7 +56,7 @@ struct PhoneSceneThumbnail: View {
                 Image(decorative: picture, scale: 1).resizable().interpolation(.none).scaledToFit()
             } else {
                 Image(systemName: "photo").foregroundStyle(Color.moss)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(hex: 0xE8EADD))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.gardenSoft)
             }
         }.task(id: url) {
             picture = nil
@@ -90,13 +90,13 @@ struct MediaPhoto: View {
                     image.accessibilityLabel(tr("相片，可查看", "View photo"))
                 }
             } else if let failure {
-                VStack(spacing: 5) {
-                    Text(tr("相片需要恢复", "Photo unavailable")).font(.caption.weight(.semibold))
-                    if !small { Text(uiMessage(failure)).font(.caption) }
-                    Button(tr("重新读取", "Retry")) { attempt += 1 }.font(.caption)
-                }.padding(8).frame(maxWidth: .infinity)
+                VStack(spacing: GardenSpace.label) {
+                    Text(tr("相片需要恢复", "Photo unavailable")).font(.gardenMeta.weight(.semibold))
+                    if !small { Text(uiMessage(failure)).font(.gardenMeta) }
+                    Button(tr("重新读取", "Retry")) { attempt += 1 }.font(.gardenMeta)
+                }.padding(GardenSpace.related).frame(maxWidth: .infinity)
             } else {
-                ProgressView(tr("读取相片", "Loading photo")).font(.caption).frame(maxWidth: .infinity).padding(8)
+                ProgressView(tr("读取相片", "Loading photo")).font(.gardenMeta).frame(maxWidth: .infinity).padding(GardenSpace.related)
             }
         }
         .environment(\.locale, language.locale)
@@ -144,18 +144,18 @@ struct RecordPhotoViewer: View {
                 let timestamp = date.formatted(.dateTime.month().day().hour().minute().locale(AppLanguage.shared.locale))
                 let project = session.scene?.projectName ?? studio.projects.first { $0.id == session.projectID }?.name
                 let details = [timestamp, project, uiDuration(session.invested)].compactMap { $0 }.joined(separator: " · ")
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: GardenSpace.group) {
                     MediaPhoto(hash: photo.hash, maxPixelSize: 2400)
                         .id(photo.hash).frame(maxWidth: .infinity, minHeight: 84)
-                        .clipShape(RoundedRectangle(cornerRadius: 9))
-                    Text(details).font(.subheadline.weight(.medium)).foregroundStyle(Color.muted)
+                        .clipShape(RoundedRectangle(cornerRadius: GardenRadius.control))
+                    Text(details).font(.gardenDetail.weight(.medium)).foregroundStyle(Color.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("photo.details")
-                    if !task.isEmpty { Text(task).font(.headline) }
+                    if !task.isEmpty { Text(task).font(.gardenSection) }
                 }
-                .padding(12)
-                .background(Color(hex: 0xFDFCF7), in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.rule))
+                .padding(GardenSpace.group)
+                .background(Color.gardenCard, in: RoundedRectangle(cornerRadius: GardenRadius.card))
+                .overlay(RoundedRectangle(cornerRadius: GardenRadius.card).stroke(Color.rule))
             }
         } else {
             originalViewer
@@ -166,15 +166,15 @@ struct RecordPhotoViewer: View {
     }
 
     private var originalViewer: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             Button(action: back) { Label(backTitle, systemImage: "chevron.backward") }
             Heading(title: photo.title)
-            if !task.isEmpty { Text(task).font(.callout).foregroundStyle(Color.muted) }
+            if !task.isEmpty { Text(task).font(.gardenDetail).foregroundStyle(Color.muted) }
             MediaPhoto(hash: photo.hash, maxPixelSize: 2400)
                 .id(photo.hash)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(20).background(Color.paper).foregroundStyle(Color.ink)
+        .padding(GardenSpace.page).background(Color.paper).foregroundStyle(Color.ink)
         #if os(macOS)
         .frame(minWidth: 390, idealWidth: 560, minHeight: 420, idealHeight: 540)
         #endif
@@ -196,27 +196,27 @@ struct AlbumView: View {
                 if photos.isEmpty {
                     Text(tr("完成一场达到目标时长的专注，第一张相片就会留在这里。", "Finish a full focus session to save your first scene photo.")).foregroundStyle(Color.muted)
                 }
-                LazyVStack(alignment: .leading, spacing: 18) {
+                LazyVStack(alignment: .leading, spacing: GardenSpace.section) {
                     ForEach(photos) { session in
-                        VStack(alignment: .leading, spacing: 7) {
+                        VStack(alignment: .leading, spacing: GardenSpace.related) {
                             if let hash = session.scenePhoto {
                                 #if os(iOS)
                                 MediaPhoto(hash: hash, openPhoto: { openedPhoto = session })
-                                    .frame(maxHeight: 190).clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .frame(maxHeight: 190).clipShape(RoundedRectangle(cornerRadius: GardenRadius.small))
                                 #else
-                                MediaPhoto(hash: hash).frame(maxHeight: 190).clipShape(RoundedRectangle(cornerRadius: 8))
+                                MediaPhoto(hash: hash).frame(maxHeight: 190).clipShape(RoundedRectangle(cornerRadius: GardenRadius.small))
                                     .onTapGesture { detail = session }
                                 #endif
-                            } else { Label(tr("历史记录未保存场景画面", "No scene saved for this session"), systemImage: "calendar").font(.caption) }
+                            } else { Label(tr("历史记录未保存场景画面", "No scene saved for this session"), systemImage: "calendar").font(.gardenMeta) }
                             HStack {
-                                Text(session.scene?.projectName ?? project.name).font(.headline)
+                                Text(session.scene?.projectName ?? project.name).font(.gardenSection)
                                 Spacer()
                                 Text(Date(timeIntervalSince1970: session.ended ?? session.started), format: .dateTime.month().day().hour().minute())
-                                    .font(.caption)
+                                    .font(.gardenMeta)
                             }
                             Text(session.note.isEmpty ? (session.task.isEmpty ? tr("自由专注", "Free focus") : session.task) : session.note)
-                                .font(.callout).lineLimit(3)
-                            Button(tr("查看记录", "View record")) { detail = session }.buttonStyle(.bordered)
+                                .font(.gardenDetail).lineLimit(3)
+                            Button(tr("查看记录", "View record")) { detail = session }.buttonStyle(ActionStyle(secondary: true, compact: true))
                             Separator()
                         }
                     }
