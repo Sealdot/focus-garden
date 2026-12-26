@@ -233,7 +233,6 @@ struct Journal: View {
                     .buttonStyle(.plain).foregroundStyle(Color.moss)
                     .accessibilityIdentifier("history.filter")
                 }
-                explanation
                 if filtering { filterControls }
                 Separator()
                 if results.isEmpty {
@@ -317,8 +316,8 @@ struct Journal: View {
 
     #if os(macOS)
     private var explanation: some View {
-        Text(tr("每次结束后会自动保存实际用时。点开记录，可以补写做了什么和下一步。",
-                "Focus time is saved automatically. Open a session to add what you did and what comes next."))
+        Text(tr("结束专注后，实际用时会自动保存在这里。",
+                "Your focus time is saved here after each session."))
             .foregroundStyle(Color.muted).font(.callout).lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
     }

@@ -99,13 +99,13 @@ struct BubbleLabel: View {
                     if kind == .computer {
                         Text(question ?? tr("电脑有点忙，点这里看看。", "Your Mac is busy. Check details."))
                     } else if kind == .chat {
-                        Text(tr("还在等，我陪你聊一句？", "Still waiting. Want to talk?"))
+                        Text(tr("还在等？我在呢。", "Still waiting? I’m here."))
                     } else if kind == .invitation {
-                        Text(question ?? tr("趁还在等，想想结果回来先验哪一点？", "While we wait, what should we check first?"))
+                        Text(question ?? tr("结果出来，你最想先看什么？", "While we wait, what should we check first?"))
                     } else if kind == .interest {
-                        Text(tr("还在等回音。聊点你感兴趣的，换换脑子？", "Still waiting. Fancy a change of topic?"))
+                        Text(tr("换个话题，放松一下？", "Change the subject for a bit?"))
                     } else if kind == .preview {
-                        Text(tr("测试气泡 · 以后有消息，我会在这里叫你。", "Test only · You’ll see updates here."))
+                        Text(tr("测试成功，消息会出现在这里。", "Test only · You’ll see updates here."))
                     } else if let alert {
                         Text(alert.source.rawValue + " · " + alert.message).lineLimit(3)
                     } else if desk.pending, let turn = desk.round?.turn {

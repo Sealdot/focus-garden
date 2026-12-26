@@ -24,6 +24,7 @@ import CryptoKit
     @Published private(set) var answer = ""
     @Published private(set) var issue = ""
     @Published private(set) var busy = false
+    @Published private(set) var sending = false
     @Published private(set) var loading = false
     private var variant = 0
     private var index = 0
@@ -223,7 +224,9 @@ import CryptoKit
     private func suggest() {
         guard let row = work else { return }
         idea = .project(row, reminder: row.projectKey.flatMap { prefs.reminders[$0] }, variant: variant)
-        check = idea?.check ?? ""
+        // A generated check is only a suggestion in the note editor. Don't
+        // include it in an ordinary chat or treat it as an unsaved draft.
+        check = ""
     }
 
     func personal(_ topic: String? = nil) {
@@ -242,7 +245,7 @@ import CryptoKit
         let current = check
         reset()
         self.idea = idea.connecting(interest)
-        check = current
+        check = current.isEmpty ? idea.check : current
     }
 
     func another() {
@@ -258,7 +261,8 @@ import CryptoKit
         }
     }
 
-    func pin() {
+    func pin(_ value: String? = nil) {
+        let check = value ?? self.check
         guard let row = work, !check.isEmpty, choices.contains(where: { $0.id == row.id }) else { return }
         if row.manual {
             TaskDesk.shared.update(\.check, check)
@@ -302,14 +306,15 @@ import CryptoKit
         chat = nil
         issue = ""
         busy = false
+        sending = false
         preview = nil
         offer = nil
     }
 
     func prepare() {
         guard !busy, let work, let idea else { return }
-        let shown = WaitingIdea(topic: idea.topic, question: idea.question,
-                                check: idea.topic == nil ? check : "", reason: idea.reason)
+        var shown = idea
+        shown.check = idea.topic == nil ? check : ""
         let prompt = answer.isEmpty ? reply : tr("上一条回答：", "Previous answer: ") + String(answer.prefix(450)) + "\n" + reply
         let extra = prefs.style?.instruction.map { "\n" + $0 } ?? ""
         let draft = preview ?? (shown.preview(work: work, reply: prompt) + extra)
@@ -321,7 +326,7 @@ import CryptoKit
     func prepareOnce(_ draft: String) {
         guard !busy else { return }
         cancel()
-        answer = ""
+        // Cancelling a follow-up should bring the previous answer back.
         preview = draft
         let client = makeClient()
         chat = client
@@ -351,6 +356,7 @@ import CryptoKit
         self.offer = nil
         expiry?.cancel()
         busy = true
+        sending = true
         client.read(.ask(ticket: offer.ticket, preview: draft)) { [weak self, weak client] result in
             guard let self, let client, self.chat === client else { return }
             if case .answer(let text) = result {

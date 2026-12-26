@@ -88,12 +88,8 @@ struct WebsitePreferences: View {
     let close: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(tr("网站提醒 · 试用", "Website alerts · Beta")).font(.headline)
-                Spacer()
-                Button(tr("返回", "Back"), action: close).buttonStyle(.bordered)
-            }
+        PawHeader(title: tr("网站提醒 · 试用", "Website alerts · Beta"), identifier: "sites.back", back: close) { }
+        PawList {
             Text(tr("开启并添加域名后，仅专注时向前台的 Safari 或 Chrome 请求当前标签页地址。系统可能询问自动化权限。只匹配域名和子域名，不读取网页正文，不保留访问记录。", "During focus, request the front tab URL from Safari or Chrome only if enabled with domains. macOS may ask for Automation access. Matches hosts and subdomains locally. No page text or browsing log."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle(tr("匹配指定网站", "Match selected sites"), isOn: $guide.options.sites)

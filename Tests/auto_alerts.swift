@@ -82,6 +82,18 @@ import Foundation
         precondition(profile.candidates == ["pottery", "pottery"])
         profile.remove("pottery")
         precondition(profile.candidates.isEmpty && profile.preferred.isEmpty)
+        let free = WaitingWork(id:"free", source:nil, session:nil, started:now)
+        let questions = (0..<3).map { WaitingIdea.project(free, reminder:nil, variant:$0) }
+        precondition(Set(questions.map(\.question)).count == 3)
+        precondition(questions.allSatisfy { $0.preview(work:free, reply:"hello") == "hello" })
+        let blank = WaitingWork(id:"empty", source:.codex, session:"test", started:now,
+                                label:.init(project:"Paper Kite", title:"", scope:"scope"))
+        let question = WaitingIdea.project(blank, reminder:nil, variant:0)
+        precondition(!question.question.contains(blank.project) && question.publicQuestion == nil)
+        precondition(question.preview(work:blank, reply:"").components(separatedBy:blank.project).count == 2)
+        let reminder = WaitingIdea.project(blank, reminder:String(repeating:"长", count:120), variant:0)
+        precondition(reminder.question.count < 90 && reminder.check.count == 120)
+        print("PASS conversation starters, single project label and bounded reminder excerpt")
         let ref = WaitingWork(id:"row", source:.devin, session:"session", started:now,
                               label:.init(project:"Acorn", title:"quota issue", scope:"digest"))
         let project = WaitingIdea.project(ref, reminder:nil, variant:0)

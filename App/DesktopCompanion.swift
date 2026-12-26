@@ -901,12 +901,14 @@ final class DesktopCompanion: NSObject, ObservableObject {
         }
         menu.addItem(item(tr("查看杯子", "Check cup"), #selector(menuPeek)))
         menu.addItem(item(tr("抚摸 ", "Pet ") + catName, #selector(menuPet)))
-        menu.addItem(item(mouseThrough ? tr("恢复点击\(catName)", "Enable clicks") : tr("让鼠标点到后面的窗口", "Enable click-through"), #selector(menuThrough), checked: mouseThrough))
         menu.addItem(item(visibilityTitle, #selector(menuHide)))
+        let displayItem = NSMenuItem(title: tr("桌面显示", "Desktop display"), action: nil, keyEquivalent: "")
+        let display = NSMenu()
+        display.addItem(item(mouseThrough ? tr("恢复点击\(catName)", "Enable clicks") : tr("让鼠标点到后面的窗口", "Enable click-through"), #selector(menuThrough), checked: mouseThrough))
         if environment == .meeting {
-            menu.addItem(item(meetingOverrideTitle, #selector(menuMeeting)))
+            display.addItem(item(meetingOverrideTitle, #selector(menuMeeting)))
         }
-        menu.addItem(displayScopeItem())
+        display.addItem(displayScopeItem())
         let sizeItem = NSMenuItem(title: tr("伙伴大小", "Companion size"), action: nil, keyEquivalent: "")
         let sizes = NSMenu()
         for percent in [50, 75, 100, 150, 200] {
@@ -914,7 +916,9 @@ final class DesktopCompanion: NSObject, ObservableObject {
                                checked: abs(scale - Double(percent) / 100) < 0.05))
         }
         sizeItem.submenu = sizes
-        menu.addItem(sizeItem)
+        display.addItem(sizeItem)
+        displayItem.submenu = display
+        menu.addItem(displayItem)
         menu.addItem(.separator())
         menu.addItem(item(tr("打开工作室", "Open Studio"), #selector(menuStudio)))
         menu.addItem(item(tr("退出时景", "Quit Focus Garden"), #selector(menuQuit)))

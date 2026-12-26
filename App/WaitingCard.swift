@@ -3,187 +3,301 @@ import SwiftUI
 
 struct WaitingButton: View {
     @EnvironmentObject private var studio: Studio
-    @ObservedObject private var pet = DesktopCompanion.shared
     var body: some View {
         Button { WaitingGuide.shared.open(studio) } label: {
-            Label(tr("和", "Talk to ") + pet.catName + tr("聊聊", ""), systemImage: "bubble.left.and.bubble.right")
-                .font(.callout.weight(.semibold)).lineLimit(1).padding(.vertical, 4)
+            Label(tr("聊一句", "Chat"), systemImage: "bubble.left.and.bubble.right")
+                .font(.callout.weight(.medium)).frame(minHeight: 28)
         }.accessibilityIdentifier("waiting.open")
     }
 }
 
 struct WaitingCard: View {
+    private enum Page { case chat, options, note, settings }
+    private enum Change {
+        case another, project, personal(String?), bridge(String), work(WaitingWork), less(String), clear
+        case labels(Bool), remove(String)
+    }
+
     @EnvironmentObject private var studio: Studio
     @ObservedObject var guide: WaitingGuide
     @ObservedObject private var inbox = LiveInbox.shared
     @ObservedObject private var desk = TaskDesk.shared
     @Environment(\.colorScheme) private var scheme
-    @State private var settings = false
+    @State private var page = Page.chat
+    @State private var pending: Change?
     @State private var topic = ""
+    @State private var note = ""
+
     private var accent: Color { scheme == .dark ? Color(hex: 0xB2DEC0) : .moss }
     private var secondary: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
+    private var previewing: Bool { guide.preview != nil }
+    private var personal: Bool { guide.idea?.topic != nil }
+    private var context: String? {
+        if let topic = guide.idea?.topic { return topic }
+        guard let row = guide.work else { return nil }
+        if !row.project.isEmpty { return row.project }
+        if !row.title.isEmpty { return row.title }
+        return row.source?.rawValue
+    }
+    private var heading: String {
+        if previewing { return tr("发送预览", "Review message") }
+        switch page {
+        case .chat: return DesktopCompanion.shared.catName
+        case .options: return tr("聊天选项", "Chat options")
+        case .note: return tr("检查提醒", "Review note")
+        case .settings: return tr("聊天偏好", "Chat preferences")
+        }
+    }
 
     var body: some View {
-        HStack {
-            Button { guide.visible = false } label: {
-                Image(systemName: "chevron.left").frame(width: 20, height: 24)
-            }.accessibilityLabel(tr("返回", "Back")).accessibilityIdentifier("waiting.back")
-            Text(DesktopCompanion.shared.catName + tr(" · 等候小聊", " · While we wait")).font(.headline).lineLimit(1)
-            Spacer()
-            Button(settings ? tr("聊聊", "Talk") : tr("偏好", "Preferences")) { settings.toggle() }
-                .foregroundStyle(accent).accessibilityIdentifier("waiting.settings")
-            Button(tr("收起", "Hide")) { MenuPresentation.shared.popover?.close() }.buttonStyle(.bordered)
+        VStack(alignment: .leading, spacing: 14) {
+            let chatting = page == .chat && !previewing
+            PawHeader(title: heading, identifier: previewing ? "waiting.cancel" : "waiting.back", back: back,
+                      pet: chatting, context: chatting ? context : nil) {
+                if chatting {
+                    if desk.pending || inbox.badge > 0 {
+                        Button {
+                            guide.visible = false
+                            inbox.visible = false
+                            desk.openMenu()
+                        } label: {
+                            Image(systemName: "envelope.badge").frame(width: 28, height: 28)
+                        }.accessibilityLabel(tr("任务消息", "Task updates")).accessibilityIdentifier("waiting.alerts")
+                            .help(tr("查看消息，保留聊天", "Review updates and keep this chat"))
+                    }
+                    Button { page = .options } label: {
+                        Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(Rectangle())
+                    }.accessibilityIdentifier("waiting.options")
+                        .accessibilityLabel(tr("聊天选项", "Chat options"))
+                        .help(tr("换话题、记提醒和聊天偏好", "Topics, reminders and preferences"))
+                }
+            }
+            if pending != nil {
+                Text(tr("继续会清空当前对话。", "This will clear the current conversation."))
+                HStack {
+                    Button(tr("取消", "Cancel")) { pending = nil }.accessibilityIdentifier("waiting.keep")
+                    Spacer()
+                    Button(tr("清空并继续", "Clear and continue")) {
+                        if let pending { apply(pending) }
+                    }.foregroundStyle(scheme == .dark ? Color(hex: 0xFFBD98) : .terra)
+                        .accessibilityIdentifier("waiting.confirm")
+                }
+            } else if previewing {
+                SendPreview(guide: guide)
+            } else {
+                switch page {
+                case .chat: conversation
+                case .options: options
+                case .note: noteEditor
+                case .settings: PawList { preferences }
+                }
+            }
+        }.onExitCommand(perform: back)
+    }
+
+    private func back() {
+        if pending != nil { pending = nil }
+        else if previewing { guide.cancel() }
+        else if page == .chat { guide.visible = false }
+        else { page = page == .options ? .chat : .options }
+    }
+
+    private func change(_ action: Change) {
+        if !guide.reply.trimmed.isEmpty || !guide.answer.isEmpty { pending = action }
+        else { apply(action) }
+    }
+
+    private func apply(_ action: Change) {
+        pending = nil
+        page = .chat
+        switch action {
+        case .another: guide.another()
+        case .project: guide.project()
+        case .personal(let topic): guide.personal(topic)
+        case .bridge(let name): guide.bridge(name)
+        case .work(let row): guide.choose(row)
+        case .less(let name):
+            guide.prefs.feedback(name, more: false)
+            if guide.prefs.candidates.isEmpty { guide.project() } else { guide.personal() }
+        case .labels(let enabled):
+            guide.prefs.labels = enabled
+            guide.project()
+            page = .settings
+        case .remove(let topic):
+            guide.prefs.remove(topic)
+            guide.project()
+            page = .settings
+        case .clear: guide.discard(); guide.open(studio)
         }
-        if desk.pending || inbox.badge > 0 {
-            Button {
-                guide.visible = false
-                inbox.visible = false
-                desk.openMenu()
-            } label: {
-                Label(tr("先看任务消息 · 聊天会保留", "Review updates · Keep this chat"), systemImage: "envelope.badge")
-                    .font(.callout.weight(.semibold)).foregroundStyle(accent)
-            }.accessibilityIdentifier("waiting.alerts")
-        }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if settings { preferences }
-                else if guide.preview != nil { SendPreview(guide: guide) }
-                else { conversation }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 4)
-        }.frame(height: 406)
-        .id(settings ? "settings" : guide.preview != nil ? "preview" : guide.answer.isEmpty ? "chat" : "answer")
     }
 
     private func caption(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func mainButton(_ text: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(text).fontWeight(.semibold).frame(maxWidth: .infinity)
-                .padding(.vertical, 9).background(Color.moss, in: RoundedRectangle(cornerRadius: 10)).foregroundStyle(.white)
-        }
-    }
-
-    private func title(_ task: WaitingWork) -> String {
-        (task.source?.rawValue ?? (task.manual ? tr("只计时", "Manual wait") : tr("当前项目", "Current project"))) +
-            (task.session.map { " · " + String($0.suffix(6)) } ?? "") +
-            (task.project.isEmpty ? "" : "  " + task.project)
+        Text(text).font(.callout).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var conversation: some View {
-        let personal = guide.idea?.topic != nil
-        let rows = guide.choices
-        if let work = guide.work, !personal {
-            HStack {
-                Text(title(work)).font(.callout.weight(.semibold)).lineLimit(1)
-                Spacer()
-                if rows.contains(where: { $0.id != work.id }) {
-                    Menu(tr("切换", "Switch")) {
-                        ForEach(rows, id: \.id) { row in
-                            Button(title(row) + " · " + row.started.formatted(date: .omitted, time: .shortened)) {
-                                guide.choose(row)
-                            }
-                        }
-                    }.fixedSize()
+        if guide.loading {
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 66)
+        } else if let idea = guide.idea {
+            if guide.answer.isEmpty {
+                Text(verbatim: idea.question)
+                    .font(.system(size: 19, weight: .semibold, design: .rounded)).lineSpacing(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    .padding(.horizontal, 3).padding(.vertical, 6)
+                    .accessibilityAddTraits(.isHeader)
+                if !guide.check.isEmpty && !personal {
+                    Button(action: openNote) {
+                        Label(guide.check, systemImage: "checklist").lineLimit(2).font(.callout)
+                    }.foregroundStyle(secondary).help(guide.check)
+                }
+            } else {
+                PawList(limit: 220) {
+                    Text(tr("Codex 回复", "Codex reply")).font(.callout.weight(.semibold)).foregroundStyle(accent)
+                    Text(verbatim: guide.answer).font(.system(size: 15)).lineSpacing(3)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if !work.title.isEmpty { caption(work.title) }
-            else if !guide.prefs.labels {
-                Button(tr("允许参考项目名和任务标题…", "Allow project and title…")) { settings = true }
-                    .foregroundStyle(accent).font(.callout)
-            } else if work.source != nil && !guide.loading { caption(tr("标题不可用，先聊一个通用问题。", "No title available. Here’s a general question.")) }
+            let placeholder = guide.answer.isEmpty ? tr("说说你的想法…", "Your thoughts…") : tr("接着问…", "Ask a follow-up…")
+            TextField(placeholder, text: $guide.reply, axis: .vertical)
+                .textFieldStyle(.plain).lineLimit(1...4).font(.system(size: 14))
+                .padding(.horizontal, 12).padding(.vertical, 11)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(secondary.opacity(0.36)).allowsHitTesting(false))
+                .accessibilityLabel(placeholder).accessibilityIdentifier("waiting.reply")
+            HStack(spacing: 16) {
+                Button { change(.another) } label: {
+                    Label(tr("换一句", "New prompt"), systemImage: "shuffle")
+                        .font(.callout.weight(.medium)).frame(minHeight: 34).padding(.horizontal, 4)
+                        .contentShape(Rectangle())
+                }.fixedSize().foregroundStyle(secondary).accessibilityIdentifier("waiting.next")
+                Button(guide.answer.isEmpty ? tr("预览提问", "Preview question") : tr("预览追问", "Preview follow-up")) {
+                    guide.prepare()
+                }.buttonStyle(PawAction()).accessibilityIdentifier("waiting.prepare")
+                    .help(tr("发送给 Codex 前可编辑", "Edit before sending to Codex"))
+            }
         }
-        HStack {
-            Button(tr("想想项目", "Project")) { guide.project() }
-                .foregroundStyle(personal ? secondary : accent).accessibilityIdentifier("waiting.project")
-            Divider().frame(height: 13)
-            Button(tr("聊点自己的", "My interests")) {
-                if guide.prefs.candidates.isEmpty { settings = true } else { guide.personal() }
-            }.foregroundStyle(personal ? accent : secondary).accessibilityIdentifier("waiting.personal")
-            Spacer()
-            if !personal && !guide.prefs.candidates.isEmpty && guide.idea != nil {
-                Menu(tr("换个角度", "Perspective")) {
-                    ForEach(guide.prefs.topics.filter { !guide.prefs.less.contains($0) }, id: \.self) { name in
-                        Button(name) { guide.bridge(name) }
-                    }
-                }.fixedSize().accessibilityIdentifier("waiting.bridge")
-            } else if personal {
-                Menu {
-                    ForEach(guide.prefs.topics, id: \.self) { name in Button(name) { guide.personal(name) } }
-                    Button(tr("更多兴趣…", "Add topics…")) { settings = true }
-                } label: { Text(guide.idea?.topic ?? "").lineLimit(1) }.frame(maxWidth: 126)
-            }
-        }.font(.callout.weight(.semibold))
-        if guide.loading { ProgressView().controlSize(.small) }
-        if let idea = guide.idea {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(idea.question).font(.system(size: 15, weight: .medium, design: .rounded))
-                    .lineSpacing(2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                HStack {
-                    caption(idea.reason)
-                    Spacer()
-                    Button(tr("换一个", "Another")) { guide.another() }
-                        .font(.callout).foregroundStyle(accent).accessibilityIdentifier("waiting.next")
-                }
-                if let name = idea.topic {
-                    HStack {
-                        Button(guide.prefs.preferred.contains(name) ? tr("已优先", "Prioritized") : tr("多来点", "More like this")) {
-                            guide.prefs.feedback(name, more: true)
-                        }.accessibilityIdentifier("waiting.more")
-                        Button(tr("少聊这个", "Less of this")) {
-                            guide.prefs.feedback(name, more: false)
-                            if guide.prefs.candidates.isEmpty { guide.project() } else { guide.personal() }
-                        }.accessibilityIdentifier("waiting.less")
-                    }.buttonStyle(.bordered).controlSize(.small)
-                }
-            }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
-            if !guide.answer.isEmpty {
-                Label(tr("Codex 回答", "Codex reply"), systemImage: "sparkles").font(.callout.bold()).foregroundStyle(accent)
-                Text(guide.answer).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                if !personal {
-                    Button(tr("把回答放进验收草稿", "Use answer as draft")) { guide.check = String(guide.answer.prefix(120)) }
-                        .font(.callout).foregroundStyle(accent)
-                }
-            }
-            if !personal, let work = guide.work { checklist(work, active: rows.contains { $0.id == work.id }) }
-            TextField(tr("说说你的想法…", "Your thoughts…"), text: $guide.reply, axis: .vertical)
-                .lineLimit(1...4).textFieldStyle(.roundedBorder).accessibilityIdentifier("waiting.reply")
-            mainButton(guide.answer.isEmpty ? tr("问 Codex · 先预览", "Ask Codex · Preview first") :
-                tr("追问 Codex · 先预览", "Follow up · Preview first")) { guide.prepare() }
-                .accessibilityIdentifier("waiting.prepare")
-            caption(personal ? tr("私人话题不带入任务或项目。", "Personal chats omit task and project.") :
-                    tr("目前只在本机。发送前可删改项目和标题。", "Local so far. Edit project and title before sending."))
-        }
-        HStack {
-            Button(guide.prefs.enabled ? tr("今天安静", "Quiet today") : tr("设置主动搭话", "Set up invitations")) {
-                if guide.prefs.enabled { guide.quiet(today: true); guide.visible = false } else { settings = true }
-            }
-            Spacer()
-            Button(tr("清空这次聊天", "Clear chat")) { guide.discard(); guide.open(studio) }
-        }.font(.caption).foregroundStyle(secondary)
     }
 
-    @ViewBuilder private func checklist(_ row: WaitingWork, active: Bool) -> some View {
-        if active || row.projectKey != nil {
-            TextField(tr("结果回来先看什么", "What to verify"), text: Binding(get: { guide.check }, set: {
-                guide.check = String($0.prefix(120))
-            }), axis: .vertical).textFieldStyle(.roundedBorder).lineLimit(1...4)
-            HStack {
-                if active {
-                    let saved = guide.pins[row.id] == guide.check
-                    Button(saved ? tr("已留到验收", "Saved for review") : tr("留到验收", "Save for review")) {
-                        guide.pin()
-                    }.disabled(saved || guide.check.isEmpty).accessibilityIdentifier("waiting.pin")
+    private func openNote() {
+        let saved = guide.work.flatMap { guide.pins[$0.id] }
+        note = guide.check.isEmpty ? (saved ?? guide.idea?.check ?? "") : guide.check
+        page = .note
+    }
+
+    private func option(_ title: String, _ symbol: String, _ id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).frame(width: 20).foregroundStyle(accent)
+                Text(title)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(secondary)
+            }.frame(minHeight: 30).contentShape(Rectangle())
+        }.accessibilityIdentifier(id)
+    }
+
+    private func menuLabel(_ title: String, _ symbol: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol).frame(width: 20)
+            Text(title)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.down").font(.caption)
+        }.frame(minHeight: 30).contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var options: some View {
+        let rows = guide.choices
+        let labels = guide.prefs.topics.filter { !guide.prefs.less.contains($0) }
+        PawList {
+            if let work = guide.work, !personal {
+                if !work.title.isEmpty { caption(work.title) }
+                if rows.contains(where: { $0.id != work.id }) {
+                    Menu {
+                        ForEach(rows, id: \.id) { row in
+                            let name = row.source?.rawValue ?? tr("只计时", "Timer only")
+                            let suffix = row.session.map { " · " + String($0.suffix(6)) } ?? ""
+                            Button(name + suffix + " · " + row.started.formatted(date: .omitted, time: .shortened)) {
+                                change(.work(row))
+                            }.disabled(row.id == work.id)
+                        }
+                    } label: {
+                        menuLabel(tr("切换任务", "Switch task"), "folder")
+                    }.menuStyle(.borderlessButton).menuIndicator(.hidden).accessibilityIdentifier("waiting.switch")
                 }
-                if let key = row.projectKey {
-                    let saved = guide.prefs.reminders[key] == guide.check
-                    Button(saved ? tr("取消项目提醒", "Forget reminder") : tr("下次这个项目也提醒", "Remember for project")) {
-                        guide.prefs.reminders[key] = saved ? nil : guide.check
-                    }.disabled(guide.check.isEmpty).accessibilityIdentifier("waiting.remember")
+                if work.projectKey != nil || !guide.check.isEmpty || rows.contains(where: { $0.id == work.id }) {
+                    option(tr("记个检查提醒", "Review note"), "checklist", "waiting.note", action: openNote)
                 }
-            }.font(.callout).foregroundStyle(accent)
+                if !labels.isEmpty, let idea = guide.idea, !idea.check.isEmpty {
+                    Menu {
+                        ForEach(labels, id: \.self) { name in Button(name) { change(.bridge(name)) } }
+                    } label: {
+                        menuLabel(tr("换个角度", "Try a perspective"), "arrow.triangle.2.circlepath")
+                    }.menuStyle(.borderlessButton).menuIndicator(.hidden).accessibilityIdentifier("waiting.bridge")
+                }
+                option(tr("聊点自己的", "My interests"), "bubble.left", "waiting.personal") {
+                    if labels.isEmpty { page = .settings } else { change(.personal(nil)) }
+                }
+            } else if let name = guide.idea?.topic {
+                option(tr("回到项目", "Back to project"), "folder", "waiting.project") { change(.project) }
+                Menu(name) {
+                    ForEach(guide.prefs.topics, id: \.self) { name in Button(name) { change(.personal(name)) } }
+                    Button(tr("添加话题…", "Add a topic…")) { page = .settings }
+                }
+                HStack {
+                    Button(guide.prefs.preferred.contains(name) ? tr("已优先", "Prioritized") : tr("多来点", "More like this")) {
+                        guide.prefs.feedback(name, more: true)
+                        page = .chat
+                    }.accessibilityIdentifier("waiting.more")
+                    Spacer()
+                    Button(tr("少聊这个", "Less of this")) { change(.less(name)) }
+                        .accessibilityIdentifier("waiting.less")
+                }.foregroundStyle(accent)
+            }
+            Divider()
+            option(tr("聊天偏好", "Chat preferences"), "slider.horizontal.3", "waiting.settings") { page = .settings }
+            if guide.prefs.enabled {
+                let quiet = (guide.prefs.quietUntil ?? .distantPast) > Date()
+                Button {
+                    guide.quiet(today: !quiet)
+                    page = .chat
+                } label: {
+                    Label(quiet ? tr("恢复搭话", "Resume invitations") : tr("今天不再搭话", "Quiet today"), systemImage: "moon")
+                        .frame(minHeight: 26)
+                }
+            }
+            Button(tr("清空这次聊天", "Clear chat")) { change(.clear) }.foregroundStyle(secondary)
+                .frame(minHeight: 26).accessibilityIdentifier("waiting.clear")
+        }
+    }
+
+    @ViewBuilder private var noteEditor: some View {
+        if let work = guide.work {
+            if !work.project.isEmpty { caption(work.project) }
+            TextField(tr("结果回来先看什么？", "What should I check?"), text: $note, axis: .vertical)
+                .textFieldStyle(.roundedBorder).lineLimit(2...5)
+                .onChange(of: note) { _, value in note = String(value.prefix(120)) }
+                .accessibilityIdentifier("waiting.check")
+            if !guide.answer.isEmpty {
+                Button(tr("用回复起草", "Use reply")) { note = String(guide.answer.prefix(120)) }.foregroundStyle(accent)
+            }
+            if guide.check != note.trimmed {
+                Button(note.trimmed.isEmpty ? tr("从问题中移除", "Remove from question") : tr("加入本次提问", "Include in question")) {
+                    guide.check = note.trimmed
+                    page = .chat
+                }.foregroundStyle(accent).accessibilityIdentifier("waiting.useCheck")
+            }
+            if guide.choices.contains(where: { $0.id == work.id }) {
+                let saved = guide.pins[work.id] == note.trimmed
+                Button(saved ? tr("本轮已保存", "Saved for this turn") : tr("本轮结束时提醒", "Remind me after this turn")) {
+                    guide.pin(note.trimmed)
+                }.buttonStyle(PawAction()).disabled(saved || note.trimmed.isEmpty).accessibilityIdentifier("waiting.pin")
+            }
+            if let key = work.projectKey {
+                let saved = guide.prefs.reminders[key] == note.trimmed
+                Button(saved ? tr("取消项目提醒", "Forget reminder") : tr("下次做这个项目时提醒", "Remember for this project")) {
+                    guide.prefs.reminders[key] = saved ? nil : note.trimmed
+                }.disabled(note.trimmed.isEmpty).foregroundStyle(accent).accessibilityIdentifier("waiting.remember")
+            }
         }
     }
 
@@ -191,22 +305,16 @@ struct WaitingCard: View {
         Toggle(isOn: $guide.prefs.enabled) {
             Text(tr("等 AI 时主动搭话", "Invite me while waiting")).frame(maxWidth: .infinity, alignment: .leading)
         }.toggleStyle(.switch).accessibilityIdentifier("waiting.enabled")
-        caption(tr("等满 5 分钟，短暂空闲时才问。同一批只问一次。关闭后照常提醒。", "Once per batch, after five minutes and a short idle spell. Task alerts stay on."))
         if guide.prefs.enabled {
-            let quiet = (guide.prefs.quietUntil ?? .distantPast) > Date()
-            HStack {
-                Button(quiet ? tr("恢复搭话", "Resume invitations") : tr("今天安静", "Quiet today")) { guide.quiet(today: !quiet) }
-                Button(tr("以后只报结果", "Only task alerts")) { guide.prefs.enabled = false }
-            }.font(.callout).foregroundStyle(accent)
+            caption(tr("等待 5 分钟且空闲时，每批只问一次。", "Once per batch, after five minutes and a short idle spell."))
         }
         Divider()
         Toggle(isOn: Binding(get: { guide.prefs.labels }, set: {
-            guide.prefs.labels = $0
-            if guide.idea?.topic == nil { guide.project() }
+            if personal { guide.prefs.labels = $0 } else { change(.labels($0)) }
         })) {
             Text(tr("参考项目名和任务标题", "Use project and task title")).frame(maxWidth: .infinity, alignment: .leading)
         }.toggleStyle(.switch).accessibilityIdentifier("waiting.labels")
-        caption(tr("项目邀约和小卡只取一条标题及目录名。不读文件或对话正文。不会自动问 AI。", "One label for a project invitation or card. No file or conversation text. No automatic AI requests."))
+        caption(tr("只取目录名和一条标题。不读正文，不自动发送。", "One label for a project invitation or card. No file or conversation text. No automatic AI requests."))
         Divider()
         Text(tr("我感兴趣的", "My interests")).font(.headline)
         HStack {
@@ -217,7 +325,7 @@ struct WaitingCard: View {
         }
         ForEach(guide.prefs.topics, id: \.self) { name in
             HStack {
-                Button(name) { guide.personal(name); settings = false }.lineLimit(1)
+                Button(name) { change(.personal(name)) }.lineLimit(1)
                 Spacer()
                 if guide.prefs.less.contains(name) || guide.prefs.preferred.contains(name) {
                     Button(guide.prefs.less.contains(name) ? tr("恢复推荐", "Resume") : tr("取消优先", "Unprioritize")) {
@@ -225,7 +333,9 @@ struct WaitingCard: View {
                         guide.prefs.less.removeAll { $0 == name }
                     }.font(.caption).foregroundStyle(accent)
                 }
-                Button { guide.prefs.remove(name); if guide.idea?.topic == name { guide.project() } } label: {
+                Button {
+                    if guide.idea?.topic == name { change(.remove(name)) } else { guide.prefs.remove(name) }
+                } label: {
                     Image(systemName: "minus.circle").frame(width: 22, height: 22)
                 }.accessibilityLabel(tr("删除", "Remove ") + name)
             }
@@ -246,7 +356,7 @@ struct WaitingCard: View {
                 }
             }
         }
-        caption(tr("兴趣和项目提醒只存在这台 Mac。略过不会改变偏好。", "Interests and reminders stay on this Mac. Ignoring an invitation changes nothing."))
+        caption(tr("兴趣和提醒只保存在本机。", "Interests and reminders stay on this Mac."))
     }
 
     private func add() {
@@ -255,10 +365,10 @@ struct WaitingCard: View {
         guard !name.isEmpty else { return }
         guide.prefs.add(name)
         topic = ""
-        guide.personal(name)
-        settings = false
+        change(.personal(name))
     }
 }
+
 struct SendPreview: View {
     @ObservedObject var guide: WaitingGuide
     @State private var copied = false
@@ -266,45 +376,43 @@ struct SendPreview: View {
     private var accent: Color { scheme == .dark ? Color(hex: 0xB2DEC0) : .moss }
     private var secondary: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
 
-    private func caption(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func mainButton(_ text: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(text).fontWeight(.semibold).frame(maxWidth: .infinity)
-                .padding(.vertical, 9).background(Color.moss, in: RoundedRectangle(cornerRadius: 10)).foregroundStyle(.white)
-        }
-    }
-
     var body: some View {
-        Text(tr("只发下面这段", "Only this text will be sent")).font(.headline)
-        TextField(tr("发送内容", "Message"), text: Binding(get: { guide.preview ?? "" }, set: {
-            guide.preview = $0; copied = false
-        }), axis: .vertical).lineLimit(4...12).textFieldStyle(.roundedBorder).disabled(guide.busy)
-        if let offer = guide.offer {
-            caption("Codex · ChatGPT · " + offer.model)
-            caption(tr("使用这台 Mac 上 Codex 当前登录的 ChatGPT 账号，计入订阅额度。只回答这一次，不执行操作。", "Uses your current subscription. Temporary conversation, no tools or changes to the task."))
-            if (guide.preview?.utf8.count ?? 0) > 3200 { caption(tr("请缩短到 3200 字节内。", "Shorten to 3200 bytes.")) }
-            mainButton(tr("这次发送给 Codex", "Send once to Codex")) { guide.send() }
-                .disabled(!guide.canSend).opacity(guide.canSend ? 1 : 0.5).accessibilityIdentifier("waiting.send")
-        } else if guide.busy {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                ProgressView().controlSize(.small)
-                caption(tr("正在联系本机 Codex…", "Connecting to local Codex…"))
+                Text(tr("只发送下方文字，可编辑", "Only the text below will be sent")).foregroundStyle(secondary)
+                Spacer()
+                Button(copied ? tr("已复制", "Copied") : tr("复制", "Copy")) {
+                    NSPasteboard.general.clearContents()
+                    copied = NSPasteboard.general.setString(guide.preview ?? "", forType: .string)
+                }.foregroundStyle(accent).accessibilityIdentifier("waiting.copy")
+            }.font(.callout)
+            TextField(tr("发送内容", "Message"), text: Binding(get: { guide.preview ?? "" }, set: {
+                guide.preview = $0; copied = false
+            }), axis: .vertical).lineLimit(4...10).textFieldStyle(.roundedBorder).disabled(guide.busy)
+                .accessibilityIdentifier("waiting.message")
+            if let offer = guide.offer {
+                Text("Codex · " + offer.model).font(.callout.weight(.semibold))
+                Text(tr("使用当前 ChatGPT 订阅额度。只回答一次，不执行操作。",
+                        "Uses your current ChatGPT plan. One reply, no actions."))
+                    .font(.callout).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+                if (guide.preview?.utf8.count ?? 0) > 3200 {
+                    Text(tr("请缩短到 3200 字节内。", "Shorten to 3200 bytes.")).foregroundStyle(secondary)
+                }
+                Button(tr("发送给 Codex", "Send to Codex")) { guide.send() }
+                    .buttonStyle(PawAction()).disabled(!guide.canSend).accessibilityIdentifier("waiting.send")
+            } else if guide.busy {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text(guide.sending ? tr("等待 Codex 回复…", "Waiting for Codex…") :
+                            tr("正在检查本机 Codex…", "Checking local Codex…"))
+                }.foregroundStyle(secondary)
+            } else {
+                Text(guide.issue).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+                Button(tr("重新检查 Codex", "Check Codex again")) {
+                    if let draft = guide.preview { guide.prepareOnce(draft) }
+                }.buttonStyle(PawAction())
             }
-        } else {
-            caption(guide.issue)
-            Button(tr("重新检查 Codex", "Check Codex again")) { if let draft = guide.preview { guide.prepareOnce(draft) } }.foregroundStyle(accent)
         }
-        HStack {
-            Button(tr("返回", "Back")) { guide.cancel() }.accessibilityIdentifier("waiting.cancel")
-            Spacer()
-            Button(copied ? tr("已复制", "Copied") : tr("复制给 Devin 或其他 AI", "Copy for Devin or another AI")) {
-                NSPasteboard.general.clearContents()
-                copied = NSPasteboard.general.setString(guide.preview ?? "", forType: .string)
-            }
-        }.font(.callout.weight(.medium)).foregroundStyle(accent)
     }
 }
 #endif

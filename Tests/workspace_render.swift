@@ -216,14 +216,27 @@ import SwiftUI
             try press("menu.back", in: entry)
             try press("waiting.open", in: entry)
             try check(WaitingGuide.shared.visible && !WaitingGuide.shared.prefs.enabled, "Silent install")
+            try shot(entry, "waiting-empty")
+            try press("waiting.options", in: entry)
             try press("waiting.settings", in: entry)
             try shot(entry, "waiting-first")
             try press("waiting.back", in: entry)
+            try press("waiting.back", in: entry)
+            try press("waiting.back", in: entry)
+            try check(!WaitingGuide.shared.visible, "Step back to chat before leaving the card")
             let bubble = mounted(BubbleLabel(kind: .invitation, desk: taskDesk, studio: studio, close: {}),
                                  studio: studio, width: 222, height: 112)
             try shot(bubble, "waiting-bubble")
             try press("bubble.open", in: bubble)
             try check(WaitingGuide.shared.visible && !bubble.isKeyWindow, "Invitation routes to card")
+            WaitingGuide.shared.visible = false
+            let greeting = mounted(BubbleLabel(kind: .chat, desk: taskDesk, studio: studio, close: {}),
+                                   studio: studio, width: 222, height: 88)
+            try shot(greeting, "pet-chat")
+            try press("bubble.open", in: greeting)
+            try check(WaitingGuide.shared.visible && !greeting.isKeyWindow, "Pet chat opens the card")
+            _ = try button("waiting.prepare", in: entry)
+            greeting.close()
             WaitingGuide.shared.visible = false
             bubble.close()
             let adviceClient = OfflineGuide()
@@ -257,10 +270,38 @@ import SwiftUI
             }.padding(16).frame(width: 348).fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Color.ink).tint(Color.moss).buttonStyle(.plain), studio: studio, width: 348)
             try shot(panel22, "waiting-project")
+            try check(panel22.contentView!.fittingSize.height < 300, "Compact first question")
+            for id in ["waiting.check", "waiting.remember", "waiting.settings", "waiting.send", "waiting.personal"] {
+                try check((try? button(id, in: panel22)) == nil, "Unexpected first-screen action " + id)
+            }
+            // AppKit can expose a multiline field as an editable NSTextView
+            // without forwarding the SwiftUI identifier to the AX leaf.
+            func editors(_ view: NSView) -> Int {
+                if let text = view as? NSTextView, text.isEditable { return 1 }
+                if let field = view as? NSTextField, field.isEditable { return 1 }
+                return view.subviews.reduce(0) { $0 + editors($1) }
+            }
+            try check(editors(panel22.contentView!) == 1, "Only the reply editor should be editable")
+            guide.reply = "先看第一步"
+            try press("waiting.next", in: panel22)
+            try press("waiting.keep", in: panel22)
+            try check(guide.reply == "先看第一步", "Keep reply when cancelling a change")
+            try press("waiting.prepare", in: panel22)
+            try check(guide.preview?.contains("核对点") == false && mock.sent.isEmpty, "No implicit check or send")
+            try press("waiting.cancel", in: panel22)
+            guide.reply = ""
+            try press("waiting.options", in: panel22)
+            try shot(panel22, "waiting-options")
+            try press("waiting.note", in: panel22)
+            try shot(panel22, "waiting-note")
             try press("waiting.remember", in: panel22)
+            try press("waiting.back", in: panel22)
+            try press("waiting.back", in: panel22)
             guide.bridge("英语俚语")
             try shot(panel22, "waiting-perspective")
+            try press("waiting.options", in: panel22)
             try press("waiting.personal", in: panel22)
+            try press("waiting.options", in: panel22)
             try press("waiting.more", in: panel22)
             try check(guide.prefs.preferred == ["英语俚语"], "Preference")
             try shot(panel22, "waiting-personal")
@@ -279,6 +320,7 @@ import SwiftUI
             guide.prepare()
             try check(guide.preview?.contains("测试回复") == true, "Visible follow-up")
             guide.cancel()
+            try check(guide.answer == "测试回复", "Cancelling a follow-up must keep the answer")
             mock.unavailable = true
             guide.prepare()
             try check(!guide.canSend && guide.preview != nil && !guide.issue.isEmpty, "No auto-switch on limit")
@@ -308,10 +350,16 @@ import SwiftUI
         try check(fixture.sources.count == 2 && fixture.badge == 0 && fixture.permission.isEmpty &&
                   fixture.feed.quietSessions.map(\.count) == [12] && !fixture.feed.notifyAll, "Quiet by default")
         try shot(inboxPanel, "auto-sources-zh")
+        try press("alerts.delivery", in: inboxPanel)
+        try shot(inboxPanel, "alerts-delivery-zh")
         try toggleFirstSwitch("alerts.allCompletions", in: inboxPanel)
         try check(fixture.feed.notifyAll && fixture.badge == 0, "All completions only applies going forward")
         try toggleFirstSwitch("alerts.allCompletions", in: inboxPanel)
         try check(!fixture.feed.notifyAll && notices.isEmpty, "No routine bubble")
+        try press("alerts.back", in: inboxPanel)
+        try press("alerts.allowance", in: inboxPanel)
+        try check(!fixture.usage && !fixture.devinUsage, "Opening options cannot start polling")
+        try press("alerts.back", in: inboxPanel)
         try press("alerts.permissions", in: inboxPanel)
         try shot(inboxPanel, "both-consent-zh")
         try press("alerts.cancelHooks", in: inboxPanel)
@@ -330,6 +378,9 @@ import SwiftUI
         try check(fixture.checks[.codex]?.state == .trusted && fixture.received[.codex] != nil, "Trust and real events differ")
         try shot(inboxPanel, "auto-check-zh")
         try press("alerts.switch", in: inboxPanel)
+        try check(fixture.feed.running.count == 1 && fixture.feed.runningWithoutApproval.isEmpty,
+                  "Approval and running progress should share a single card")
+        _ = try button("alerts.remind.Codex/test-b40318/sample", in: inboxPanel)
         try shot(inboxPanel, "auto-inbox-zh")
         let note = fixture.top!
         let alert = mounted(BubbleLabel(kind: .automatic, desk: taskDesk, studio: studio, close: {}, alert: note),
@@ -342,6 +393,7 @@ import SwiftUI
         try press("alerts.dismiss." + note.id, in: inboxPanel)
         try check(fixture.badge == 0 && fixture.feed.quiet.count == 12 && notices.map(\.kind) == [.decision],
                   "Only the approval should be announced")
+        try check(fixture.feed.runningWithoutApproval.count == 1, "Dismissal restores the running turn")
         let turnID = "Codex/test-b40318/sample"
         try press("alerts.remind." + turnID, in: inboxPanel)
         try check(fixture.feed.reminders == [turnID], "Follow only this turn")
@@ -378,7 +430,12 @@ import SwiftUI
         try check(taskDesk.page == .waiting, "Wait entry")
         try press("task.connect", in: entry)
         try check(taskDesk.page == .choose && taskDesk.rows.isEmpty, "Task consent")
-        try press("task.manual", in: entry)
+        try press("task.back", in: entry)
+        try check(taskDesk.page == .waiting && taskDesk.round?.turn == nil, "Back keeps manual wait")
+        try press("task.note", in: entry)
+        try press("task.ask", in: entry)
+        try check(taskDesk.page == .ask, "Ask from a note")
+        try press("task.back", in: entry)
         let waiting = WaitingGuide.shared
         waiting.open(studio)
         waiting.check = "test checklist"
@@ -632,6 +689,7 @@ import SwiftUI
         shelf.data.snapshot.sessions = fixtures
         let desk = mounted(MenuContent(dressing: true).frame(width: 348).fixedSize(horizontal: false, vertical: true),
                            studio: shelf, width: 348)
+        try press("style.accessories", in: desk)
         for item in PawDecor.allCases {
             try press("decor." + item.rawValue, in: desk)
         }
@@ -689,6 +747,7 @@ import SwiftUI
         try shot(plan, "34-continue")
         try press("menu.duration", in: plan)
         try shot(plan, "paw-duration")
+        try press("menu.otherTimes", in: plan)
         try press("menu.time.60", in: plan)
         try check(studio.active == nil && studio.defaultTime == 1200, "Duration chooser started or rewrote default")
         try press("menu.duration", in: plan)
@@ -739,6 +798,7 @@ import SwiftUI
         try shot(prefs, "34-settings")
         let pet = DesktopCompanion.shared
         try check(pet.window == nil && pet.displayScope == .current, "Expected a detached pet on this desktop")
+        try press("preferences.display", in: prefs)
         try press("scope.follow", in: prefs)
         try check(pet.displayScope == .follow && PetDisplayScope.load() == .follow, "Follow selection")
         if let root = prefs.contentView { prefs.setContentSize(root.fittingSize) }

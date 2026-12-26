@@ -228,31 +228,36 @@ struct FocusDuration: View {
     var close: () -> Void
     @State private var minutes = ""
     @State private var invalid = false
+    @State private var expanded = false
 
     var body: some View {
-        Text(tr("只改这一轮，选好后再点开始。", "Choose a duration, then start when ready."))
-            .font(.callout)
-        let options = Array(Set(FocusSession.presets + [60, studio.defaultTime])).sorted()
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 7) {
-            ForEach(options, id: \.self) { value in
-                Button { choose(value) } label: {
-                    Text(FocusDraft.label(value)).lineLimit(1).minimumScaleFactor(0.72)
-                }
-                    .buttonStyle(BrewAction(secondary: draft.countUp || value != (draft.seconds ?? studio.defaultTime)))
-                    .accessibilityIdentifier("menu.time.\(value)")
+        let current = draft.seconds ?? studio.defaultTime
+        let common = Array(Set([300, 1500, 3000, current])).sorted()
+        let all = Set(FocusSession.presets + [60, current, studio.defaultTime])
+        let other = all.subtracting(common).sorted()
+        HStack(spacing: 7) {
+            ForEach(common, id: \.self) { value in preset(value) }
+        }
+        if expanded {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 7) {
+                ForEach(other, id: \.self) { value in preset(value) }
             }
         }
+        Button { expanded.toggle() } label: {
+            Label(expanded ? tr("收起", "Show less") : tr("其他时长", "Other durations"),
+                  systemImage: expanded ? "chevron.up" : "chevron.down").frame(minHeight: 24)
+        }.font(.callout).accessibilityIdentifier("menu.otherTimes")
         HStack {
-            TextField(tr("自定时长（1–1440 分钟）", "Minutes (1–1440)"), text: $minutes).textFieldStyle(.roundedBorder)
+            TextField(tr("自定分钟数（1–1440）", "Minutes (1–1440)"), text: $minutes).textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("menu.minutes").onSubmit(apply)
-            Button(tr("只用于本轮", "Use once"), action: apply).buttonStyle(.bordered)
+            Button(tr("确定", "Apply"), action: apply).buttonStyle(.bordered)
                 .accessibilityIdentifier("menu.customStart")
         }
         if invalid {
             Text(tr("请填 1 到 1440 的整数。", "Enter a whole number from 1 to 1440."))
                 .font(.caption).foregroundStyle(Color.terra)
         }
-        if let last = studio.repeatTime, last != studio.defaultTime {
+        if let last = studio.repeatTime, last != studio.defaultTime, !common.contains(last), !expanded || !other.contains(last) {
             Button(tr("和上次一样 · ", "Repeat · ") + FocusDraft.label(last)) { choose(last) }
                 .accessibilityIdentifier("menu.repeat")
         }
@@ -260,8 +265,17 @@ struct FocusDuration: View {
             draft.select(nil, up: true)
             close()
         } label: {
-            Label(tr("计到我点结束，最长 24 小时", "Count up until I stop · 24 h max"), systemImage: "stopwatch")
+            Label(tr("正计时 · 最长 24 小时", "Stopwatch · 24 h max"), systemImage: "stopwatch")
         }.accessibilityIdentifier("menu.countUp")
+    }
+
+    private func preset(_ value: Int) -> some View {
+        let selected = !draft.countUp && value == (draft.seconds ?? studio.defaultTime)
+        return Button { choose(value) } label: {
+            Text(FocusDraft.label(value)).lineLimit(1).minimumScaleFactor(0.8)
+        }.buttonStyle(BrewAction(secondary: !selected))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("menu.time.\(value)")
     }
 
     private func apply() {

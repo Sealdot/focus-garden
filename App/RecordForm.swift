@@ -128,6 +128,20 @@ struct RecordForm: View {
                         .buttonStyle(.bordered).accessibilityIdentifier("record.restoreDraft")
                 }
                 Separator()
+                #if os(macOS)
+                HStack {
+                    Text(tr("本轮笔记", "Notes")).font(.headline)
+                    Spacer()
+                    Button(tr("补写进展", "Edit record")) { editing = true }.buttonStyle(.bordered)
+                }
+                if !record.note.trimmed.isEmpty { Text(verbatim: record.note).textSelection(.enabled) }
+                if let next = record.nextStep, !next.trimmed.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(tr("下一步", "Next step")).font(.headline)
+                        Text(verbatim: next).textSelection(.enabled)
+                    }
+                }
+                #else
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(tr("做了什么", "What you did")).font(.headline)
@@ -140,6 +154,7 @@ struct RecordForm: View {
                     Text(tr("下一步", "Next step")).font(.headline)
                     Text((record.nextStep ?? "").trimmed.isEmpty ? tr("可选，留空也能继续专注。", "Optional. Add a reminder for next time.") : (record.nextStep ?? "")).textSelection(.enabled)
                 }
+                #endif
                 if studio.saveStatus.kind != .unpaired { SaveStatusControl() }
                 Separator()
                 #if os(macOS)

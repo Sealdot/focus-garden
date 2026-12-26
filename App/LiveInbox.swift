@@ -18,6 +18,7 @@ struct TaskAlert: Identifiable, Equatable {
     let session: String?
     let message: String
     let time: Date
+    var decisionTurnID: String? = nil
 }
 
 struct ActivityFeed {
@@ -40,6 +41,14 @@ struct ActivityFeed {
     var running: [LocalTurn] {
         history.values.filter { !$0.state.terminal }.sorted { $0.started > $1.started }
     }
+    // Keep progress controls with the first approval for this exact turn.
+    // Dismissing the last approval automatically returns it to the running list.
+    func approval(for task: LocalTurn) -> TaskAlert? {
+        updates.first { $0.decisionTurnID == task.id }
+    }
+
+    var runningWithoutApproval: [LocalTurn] { running.filter { approval(for: $0) == nil } }
+
     var quietSessions: [QuietSession] {
         Dictionary(grouping: quiet) { $0.source.rawValue + "/" + ($0.session ?? "") }
             .values.compactMap { group -> QuietSession? in
@@ -171,7 +180,7 @@ struct ActivityFeed {
                 $0.changed >= event.requested
             }) else { continue }
             add(.init(id: id, source: source, kind: .decision, session: event.session,
-                      message: tr("有操作等你确认", "Approval requested · Check the app"), time: event.requested))
+                      message: tr("有操作等你确认", "Approval requested · Check the app"), time: event.requested, decisionTurnID: event.id))
         }
     }
 

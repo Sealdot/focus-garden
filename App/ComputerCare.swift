@@ -341,13 +341,13 @@ struct CarePanel: View {
             Text(tr("这是建议，时景没有操作电脑。", "Advice only. No action has been taken.")).foregroundStyle(muted)
             Button(tr("看完了", "Done")) { question.discard() }
         } else {
-            settings
+            PawList { settings }
         }
     }
 
     @ViewBuilder private var settings: some View {
         HStack {
-            Text(tr("电脑忙时提醒我", "Tell me when my Mac is busy")).font(.headline)
+            Text(tr("电脑忙时提醒我", "Alert when busy")).font(.headline)
             Spacer()
             Button(care.enabled ? tr("关闭提醒", "Turn off") : tr("开启提醒", "Turn on")) {
                 care.setEnabled(!care.enabled)
@@ -355,7 +355,7 @@ struct CarePanel: View {
         }
         if care.enabled {
             Label(care.headline, systemImage: "desktopcomputer").font(.headline)
-            Group {
+            DisclosureGroup(tr("查看读数", "View readings")) {
                 line(tr("内存", "Memory"), level(care.readings.memory))
                 line(tr("发热", "Temperature"), level(care.readings.heat))
                 line(tr("处理器使用率", "Processor use"), care.readings.busy.map { "\(Int(($0 * 100).rounded()))%" })
@@ -395,10 +395,10 @@ struct CarePanel: View {
                 }
             }
         }
-        Text(tr("只在这台 Mac 上查看内存、发热、处理器和可用空间，不读屏幕或文件内容。关闭后停止检查，清除提醒记录。",
-                "Checks memory, temperature, processor and free space on this Mac. No screen or file contents. Turn off to stop and clear history."))
-            .font(.callout).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
-        Text(tr("目前只能提醒你，不能替 Codex 或 Devin 安排启动时间。", "Alerts only. Codex and Devin decide when to start."))
+        Text(care.enabled
+             ? tr("关闭后停止检查，清除提醒记录。", "Turning off stops checks and clears alert history.")
+             : tr("在本机检查内存、发热、处理器和磁盘空间。不读屏幕或文件内容。",
+                  "Checks memory, heat, processor and disk space locally. No screen or file contents."))
             .font(.callout).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
     }
 

@@ -32,76 +32,64 @@ struct InboxCard: View {
     private var secondary: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
     private var setup: Bool { settings || !inbox.any }
 
+    private enum Detail { case delivery, allowance }
+    @State private var detail: Detail?
+
+    private var title: String {
+        if confirm != nil { return tr("待确认提醒", "Approval alerts") }
+        if detail == .allowance { return tr("额度提醒", "Usage alerts") }
+        if detail == .delivery { return tr("提醒方式", "Notification options") }
+        return setup ? tr("任务提醒", "Task alerts") : tr("任务消息", "Task updates")
+    }
+
+    private func back() {
+        if confirm != nil { confirm = nil }
+        else if detail != nil { detail = nil }
+        else if settings && inbox.any { settings = false }
+        else { inbox.visible = false }
+    }
+
     var body: some View {
-        HStack {
-            Button { inbox.visible = false } label: { Image(systemName: "chevron.left").frame(width: 20, height: 24) }
-                .accessibilityLabel(tr("返回", "Back")).accessibilityIdentifier("alerts.back")
-            Text(tr("任务提醒", "Task alerts")).font(.headline)
-            Spacer()
-            if inbox.any {
-                Button(setup ? tr("消息", "Inbox") : tr("设置", "Settings")) { settings = !setup; confirm = nil }
-                    .foregroundStyle(accent).accessibilityIdentifier("alerts.switch")
+        VStack(alignment: .leading, spacing: 12) {
+            PawHeader(title: title, identifier: "alerts.back", back: back) {
+                if desk.muted && !setup {
+                    Image(systemName: "bell.slash").accessibilityLabel(tr("已静音", "Muted"))
+                }
+                if detail == nil && confirm == nil && inbox.any {
+                    Button(setup ? tr("消息", "Inbox") : tr("设置", "Settings")) { settings = !setup }
+                        .foregroundStyle(accent).accessibilityIdentifier("alerts.switch")
+                }
             }
-            Button(tr("收起", "Hide")) { MenuPresentation.shared.popover?.close() }.buttonStyle(.bordered)
-        }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if confirm == nil { WaitingButton() }
+            PawList {
                 if let source = confirm { permissionPrompt(source) }
+                else if detail == .delivery { delivery }
+                else if detail == .allowance { allowance }
                 else if setup { controls }
                 else { messages }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 4)
-        }.id(confirm?.rawValue ?? (setup ? "settings" : "messages")).frame(height: 406)
+            }.id(title)
+        }.onExitCommand(perform: back)
     }
 
     private func action(_ label: String, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) {
-            Text(label).fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 9)
-                .background(Color.moss, in: RoundedRectangle(cornerRadius: 10)).foregroundStyle(.white)
-        }
+        Button(label, action: f).buttonStyle(PawAction())
+    }
+
+    private func link(_ label: String, _ value: String, _ target: Detail) -> some View {
+        Button { detail = target } label: {
+            HStack {
+                Text(label)
+                Spacer()
+                Text(value).font(.callout).foregroundStyle(secondary)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(secondary)
+            }.frame(minHeight: 27).contentShape(Rectangle())
+        }.accessibilityIdentifier(target == .delivery ? "alerts.delivery" : "alerts.allowance")
     }
 
     @ViewBuilder private var controls: some View {
-        if !inbox.any {
-            Text(tr("选一次，以后我来留意", "Choose once, then leave it to me")).font(.title3.weight(.semibold))
-            Text(tr("留意本机近期任务。只看状态，不读对话正文，不调用模型。", "Watch local task status. No message text or model calls."))
-                .font(.callout).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
-        } else {
-            HStack {
-                Button { inbox.recheck() } label: {
-                    Label(tr("检查连接", "Check connections"), systemImage: "arrow.clockwise")
-                }.accessibilityIdentifier("alerts.recheck").disabled(!inbox.inspecting.isEmpty)
-                Spacer()
-                Button { previewBlocked = !desk.previewAlert() } label: {
-                    Label(tr("试一条气泡", "Test bubble"), systemImage: "bubble.left")
-                }.accessibilityIdentifier("alerts.preview")
-            }.foregroundStyle(accent).font(.callout.weight(.semibold))
-            if previewBlocked {
-                Text(tr("会议或静音中，或桌宠暂不可见。未发送测试消息。", "In a meeting, muted, or unavailable. No test sent."))
-                    .font(.caption).foregroundStyle(secondary)
-            }
-        }
-        VStack(alignment: .leading, spacing: 5) {
-            Toggle(isOn: Binding(get: { inbox.feed.notifyAll }, set: inbox.setNotifyAll)) {
-                Text(tr("每轮完成都提醒", "Notify on every completion"))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }.toggleStyle(.switch).accessibilityIdentifier("alerts.allCompletions")
-            Text(inbox.feed.notifyAll
-                 ? tr("包括定时和自动化任务。关闭后，普通完成消息会移到静默记录。", "Includes scheduled and automated tasks. Turn off to move routine updates to quiet history.")
-                 : tr("普通任务完成后只留记录。选了提醒或留了验收项的任务会通知你。失败和中断照常提醒。", "Routine results stay here. Get alerts for selected turns, checklists, failures and interruptions."))
-                .font(.caption).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
-        }
         if inbox.sources.isEmpty {
-            action(tr("同时关注 Codex 和 Devin", "Watch both Codex and Devin")) {
-                for source in WatchSource.allCases { inbox.toggle(source, true) }
-                settings = true
-            }.accessibilityIdentifier("alerts.both")
-        }
-        if inbox.sources.count == 2 && inbox.permission.isEmpty && inbox.changing.isEmpty {
-            Button(tr("一起开启两边的待确认提醒…", "Add approvals for both…")) {
-                both = true
-                confirm = .codex
-            }.foregroundStyle(accent).accessibilityIdentifier("alerts.permissions")
+            Text(tr("选择要关注的任务来源", "Which tasks should I watch?")).font(.title3.weight(.semibold))
+            Text(tr("只查本机任务状态，不读对话，不调用模型。", "Only local task status. No chat text or model calls."))
+                .font(.callout).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
         }
         ForEach(WatchSource.allCases) { source in
             VStack(alignment: .leading, spacing: 7) {
@@ -124,7 +112,52 @@ struct InboxCard: View {
             }.padding(10).background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
         }
         if let error = inbox.permissionError { Text(error).font(.caption).foregroundStyle(Color.terra) }
+        if inbox.sources.isEmpty {
+            action(tr("两个都关注", "Watch both Codex and Devin")) {
+                for source in WatchSource.allCases { inbox.toggle(source, true) }
+                settings = true
+            }.accessibilityIdentifier("alerts.both")
+        }
+        if inbox.sources.count == 2 && inbox.permission.isEmpty && inbox.changing.isEmpty {
+            Button(tr("同时开启待确认提醒…", "Add approvals for both…")) {
+                both = true
+                confirm = .codex
+            }.foregroundStyle(accent).accessibilityIdentifier("alerts.permissions")
+        }
+        if !inbox.sources.isEmpty {
+            Button { inbox.recheck() } label: {
+                Label(tr("检查连接", "Check connections"), systemImage: "arrow.clockwise")
+            }.foregroundStyle(accent).accessibilityIdentifier("alerts.recheck").disabled(!inbox.inspecting.isEmpty)
+        }
         Divider()
+        link(tr("提醒方式", "Notifications"), desk.muted ? tr("仅爪印", "Badge only") :
+              inbox.feed.notifyAll ? tr("每轮完成", "Every turn") : tr("指定任务和异常", "Selected & issues"), .delivery)
+        link(tr("额度提醒", "Usage alerts"), inbox.usage || inbox.devinUsage ? tr("已开启", "On") : tr("关闭", "Off"), .allowance)
+    }
+
+    @ViewBuilder private var delivery: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Toggle(isOn: Binding(get: { inbox.feed.notifyAll }, set: inbox.setNotifyAll)) {
+                Text(tr("每轮完成都提醒", "Notify on every completion"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }.toggleStyle(.switch).accessibilityIdentifier("alerts.allCompletions")
+            Text(inbox.feed.notifyAll
+                 ? tr("包括定时和自动化任务。关闭后，普通完成消息会移到静默记录。", "Includes scheduled and automated tasks. Turn off to move routine updates to quiet history.")
+                 : tr("普通完成只留记录。指定任务、留过检查项的任务和异常会提醒。", "Routine results stay here. Get alerts for selected turns, checklists, failures and interruptions."))
+                .font(.caption).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        Divider()
+        Toggle(tr("只留爪印标记，不弹气泡", "Paw badge only"), isOn: $desk.muted).toggleStyle(.checkbox)
+        Button { previewBlocked = !desk.previewAlert() } label: {
+            Label(tr("测试气泡", "Test bubble"), systemImage: "bubble.left")
+        }.foregroundStyle(accent).accessibilityIdentifier("alerts.preview")
+        if previewBlocked {
+            Text(tr("会议、静音或桌宠不可见时无法测试。", "Unavailable during calls, while muted or when hidden."))
+                .font(.callout).foregroundStyle(secondary)
+        }
+    }
+
+    @ViewBuilder private var allowance: some View {
         ForEach(WatchSource.allCases) { source in
             let devin = source == .devin
             Toggle(isOn: Binding(get: { devin ? inbox.devinUsage : inbox.usage }, set: {
@@ -137,9 +170,11 @@ struct InboxCard: View {
         Text(tr("Codex 每 3 分钟检查一次，Devin 每 10 分钟在独立空目录查询 /usage。剩余不超过 15%、用尽和确认恢复后提醒。", "Check Codex every 3 min and Devin /usage in a dedicated empty folder every 10 min. Alerts at 15%, zero and verified reset."))
             .font(.caption).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
         if inbox.devinUsage && inbox.errors["devinUsage"] != nil { devinHelp }
-        Divider()
-        Toggle(tr("只留爪印标记，不弹气泡", "Paw badge only"), isOn: $desk.muted).toggleStyle(.checkbox)
-        StartupControl()
+        if inbox.usage || inbox.devinUsage {
+            Button { inbox.recheck() } label: {
+                Label(tr("检查连接", "Check connections"), systemImage: "arrow.clockwise")
+            }.foregroundStyle(accent)
+        }
     }
 
     @ViewBuilder private func checkDetails(_ source: WatchSource) -> some View {
@@ -206,12 +241,22 @@ struct InboxCard: View {
         return tr("正在连接…", "Connecting…")
     }
 
+    @ViewBuilder private func reminder(for task: LocalTurn) -> some View {
+        if task.matches(desk.round?.turn) || guide.pins[task.id] != nil {
+            Label(tr("已设提醒", "Alert set"), systemImage: "bell.fill")
+        } else if !inbox.feed.notifyAll {
+            let selected = inbox.feed.reminders.contains(task.id)
+            Button { inbox.toggleReminder(for: task) } label: {
+                Label(selected ? tr("取消本轮提醒", "Cancel alert") : tr("完成时提醒", "Notify when done"),
+                      systemImage: selected ? "bell.fill" : "bell")
+            }.accessibilityIdentifier("alerts.remind." + task.id)
+        }
+    }
+
     @ViewBuilder private var messages: some View {
-        HStack {
-            Text(inbox.badge == 0 ? tr("暂无新消息", "No new updates") : tr("有 ", "Updates · ") + String(inbox.badge) + tr(" 条消息", ""))
-                .font(.title3.weight(.semibold))
-            Spacer()
-            if desk.muted { Image(systemName: "bell.slash") }
+        let running = inbox.feed.runningWithoutApproval
+        if inbox.badge == 0 && running.isEmpty {
+            Text(tr("暂无新消息", "No new updates")).foregroundStyle(secondary)
         }
         ForEach(inbox.feed.updates) { note in
             VStack(alignment: .leading, spacing: 7) {
@@ -221,7 +266,11 @@ struct InboxCard: View {
                     Spacer()
                     Text(note.time, style: .time).font(.caption)
                 }
-                Text(note.message).fixedSize(horizontal: false, vertical: true)
+                Text(note.message).font(.headline).fixedSize(horizontal: false, vertical: true)
+                if note.kind == .decision,
+                   let task = inbox.feed.running.first(where: { inbox.feed.approval(for: $0)?.id == note.id }) {
+                    reminder(for: task).font(.callout).foregroundStyle(accent)
+                }
                 if let check = guide.pins[note.id] {
                     Label(check, systemImage: "checklist").font(.callout).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -235,9 +284,9 @@ struct InboxCard: View {
         }
         if let issue = desk.issue { Text(issue).font(.caption).foregroundStyle(secondary) }
         if cannotOpen { Text(tr("未找到原应用，请在原会话核对。", "Check the original app.")).font(.caption) }
-        if !inbox.feed.running.isEmpty {
+        if !running.isEmpty {
             Text(tr("正在关注", "Watching")).font(.headline)
-            ForEach(inbox.feed.running) { task in
+            ForEach(running) { task in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(task.source.rawValue + " · " + String(task.session.suffix(6)) +
@@ -246,22 +295,10 @@ struct InboxCard: View {
                         target(task.source, task.session)
                     }
                     HStack {
-                        let waiting = inbox.feed.updates.contains {
-                            $0.kind == .decision && $0.source == task.source && $0.session == task.session
-                        }
-                        Text(waiting ? tr("等你确认", "Needs approval") :
-                             task.state == .running ? tr("进行中", "Running") : tr("还没收到回复", "Awaiting update"))
+                        Text(task.state == .running ? tr("进行中", "Running") : tr("还没收到回复", "Awaiting update"))
                             .font(.caption).foregroundStyle(secondary)
                         Spacer()
-                        if task.matches(desk.round?.turn) || guide.pins[task.id] != nil {
-                            Label(tr("已设提醒", "Alert set"), systemImage: "bell.fill")
-                        } else if !inbox.feed.notifyAll {
-                            let selected = inbox.feed.reminders.contains(task.id)
-                            Button { inbox.toggleReminder(for: task) } label: {
-                                Label(selected ? tr("取消本轮提醒", "Cancel alert") : tr("完成时提醒", "Notify when done"),
-                                      systemImage: selected ? "bell.fill" : "bell")
-                            }.accessibilityIdentifier("alerts.remind." + task.id)
-                        }
+                        reminder(for: task)
                     }
                     .font(.callout).foregroundStyle(accent)
                 }.padding(10).background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
@@ -293,14 +330,23 @@ struct InboxCard: View {
                     .font(.caption).foregroundStyle(secondary)
             }
         }
-        Divider()
         ForEach(WatchSource.allCases.filter { inbox.sources.contains($0) }) { source in
-            Text(source.rawValue + " · " + status(source.rawValue)).font(.caption).foregroundStyle(secondary)
+            if let issue = inbox.errors[source.rawValue] {
+                Text(source.rawValue + " · " + issue).font(.callout).foregroundStyle(secondary)
+            }
         }
-        if inbox.usage || inbox.devinUsage { balances }
-        Text(tr("只有明确的结束信号才报完成。请在原应用处理确认。", "Only explicit end signals count. Review approvals in the original app."))
-            .font(.caption).foregroundStyle(secondary)
-        Button(tr("管理任务提醒", "Manage alerts")) { settings = true }.foregroundStyle(accent)
+        if inbox.usage || inbox.devinUsage {
+            if inbox.errors["devinUsage"] != nil || inbox.errors["usage"] != nil ||
+                inbox.feed.updates.contains(where: { $0.kind == .low }) {
+                balances
+            } else {
+                DisclosureGroup(tr("剩余额度", "Remaining usage")) { balances }
+            }
+        }
+        if !inbox.feed.running.isEmpty {
+            Divider()
+            WaitingButton()
+        }
     }
 
     @ViewBuilder private var balances: some View {

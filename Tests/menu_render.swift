@@ -46,7 +46,11 @@ import Network
             panel.contentView = host
             host.layoutSubtreeIfNeeded()
             let size = host.fittingSize
-            guard size.width == 348, (220...700).contains(size.height) else {
+            // Sparse task substeps size to their content. Bound the home and wait
+            // surfaces separately so a duplicate toolbar cannot fill them again.
+            let compact = ["idle", "task-wait", "task-choose", "task-ask"]
+            let range: ClosedRange<CGFloat> = compact.contains(state) ? 155...350 : 200...700
+            guard size.width == 348, range.contains(size.height) else {
                 throw Failure("Unexpected menu size for \(state): \(size)")
             }
             panel.setContentSize(NSSize(width: size.width, height: ceil(size.height)))

@@ -392,7 +392,12 @@ struct ProjectSettings: View {
     private var secondaryActions: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
         return layout {
-            if !personal {
+            #if os(macOS)
+            let canCopy = !personal && studio.projects.count > 1
+            #else
+            let canCopy = !personal
+            #endif
+            if canCopy {
                 Menu(tr("复制其他项目预设", "Copy project settings")) {
                     ForEach(studio.projects.filter { $0.id != project.id }) { other in
                         Button(other.name) {
@@ -438,6 +443,7 @@ struct ProjectSettings: View {
                     }
                 }.fixedSize().padding(.bottom, 5)
             }
+            #if os(iOS)
             optionGrid {
                 ForEach([15, 25, 50], id: \.self) { minutes in
                     optionButton(tr("\(minutes) 分钟", "\(minutes) min"), selected: draft.seconds == String(minutes * 60)) {
@@ -445,6 +451,7 @@ struct ProjectSettings: View {
                     }
                 }
             }
+            #endif
             Text(draft.durationIsValid ? tr("留空沿用默认；精确到秒可填 1:30。", "Leave blank for the default. Use 1:30 for 90 seconds.") : tr("请输入 1 秒至 1440 分钟，可填 17 或 1:30。", "Enter 1 second to 1,440 minutes, such as 17 or 1:30."))
                 .font(.caption).foregroundStyle(draft.durationIsValid ? Color.muted : Color.terra)
         }

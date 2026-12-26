@@ -102,8 +102,9 @@ struct WaitingWork: Equatable {
 struct WaitingIdea: Equatable {
     let topic: String?
     let question: String
-    let check: String
+    var check: String
     let reason: String
+    var openEnded = false
     // Only fixed local questions can appear outside the popover.
     var publicQuestion: String? = nil
 
@@ -117,13 +118,21 @@ struct WaitingIdea: Equatable {
             .init(topic:nil, question:q, check:c, reason:reason, publicQuestion:safe ? q : nil)
         }
         if variant == 0, let reminder, !reminder.isEmpty {
-            return .init(topic:nil, question:tr("上次你说要留意「", "Last time you saved “") + reminder +
+            let excerpt = reminder.count > 38 ? String(reminder.prefix(38)) + "…" : reminder
+            return .init(topic:nil, question:tr("上次提到「", "Last time you saved “") + excerpt +
                          tr("」。这次还适用吗？", "”. Still relevant?"), check:reminder,
                          reason:tr("你为这个项目保存的提醒", "Your reminder for this project"))
         }
         if variant == 0, !work.note.isEmpty {
             return pair(tr("你提到「", "You mentioned “") + String(work.note.prefix(44)) +
                         tr("」。用哪一个具体例子能验出来？", "”. Which example would prove it?"), work.note, safe:false)
+        }
+        if work.source == nil && !work.manual && work.project.isEmpty && work.title.isEmpty {
+            let topics = [tr("这会儿，想聊点什么？", "What’s on your mind?"),
+                          tr("今天有什么小事让你开心？", "What made you smile today?"),
+                          tr("如果多出半小时，你想怎么过？", "How would you spend a spare half hour?")]
+            return .init(topic: nil, question: topics[variant % topics.count], check: "",
+                         reason: reason, openEnded: true)
         }
         if variant == 0 || variant % 3 == 1 {
             if has(["个人兴趣","主动","陪伴","personal agent","搭话","栗子","桌宠","等待","互动","companion"]) {
@@ -159,10 +168,14 @@ struct WaitingIdea: Equatable {
             return pair(tr("先猜一下，哪种边界情况最容易漏？", "Which edge case is most likely to be missed?"),
                         tr("用空输入和一个重复操作试一次。", "Try an empty input and a repeated action."))
         }
-        let subject = !work.title.isEmpty ? String(work.title.prefix(25)) : work.project
-        return pair((subject.isEmpty ? "" : "「" + subject + "」") +
-                    tr("如果只能验一件事，你会先看什么？", " What would you check first?"),
-                    tr("用一个真实例子，对照最初的目标。", "Compare one real example with the original goal."), safe:false)
+        // The card shows the project once, and the preview lists the permitted
+        // metadata separately. Never splice private labels into the question.
+        if variant % 3 == 1 {
+            return pair(tr("什么结果会让你觉得这次没白等？", "What would make this worth the wait?"),
+                        tr("和最初的目标对照一下。", "Compare the result with the original goal."), safe: false)
+        }
+        return pair(tr("结果出来，你最想先看什么？", "What will you check first?"),
+                    tr("拿一个真实例子试试。", "Try one real example."), safe: false)
     }
 
     static func personal(_ topic: String, variant: Int, preferred: Bool) -> WaitingIdea {
@@ -171,22 +184,24 @@ struct WaitingIdea: Equatable {
         let q: String
         if ["英语","english","俚语"].contains(where: t.contains) {
             q = variant % 2 == 0
-                ? tr("“I’ll take a rain check.” 意思是这次先不了、改天再约。朋友约你喝咖啡，你会怎么接？", "“I’ll take a rain check” means you’d like to do it another time. Try it with a coffee invitation.")
+                ? tr("朋友约你喝咖啡，怎么用 “rain check” 说改天再约？", "How would you take a rain check on a coffee invitation?")
                 : tr("“Call it a day” 是今天就到这儿。试着用它写一句轻松的收工消息？", "“Call it a day” means to stop working for now. Write a friendly sign-off using it.")
         } else if ["ai","人工智能","大模型"].contains(where: t.contains) {
             q = variant % 2 == 0
-                ? tr("一个 AI 能记住偏好，也能照着旧偏好做错事。你最希望它在哪个动作前重新问你？", "When should an AI ask again instead of relying on a remembered preference?")
-                : tr("想象 AI 做对了事，却用了你不愿意分享的资料。你会怎样评价这次结果？", "What if an AI gets the answer right using data you didn’t mean to share? How would you score it?")
+                ? tr("即使 AI 记得你的偏好，做什么之前还得先问你？", "When should an AI ask again instead of relying on a remembered preference?")
+                : tr("AI 答对了，却用了你不想分享的资料。你怎么看？", "What if an AI gets the answer right using data you didn’t mean to share? How would you score it?")
         } else if ["阅读","书","book"].contains(where: t.contains) {
             q = variant % 2 == 0
-                ? tr("推荐阿图·葛文德的《清单革命》。挑一件你很熟练的事，哪一步反而最容易漏？", "Try Atul Gawande’s The Checklist Manifesto. Which step do you skip when a task feels familiar?")
-                : tr("推荐唐·诺曼的《设计心理学》。看看身边一扇门，它怎么告诉你该推还是拉？", "Try Don Norman’s The Design of Everyday Things. How does a door tell you to push or pull?")
+                ? tr("读《清单革命》时想想，越熟练的事，哪一步越容易漏？", "Try Atul Gawande’s The Checklist Manifesto. Which step do you skip when a task feels familiar?")
+                : tr("读《设计心理学》时看看身边的门。怎么知道该推还是拉？", "Try Don Norman’s The Design of Everyday Things. How does a door tell you to push or pull?")
         } else if ["植物","花","园艺","薄荷","garden","plant"].contains(where: t.contains) {
-            q = tr("看看离你最近的一盆植物。向光的一面和背光的一面，叶片有什么区别？", "Compare the leaves facing the light with those on the shaded side. What’s different?")
+            q = variant % 2 == 0
+                ? tr("同一盆植物，向光和背光的叶子有什么不同？", "How do the leaves facing the light differ from those in the shade?")
+                : tr("给窗台添一盆植物，你会选哪种？", "Which plant would you grow on your windowsill?")
         } else {
-            q = tr("聊聊「", "About “") + topic + (variant % 2 == 0
-                 ? tr("」。如果带一个新手入门，你会先让他试哪件小事？", "” — what would you have a beginner try first?")
-                 : tr("」。最近哪件小事让你改变了原来的看法？", "” — what small experience changed your mind recently?"))
+            q = variant % 2 == 0
+                 ? tr("带新手入门，你会先教他做什么？", "What would you have a beginner try first?")
+                 : tr("最近哪件小事改变了你的看法？", "What small experience changed your mind recently?")
         }
         return .init(topic:topic, question:q, check:"", reason:reason)
     }
@@ -197,13 +212,13 @@ struct WaitingIdea: Equatable {
         let t = interest.lowercased()
         let q: String
         if ["英语","english","俚语"].contains(where: t.contains) {
-            q = tr("试试用 “I’ll sign off once…”（满足这个条件我就验收）说出下面的验收标准。你会怎么接？",
+            q = tr("用 “I’ll sign off once…” 说出你的验收条件，怎么接？",
                    "Try describing the check below with “I’ll sign off once…”. How would you finish it?")
         } else if ["ai","人工智能","大模型"].contains(where: t.contains) {
-            q = tr("让另一个 AI 独立复核这一条，只给它结果。要看到哪份证据，你才相信它的判断？",
+            q = tr("如果让 AI 再查一次，什么证据能说服你？",
                    "If a second AI had to verify this check independently, what evidence would you require?")
         } else if ["阅读","书","book"].contains(where: t.contains) {
-            q = tr("借用《清单革命》的思路，把下面这条改成忙起来也能照做的一个动作。你会删掉什么？",
+            q = tr("借用《清单革命》的思路，这条检查还能再精简吗？",
                    "Borrow a trick from The Checklist Manifesto. How would you simplify this check to one action?")
         } else {
             q = tr("从「", "Thinking about “") + interest + tr("」里借一个辨别好坏的方法。能用它来验证下面这条吗？",
@@ -213,6 +228,9 @@ struct WaitingIdea: Equatable {
     }
 
     func preview(work: WaitingWork, reply: String) -> String {
+        if openEnded {
+            return reply.trimmed.isEmpty ? question : reply
+        }
         var lines = [String]()
         if let topic {
             lines.append(tr("个人话题：", "Personal topic: ") + topic)
@@ -221,7 +239,7 @@ struct WaitingIdea: Equatable {
             if !work.title.isEmpty { lines.append(tr("任务标题：", "Task title: ") + work.title) }
         }
         lines.append(question)
-        if topic == nil && !check.isEmpty { lines.append(tr("核对点：", "Check: ") + check) }
+        if topic == nil && !check.isEmpty && !question.contains(check) { lines.append(tr("核对点：", "Check: ") + check) }
         if !reply.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { lines.append(reply) }
         lines.append(topic == nil ? tr("给我一条可直接验证的建议。", "Suggest one concrete check.") :
                         tr("接着聊一句，给一个具体例子。", "Continue with one concrete example."))

@@ -116,16 +116,16 @@ enum PawPage: String {
         }
     }
 
-    func title(pet: String) -> String {
+    var title: String {
         switch self {
-        case .home: return pet
+        case .home: return tr("首页", "Home")
         case .more: return tr("更多", "More")
-        case .duration: return tr("改时长", "Duration")
-        case .records: return tr("我的记录", "My sessions")
-        case .desktop: return tr("\(pet)和桌面", "\(pet) & desktop")
-        case .help: return tr("\(pet)能帮你的事", "How \(pet) can help")
+        case .duration: return tr("本轮时长", "Session duration")
+        case .records: return tr("专注记录", "Focus history")
+        case .desktop: return tr("桌宠与外观", "Pet & appearance")
+        case .help: return tr("提醒与聊天", "Alerts & chat")
         case .settings: return tr("设置", "Settings")
-        case .preferences: return tr("专注与陪伴设置", "Focus preferences")
+        case .preferences: return tr("专注与陪伴", "Focus & companion")
         case .care: return tr("照看电脑", "Computer care")
         case .quit: return tr("退出时景", "Quit Focus Garden")
         }
@@ -186,6 +186,80 @@ private struct PawPortrait: View {
     }
 }
 
+/// Reuse the same back and dismiss targets throughout the paw popover.
+struct PawHeader<Actions: View>: View {
+    @Environment(\.colorScheme) private var scheme
+    let title: String
+    let identifier: String
+    let back: () -> Void
+    var pet = false
+    var context: String? = nil
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: back) {
+                Image(systemName: "chevron.left").frame(width: 26, height: 28).contentShape(Rectangle())
+            }
+            .accessibilityLabel(tr("返回", "Back")).accessibilityIdentifier(identifier)
+            .help(tr("返回", "Back"))
+            if pet { PawPortrait().frame(width: 33, height: 27) }
+            Text(title).font(.headline).lineLimit(1).layoutPriority(1)
+            if let context, !context.isEmpty {
+                Text(verbatim: context).font(.callout)
+                    .foregroundStyle(scheme == .dark ? Color(hex: 0xBDCCBF) : .muted)
+                    .lineLimit(1).truncationMode(.middle).help(context)
+            }
+            Spacer(minLength: 0)
+            actions()
+            PawDismiss()
+        }.font(.body.weight(.medium))
+    }
+}
+
+struct PawDismiss: View {
+    var body: some View {
+        Button { MenuPresentation.shared.popover?.close() } label: {
+            Image(systemName: "chevron.down").frame(width: 28, height: 28).contentShape(Rectangle())
+        }
+        .accessibilityLabel(tr("收起", "Close card")).accessibilityIdentifier("menu.close")
+        .help(tr("收起小卡，计时照常", "Close card without changing the timer"))
+    }
+}
+
+/// Short pages size to their contents. Long lists scroll below a stationary header.
+struct PawList<Content: View>: View {
+    var limit: CGFloat = 388
+    @ViewBuilder var content: () -> Content
+    @State private var height: CGFloat?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 3).padding(.horizontal, 2)
+                .onGeometryChange(for: CGFloat.self, of: { ceil($0.size.height) }) { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(height ?? limit, limit))
+    }
+}
+
+struct PawAction: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var scheme
+    func makeBody(configuration: Configuration) -> some View {
+        let dark = scheme == .dark
+        configuration.label
+            .font(.system(size: 14, weight: .semibold))
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .foregroundStyle(dark ? Color.ink : .white)
+            .background(dark ? Color(hex: 0xB2DEC0) : Color.moss, in: RoundedRectangle(cornerRadius: 10))
+            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.76 : 1)
+            .contentShape(Rectangle())
+    }
+}
+
 /// The menu observes the same clock, pet and local break as the desktop panel.
 /// Neither timing nor settlement depends on the menu remaining open.
 struct MenuContent: View {
@@ -205,6 +279,7 @@ struct MenuContent: View {
     @State private var route = PawPage.home
     @State private var returnPage = PawPage.home
     @State private var draft = FocusDraft()
+    @State private var wardrobeSection = 0
     @State private var dressing: Bool
 
     init(dressing: Bool = false, page: PawPage = .home) {
@@ -290,35 +365,11 @@ struct MenuContent: View {
         else { route = route.parent }
     }
 
-    private var collapse: some View {
-        Button { MenuPresentation.shared.popover?.close() } label: {
-            Image(systemName: "chevron.down").font(.callout.weight(.semibold)).frame(width: 27, height: 27)
-        }.accessibilityLabel(tr("收起", "Close card")).accessibilityIdentifier("menu.close")
-            .help(tr("收起小卡，计时照常", "Close card without changing the timer"))
-    }
-
     private var navigation: some View {
-        HStack(spacing: 10) {
-            Button(action: back) {
-                Label(tr("返回", "Back"), systemImage: "chevron.left")
-            }.foregroundStyle(tint).accessibilityIdentifier("menu.back")
-            Text(route.title(pet: companion.catName)).font(.headline).lineLimit(1)
-            Spacer(minLength: 0)
-            collapse
-        }
-        .frame(minHeight: 26)
+        PawHeader(title: route.title, identifier: "menu.back", back: back) { }
     }
 
-    private var headline: String {
-        if desk.muted { return tr("提醒已暂停，有事留个点", "Bubbles paused · check the paw for updates") }
-        if companion.meetingHidden { return tr("开会中，有事留个点", "In a call · updates stay on the paw") }
-        if companion.petHidden { return tr("我在窝里，随时可以回来", "I'm tucked away. Call me back anytime.") }
-        if companion.mouseThrough { return tr("现在可以点到我后面的窗口", "Clicks go to the window behind me") }
-        if studio.active?.phase == .paused { return tr("已暂停", "Paused") }
-        if studio.active != nil { return desk.isWaiting ? tr("专注和等待都在计时", "Focusing while you wait") : tr("专注中", "Focusing") }
-        if rest.isRunning { return tr("歇一会儿吧", "Take a breather") }
-        return desk.isWaiting ? tr("慢慢等，我陪你", "I'll keep you company") : tr("我在桌角，随时陪你", "Here whenever you need me.")
-    }
+    private var restorePet: Bool { companion.meetingHidden || companion.petHidden || companion.mouseThrough }
 
     private var hasMessage: Bool { inbox.badge > 0 || desk.pending }
 
@@ -332,10 +383,31 @@ struct MenuContent: View {
             PawPortrait().frame(width: 48, height: 39)
             VStack(alignment: .leading, spacing: 2) {
                 Text(companion.catName).font(.system(size: 16, weight: .semibold, design: .rounded)).lineLimit(1)
-                Text(headline).font(.callout).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                Button { returnPage = .home; route = .records } label: {
+                    HStack(spacing: 4) {
+                        Text(todayText)
+                        Image(systemName: "chevron.right").font(.caption2)
+                    }.frame(minHeight: 20).contentShape(Rectangle())
+                }.font(.callout).foregroundStyle(muted).accessibilityIdentifier("menu.today")
             }
             Spacer(minLength: 0)
-            collapse
+            let mute = desk.muted ? tr("恢复提醒", "Resume alerts") : tr("暂停提醒", "Mute alerts")
+            Button { desk.muted.toggle() } label: {
+                Image(systemName: desk.muted ? "bell.slash.fill" : "bell")
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }.accessibilityIdentifier("menu.mute").accessibilityLabel(mute)
+                .foregroundStyle(desk.muted ? warning : muted)
+                .help(mute + tr(" · 爪印仍显示消息", " · Updates stay on the paw"))
+            PawDismiss()
+        }
+        if restorePet {
+            HStack {
+                Text(companion.meetingHidden ? tr("会议中", "On a call") :
+                     companion.petHidden ? tr("桌宠已隐藏", "Pet hidden") : tr("鼠标穿透中", "Click-through on"))
+                    .foregroundStyle(muted)
+                Spacer()
+                petAction.foregroundStyle(tint)
+            }.font(.callout)
         }
         if hasMessage {
             TaskSummary(desk: desk, inbox: inbox)
@@ -377,37 +449,28 @@ struct MenuContent: View {
         if desk.isWaiting {
             WaitProgress(desk: desk)
         }
-        HStack(spacing: 5) {
-            if !desk.isWaiting {
-                Button(tr("等 AI 时陪我", "Wait for AI")) {
-                    desk.begin(studio)
-                    if studio.active != nil { desk.go(.home) }
-                }
-                    .accessibilityIdentifier("menu.wait")
-            }
-            Spacer(minLength: 2)
-            Button(desk.muted ? tr("恢复提醒", "Resume alerts") : tr("暂停提醒", "Mute alerts")) { desk.muted.toggle() }
-                .accessibilityIdentifier("menu.mute")
-                .help(tr("只暂停气泡，爪印保留新消息", "Silence bubbles but keep updates in the paw"))
-            Spacer(minLength: 2)
-            petAction
-        }.font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
-            .padding(.horizontal, 4).frame(minHeight: 25)
         saveNotice
         Divider()
         HStack {
-            Button { returnPage = .home; route = .records } label: {
-                Label(todayText, systemImage: "clock")
-                    .lineLimit(1).minimumScaleFactor(0.8)
-            }.foregroundStyle(muted).accessibilityIdentifier("menu.today")
+            if !desk.isWaiting {
+                Button {
+                    desk.begin(studio)
+                    if studio.active != nil { desk.go(.home) }
+                } label: {
+                    Label(tr("陪我等 AI", "Wait for AI"), systemImage: "hourglass")
+                        .frame(minHeight: 26).contentShape(Rectangle())
+                }.accessibilityIdentifier("menu.wait")
+            } else {
+                WaitingButton()
+            }
             Spacer()
             Button { route = .more } label: {
                 HStack(spacing: 4) {
-                    Text(tr("更多", "More")).fontWeight(.semibold)
+                    Text(tr("更多", "More"))
                     Image(systemName: "chevron.right").font(.caption)
-                }.frame(minHeight: 21).contentShape(Rectangle())
+                }.frame(minHeight: 26).contentShape(Rectangle())
             }.accessibilityIdentifier("menu.more")
-        }.font(.callout)
+        }.font(.callout.weight(.medium)).foregroundStyle(tint)
     }
 
     private var petAction: some View {
@@ -425,7 +488,7 @@ struct MenuContent: View {
     }
 
     private func entry(_ page: PawPage, _ icon: String, _ hint: String? = nil) -> some View {
-        row(page.title(pet: companion.catName), icon, hint, id: "menu." + page.rawValue) {
+        row(page.title, icon, hint, id: "menu." + page.rawValue) {
             returnPage = route
             route = page
         }
@@ -442,53 +505,50 @@ struct MenuContent: View {
                 }
                 Spacer(minLength: 1)
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(muted)
-            }.frame(minHeight: 35).padding(.horizontal, 10).padding(.vertical, 6)
-                .background(tint.opacity(0.065), in: RoundedRectangle(cornerRadius: 9)).contentShape(Rectangle())
+            }.frame(minHeight: 32).padding(.horizontal, 5).contentShape(Rectangle())
         }.accessibilityIdentifier(id)
     }
 
     @ViewBuilder private var pages: some View {
         switch route {
         case .more:
-            entry(.records, "clock", tr("今日进度、项目和上次专注", "Today, projects and previous focus"))
-            entry(.desktop, "pawprint", tr("换个样子、杯子和鼠标", "Appearance, cup and mouse"))
-            entry(.help, "bell", tr("任务提醒、问 AI、照看电脑", "Task alerts, AI and computer care"))
+            entry(.records, "clock")
+            entry(.desktop, "pawprint")
+            entry(.help, "bell")
             if studio.data.identity == nil {
-                row(studio.data.nearby == nil ? tr("连接手机", "Connect iPhone") : tr("我的手机", "My iPhone"),
-                    "iphone", tr("用 iPhone 接着专注", "Continue focusing on your iPhone"), id: "menu.nearby") {
-                    companion.openNearby()
-                }
+                row(studio.data.nearby == nil ? tr("连接 iPhone", "Connect iPhone") : tr("我的 iPhone", "My iPhone"),
+                    "iphone", nil, id: "menu.nearby") { companion.openNearby() }
             }
-            entry(.settings, "gearshape", tr("语言、专注偏好和退出", "Language, preferences and quit"))
+            Divider()
+            entry(.settings, "gearshape")
         case .records:
             records
         case .duration:
             FocusDuration(draft: $draft) { route = .home }
         case .desktop:
             BrewPreview(studio: studio).frame(width: 145, height: 84).frame(maxWidth: .infinity)
-            Button { dressing = true } label: {
-                Label(tr("换个样子", "Change appearance"), systemImage: "tshirt")
-            }.accessibilityIdentifier("menu.style")
+            HStack {
+                Button { wardrobeSection = 0; dressing = true } label: {
+                    Label(tr("装扮", "Style"), systemImage: "tshirt")
+                }.accessibilityIdentifier("menu.style")
+                Spacer()
+                petAction
+            }.foregroundStyle(tint).frame(minHeight: 26)
             Divider()
             interactions(invested: studio.growth.investedSeconds)
         case .help:
-            Text(tr("每一项由你单独选择，随时能关。", "Choose each separately. Turn them off anytime."))
-                .foregroundStyle(muted).font(.callout)
             row(tr("任务提醒", "Task alerts"), inbox.badge > 0 ? "envelope.badge" : "bell",
-                inbox.any ? tr("已开启，查看进度或关闭", "On · check progress or turn off")
-                          : tr("只看已允许的任务进度，不读聊天", "Check permitted task status only"),
+                inbox.badge > 0 ? tr("有 \(inbox.badge) 条新消息", "\(inbox.badge) new") : nil,
                 id: "alerts.open") { inbox.open() }
-            row(tr("和\(companion.catName)聊聊", "Talk to \(companion.catName)"), "bubble.left.and.bubble.right",
-                tr("问 AI 前，可以先看和修改要发的内容", "Review and edit before asking AI"),
+            row(tr("聊一句", "Chat"), "bubble.left.and.bubble.right", nil,
                 id: "waiting.open") { waiting.open(studio) }
-            entry(.care, "desktopcomputer", care.enabled ? care.headline : tr("电脑忙时提醒我", "Tell me when my Mac is busy"))
+            entry(.care, "desktopcomputer", care.enabled ? care.headline : nil)
         case .care:
             CarePanel(care: care)
         case .settings:
             HStack { Text(tr("语言", "Language")); Spacer(); LanguagePicker() }
+            StartupControl()
             entry(.preferences, "slider.horizontal.3")
-            Text(tr("点爪印收起或打开小卡。计时会继续。移动桌宠时按住拖动，点杯子看时间。", "Click the paw to show or hide this card. Timers continue. Drag the pet to move it. Click the cup for time."))
-                .font(.callout).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
             Divider()
             Button(tr("退出时景", "Quit Focus Garden")) { route = .quit }
                 .accessibilityIdentifier("menu.quit")
@@ -511,8 +571,8 @@ struct MenuContent: View {
                         "Unsaved notes, drafts and this wait will be cleared. AI tasks keep running."))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(tr("退出后桌宠和提醒会关闭。只想隐藏桌宠，可以在首页让它回窝。",
-                    "Quitting turns off the pet and alerts. You can also hide the pet from the home page."))
+            Text(tr("退出会关闭桌宠和提醒。",
+                    "Quitting turns off the pet and alerts."))
                 .foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button(tr("取消", "Cancel"), action: back).accessibilityIdentifier("quit.cancel")
@@ -533,8 +593,10 @@ struct MenuContent: View {
             PawMarks(day: today, tint: tint)
         }
         Text(today.nextText).font(.caption).foregroundStyle(muted)
-        Text(tr("累计 ", "Total · ") + uiDuration(studio.growth.investedSeconds))
-        if let project = studio.selected { Text(project.name).font(.headline).lineLimit(1) }
+        if studio.growth.investedSeconds > 0 {
+            Text(tr("累计 ", "Total · ") + uiDuration(studio.growth.investedSeconds)).font(.callout).foregroundStyle(muted)
+        }
+        if let project = studio.selected { Divider(); Text(project.name).font(.headline).lineLimit(1) }
         if let previous = studio.records.first, previous.projectID == studio.selected?.id {
             Text((previous.task.isEmpty ? tr("上次专注", "Last focus") : previous.task) + " · " + uiDuration(previous.invested))
                 .lineLimit(2).font(.callout)
@@ -544,7 +606,7 @@ struct MenuContent: View {
         Button { companion.openPaws() } label: {
             Label(tr("爪印日历", "Paw calendar"), systemImage: "calendar")
         }.accessibilityIdentifier("menu.paws")
-        Button(tr("打开工作室", "Open Studio")) { companion.openStudio() }
+        Button { companion.openStudio() } label: { Label(tr("打开工作室", "Open Studio"), systemImage: "macwindow") }
             .accessibilityIdentifier("menu.openStudio")
         if studio.active == nil && !rest.isRunning {
             Menu(tr("休息一下", "Take a break")) {
@@ -663,7 +725,7 @@ struct MenuContent: View {
                         .foregroundStyle(tint).fontWeight(.semibold)
                     Spacer(minLength: 0)
                 } else if let title = newlyUnlocked(invested: invested) {
-                    Button(tr("新解锁 \(title) · 去装扮 ›", "New · \(title) ›")) { dressing = true }
+                    Button(tr("新解锁 \(title) · 去装扮 ›", "New · \(title) ›")) { wardrobeSection = 1; dressing = true }
                         .fontWeight(.semibold).foregroundStyle(tint)
                     Spacer(minLength: 0)
                 } else {
@@ -685,10 +747,10 @@ struct MenuContent: View {
                     companion.setShowDuringMeeting(!companion.showDuringMeeting)
                 }
             }
-            Button(companion.visibilityTitle) {
-                companion.setPetHidden(!companion.petHidden)
+            if restorePet {
+                Button(companion.visibilityTitle) { companion.setPetHidden(!companion.petHidden) }
             }
-            Button(companion.mouseThrough ? tr("恢复点击栗子", "Disable click-through") : tr("让鼠标点到后面的窗口", "Enable click-through")) {
+            Button(companion.mouseThrough ? tr("恢复点击", "Disable click-through") : tr("让鼠标点到后面的窗口", "Enable click-through")) {
                 companion.setMouseThrough(!companion.mouseThrough)
             }
             Menu(tr("显示范围", "Display scope")) {
@@ -758,14 +820,7 @@ struct MenuContent: View {
     }
 
     @ViewBuilder private func wardrobe(invested: Int) -> some View {
-        HStack {
-            Button { dressing = false } label: {
-                Label(tr("返回", "Back"), systemImage: "chevron.left")
-            }
-            Spacer()
-            Text(tr("装扮伙伴", "Style")).font(.headline)
-            LanguagePicker()
-            Spacer()
+        PawHeader(title: tr("装扮", "Style"), identifier: "style.back", back: { dressing = false }) {
             Button(tr("恢复默认", "Reset")) {
                 style.nickname = ""
                 style.coat = nil
@@ -780,8 +835,30 @@ struct MenuContent: View {
             Text(companion.catName).font(.title3.weight(.semibold))
                 .lineLimit(1).help(companion.catName)
             Text(tr("累计 ", "Total ") + uiDuration(invested)).font(.caption).foregroundStyle(muted)
-            Text(tr("仅改变本机桌宠", "On this Mac only")).font(.caption).foregroundStyle(muted)
         }
+        HStack(spacing: 4) {
+            wardrobeTab(tr("外观", "Appearance"), index: 0)
+            wardrobeTab(tr("饰品与布置", "Charms & desk"), index: 1)
+        }.padding(3).background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+        if wardrobeSection == 0 {
+            appearance
+        } else {
+            accessories(invested: invested)
+        }
+    }
+
+    private func wardrobeTab(_ title: String, index: Int) -> some View {
+        let selected = wardrobeSection == index
+        return Button { wardrobeSection = index } label: {
+            Text(title).font(.callout.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 27)
+                .foregroundStyle(selected ? ink : muted)
+                .background(selected ? paper : .clear, in: RoundedRectangle(cornerRadius: 7))
+                .contentShape(Rectangle())
+        }.accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier(index == 0 ? "style.appearance" : "style.accessories")
+    }
+
+    @ViewBuilder private var appearance: some View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
             GridRow {
                 Text(tr("昵称", "Name"))
@@ -816,11 +893,13 @@ struct MenuContent: View {
         VStack(alignment: .leading, spacing: 7) {
             skyControls
         }
-        Divider()
+    }
+
+    @ViewBuilder private func accessories(invested: Int) -> some View {
         HStack {
             Text(tr("成长饰品", "Charms")).font(.headline)
             Spacer()
-            Text(tr("专注结束后按实际投入解锁", "Unlock with saved focus time")).font(.caption).foregroundStyle(muted)
+            Text(tr("按专注时长解锁", "Unlock with saved focus time")).font(.caption).foregroundStyle(muted)
         }
         VStack(spacing: 3) {
             ForEach(BrewCharm.allCases) { charm in
@@ -862,8 +941,7 @@ struct MenuContent: View {
         let equipped = charm == style.equipped(invested: invested)
         let locked = invested < charm.seconds
         let status = locked
-            ? tr("累计 \(uiDuration(charm.seconds)) · 还差 \(uiDuration(charm.seconds - invested))",
-                 "\(uiDuration(charm.seconds)) · \(uiDuration(charm.seconds - invested)) left")
+            ? tr("还差 \(uiDuration(charm.seconds - invested))", "\(uiDuration(charm.seconds - invested)) left")
             : equipped ? tr("已选", "Selected") : tr("可选", "Available")
         return Button {
             guard studio.growth.investedSeconds >= charm.seconds else { return }

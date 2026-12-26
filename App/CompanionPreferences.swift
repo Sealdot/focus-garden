@@ -8,6 +8,9 @@ struct CompanionPreferences: View {
     @State private var error = false
     @State private var websites = false
     @State private var awareness = false
+    @State private var showScope = false
+    @ObservedObject private var pet = DesktopCompanion.shared
+    @Environment(\.colorScheme) private var scheme
     let close: () -> Void
 
     private var apps: [String: String] {
@@ -27,25 +30,19 @@ struct CompanionPreferences: View {
 
     var body: some View {
         if awareness {
-            AwarenessSettings { awareness = false }
+            AwarenessSettings { awareness = false }.onExitCommand { awareness = false }
         } else if websites {
-            WebsitePreferences { websites = false }
+            WebsitePreferences { websites = false }.onExitCommand { websites = false }
         } else {
             primary
         }
     }
 
-    private var primary: some View {
-        VStack(alignment: .leading, spacing: 13) {
+    @ViewBuilder private var primary: some View {
+        PawHeader(title: tr("专注与陪伴", "Focus & companion"), identifier: "guide.back", back: close) { }
+        PawList {
             HStack {
-                Text(tr("专注陪伴", "Focus companion")).font(.headline)
-                Spacer()
-                Button(tr("返回", "Back"), action: close).buttonStyle(.bordered)
-                    .accessibilityIdentifier("guide.back")
-            }
-            StartupControl()
-            HStack {
-                Text(tr("个人默认", "Default"))
+                Text(tr("默认时长", "Default"))
                 TextField("1–1440", text: $minutes).textFieldStyle(.roundedBorder).frame(width: 72)
                 Text(tr("分钟", "min"))
                 Spacer()
@@ -67,13 +64,20 @@ struct CompanionPreferences: View {
                 HStack {
                     Label(tr("环境感知", "Environment"), systemImage: "headphones")
                     Spacer()
-                    Text(tr("听歌与会议", "Music & calls")).foregroundStyle(.secondary)
+                    Text(tr("听歌与会议", "Music & calls")).foregroundStyle(scheme == .dark ? Color(hex: 0xBDCCBF) : .muted)
                     Image(systemName: "chevron.right")
                 }.contentShape(Rectangle())
             }
             .accessibilityIdentifier("preferences.awareness")
-            Divider()
-            PetScopeSettings()
+            Button { showScope.toggle() } label: {
+                HStack {
+                    Label(tr("显示范围", "Display scope"), systemImage: "display")
+                    Spacer()
+                    Text(pet.displayScope.title).foregroundStyle(scheme == .dark ? Color(hex: 0xBDCCBF) : .muted)
+                    Image(systemName: showScope ? "chevron.down" : "chevron.right")
+                }.frame(minHeight: 24).contentShape(Rectangle())
+            }.accessibilityIdentifier("preferences.display")
+            if showScope { PetScopeSettings() }
             Divider()
             Toggle(tr("分心应用提醒", "App reminders"), isOn: $guide.options.reminders)
                 .accessibilityIdentifier("guide.detours")
@@ -122,11 +126,13 @@ struct CompanionPreferences: View {
                 }
             }
             Divider()
-            Text(tr("每轮最多主动提醒一次。只在本机匹配所选规则和无操作时长，不保存使用轨迹。离开时长由你确认，默认保留。", "One nudge per round. Selected rules and idle time are checked locally. No activity log. Away time is kept unless you exclude it."))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(tr("每轮最多提醒一次。只在本机判断，不记录使用轨迹。",
+                    "At most once per session. Checked locally with no activity log."))
+                .font(.callout).foregroundStyle(scheme == .dark ? Color(hex: 0xBDCCBF) : .muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .toggleStyle(.switch).controlSize(.small)
-        .onAppear { minutes = String((studio.personalPreset.seconds ?? 1500) / 60) }
+        .onAppear { if minutes.isEmpty { minutes = String((studio.personalPreset.seconds ?? 1500) / 60) } }
     }
 }
 
@@ -136,12 +142,8 @@ struct AwarenessSettings: View {
     let close: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(tr("环境感知", "Environment")).font(.headline)
-                Spacer()
-                Button(tr("返回", "Back"), action: close).buttonStyle(.bordered)
-            }
+        PawHeader(title: tr("环境感知", "Environment"), identifier: "awareness.back", back: close) { }
+        PawList {
             Toggle(isOn: $companion.awareness.music) {
                 HStack {
                     Label(tr("听歌时戴上耳机", "Headphones while listening"), systemImage: "headphones")
@@ -150,8 +152,8 @@ struct AwarenessSettings: View {
             }
             .accessibilityIdentifier("awareness.music")
             if companion.awareness.music {
-                hint(tr("Apple Music、网易云音乐、QQ 音乐、Spotify 等播放时，猫咪会戴上耳机，身边飘起音符。",
-                        "The cat wears headphones and music notes float by when Apple Music, Spotify and other players are active."))
+                hint(tr("跟随音乐播放器的音频状态。",
+                        "Follows music app playback."))
                 Toggle(tr("也跟随浏览器音频（含视频）", "Include browser audio and video"),
                        isOn: $companion.awareness.browserAudio).toggleStyle(.checkbox)
                 extraApps(tr("添加播放器", "Add a player"), selected: $companion.awareness.extraPlayers,
@@ -166,7 +168,7 @@ struct AwarenessSettings: View {
             }
             .accessibilityIdentifier("awareness.meetings")
             if companion.awareness.meetings {
-                hint(tr("会议应用或浏览器使用麦克风时，桌宠会暂时隐藏，专注照常计时。部分会议客户端只收听也可识别。",
+                hint(tr("通话应用或浏览器用麦克风时隐藏，计时继续。部分应用仅收听也能识别。",
                         "When a calling app or browser uses the mic, the cat hides. Focus continues. Some meeting apps also support listen-only calls."))
                 Toggle(tr("任何应用使用麦克风时都隐藏", "Hide for any microphone use"),
                        isOn: $companion.awareness.anyInput).toggleStyle(.checkbox)
@@ -234,7 +236,6 @@ private struct PetScopeSettings: View {
     var body: some View {
         let tint = scheme == .dark ? Color(hex: 0xB2DEC0) : .moss
         VStack(alignment: .leading, spacing: 5) {
-            Text(tr("显示范围", "Display scope")).font(.headline)
             ForEach(PetDisplayScope.allCases) { scope in
                 let selected = scope == companion.displayScope
                 Button { companion.setDisplayScope(scope) } label: {
