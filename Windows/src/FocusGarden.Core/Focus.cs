@@ -90,7 +90,14 @@ public sealed class Focus
         if (data.Active is not { } a || pendingEnd != null) return;
         var s = a.At(clock.Read());
         if (s.ActiveTicks == s.Duration) { Finish(s); return; }
-        Save(data with { Active = s.Paused ? s.ClosePause() : s.PauseHere() });
+        var next = data with { Active = s.Paused ? s.ClosePause() : s.PauseHere() };
+        // Keep the user's requested pause in memory even when the disk is full.
+        if (!Save(next)) data = next;
+    }
+
+    public void DiscardFailedStart()
+    {
+        if (data.Active == null) failed = false;
     }
 
     public void WriteNote(string text)

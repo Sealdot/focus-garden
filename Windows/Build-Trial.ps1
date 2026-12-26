@@ -1,9 +1,12 @@
 param(
-    [string] $Output = (Join-Path $PSScriptRoot 'artifacts\trial')
+    [string] $Output = (Join-Path $PSScriptRoot 'artifacts\trial-1.4.0')
 )
 $ErrorActionPreference = 'Stop'
 $Output = [IO.Path]::GetFullPath($Output)
-$package = 'FocusGarden-Windows-M1'
+$project = Join-Path $PSScriptRoot 'src/FocusGarden.Windows/FocusGarden.Windows.csproj'
+$version = ([xml](Get-Content -LiteralPath $project -Raw -Encoding UTF8)).Project.PropertyGroup.Version
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Missing numeric trial version' }
+$package = "FocusGarden-Windows-$version"
 $folder = Join-Path $Output $package
 $zip = Join-Path $Output ($package + '-win-x64.zip')
 if ((Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath $zip) -or (Test-Path -LiteralPath "$zip.sha256")) {
@@ -12,20 +15,21 @@ if ((Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath $zip) -or (Test
 
 Push-Location $PSScriptRoot
 try {
-    $project = 'src/FocusGarden.Windows/FocusGarden.Windows.csproj'
     dotnet build $project -c Release
     if ($LASTEXITCODE) { throw 'Build failed' }
-    dotnet test tests/FocusGarden.Tests -c Release --logger 'trx;LogFileName=core.trx' --results-directory artifacts/tests
+    dotnet test tests/FocusGarden.Tests -c Release --logger 'trx;LogFileName=core.trx' --results-directory (Join-Path $Output 'tests')
     if ($LASTEXITCODE) { throw 'Tests failed' }
-    dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o $folder
+    dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -p:IncludeSourceRevisionInInformationalVersion=false -o $folder
     if ($LASTEXITCODE) { throw 'Publish failed' }
     Copy-Item -LiteralPath 'TRIAL.txt' -Destination (Join-Path $folder 'README.txt')
     foreach ($runtime in 'FocusGarden.Windows.exe','coreclr.dll','PresentationFramework.dll') {
         if (!(Test-Path -LiteralPath (Join-Path $folder $runtime))) { throw "Missing $runtime" }
     }
     $unexpected = Get-ChildItem -LiteralPath $folder -Recurse -Force | Where-Object {
-        $_.Name -in 'Data','.git','.env','desktop.json','focus.json' -or
-        $_.Extension -in '.bak','.pfx','.key','.pdb','.tmp','.log','.cs','.user','.trx'
+        $_.Name -in 'Data','.git','.env' -or
+        ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        (!$_.PSIsContainer -and $_.Extension -notin '.dll','.exe' -and
+            $_.Name -notin 'README.txt','FocusGarden.Windows.runtimeconfig.json','FocusGarden.Windows.deps.json')
     }
     if ($unexpected) { throw "Review unexpected files before packaging: $unexpected" }
     Add-Type -AssemblyName System.IO.Compression.FileSystem

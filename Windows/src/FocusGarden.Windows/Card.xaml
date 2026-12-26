@@ -1,192 +1,167 @@
 <Window x:Class="FocusGarden.Windows.Card"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Width="366" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
+    Width="374" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
     ShowInTaskbar="False" AllowsTransparency="True" Background="Transparent"
     FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14" Foreground="#243C35"
     UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
     KeyboardNavigation.TabNavigation="Cycle" Topmost="True" Title="时景 · Focus Garden">
   <Window.Resources>
-    <SolidColorBrush x:Key="Moss" Color="#325548"/>
-    <SolidColorBrush x:Key="Lit" Color="#E9AD36"/>
-    <SolidColorBrush x:Key="Unlit" Color="#BEC8BA"/>
-    <SolidColorBrush x:Key="Muted" Color="#596B60"/>
-    <SolidColorBrush x:Key="Panel" Color="#EBEAE1"/>
-    <SolidColorBrush x:Key="Clay" Color="#9D5135"/>
-    <Style TargetType="Button">
-      <Setter Property="Foreground" Value="#243C35"/>
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Padding" Value="8,6"/>
-      <Setter Property="MinHeight" Value="32"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="outline" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
-                    BorderThickness="2" CornerRadius="9" BorderBrush="Transparent">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="outline" Property="BorderBrush" Value="#9DAF9F"/>
-              </Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="outline" Property="BorderBrush" Value="#C46247"/>
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="outline" Property="Opacity" Value=".48"/>
-              </Trigger>
-              <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="outline" Property="Opacity" Value=".72"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style TargetType="Button" x:Key="Main" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="FontSize" Value="15"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Foreground" Value="White"/>
-      <Setter Property="Background" Value="{StaticResource Moss}"/>
-      <Setter Property="MinHeight" Value="40"/>
-    </Style>
-    <Style TargetType="TextBox">
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
-      <Setter Property="Background" Value="{StaticResource Panel}"/>
-      <Setter Property="BorderThickness" Value="2"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="Padding" Value="8,5"/>
-      <Setter Property="MinHeight" Value="35"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="TextBox">
-            <Border CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}">
-              <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-            </Border>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-      <Setter Property="Foreground" Value="#243C35"/>
-      <Style.Triggers>
-        <Trigger Property="IsKeyboardFocused" Value="True">
-          <Setter Property="BorderBrush" Value="{StaticResource Moss}"/>
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-    <Style TargetType="CheckBox">
-      <Setter Property="Foreground" Value="#243C35"/>
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
-      <Setter Property="Margin" Value="3,5"/>
-    </Style>
-    <Style TargetType="Separator">
-      <Setter Property="Background" Value="#D7D9CB"/>
-      <Setter Property="Margin" Value="0,9,0,6"/>
-    </Style>
+    <ResourceDictionary Source="CardStyles.xaml"/>
   </Window.Resources>
-  <Border Background="#F7F5EE" BorderThickness="1" CornerRadius="18" BorderBrush="#C6CABA">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
-                  x:Name="Scroller">
-      <StackPanel Margin="16,12,16,10">
-        <DockPanel Margin="0,0,0,12">
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-            <Button x:Name="SwitchLanguage" FontSize="13" Foreground="{StaticResource Moss}"/>
-            <Button x:Name="CloseCard" Content="×" FontSize="22" Padding="8,0"/>
-          </StackPanel>
-          <StackPanel>
+  <Border Background="#F7F5EE" BorderThickness="1" CornerRadius="18" BorderBrush="#C7CCBD">
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+      <StackPanel x:Name="Body" Margin="18,17,18,12">
+        <DockPanel x:Name="HomeHeader" Margin="0,0,0,16">
+          <Border Background="#EFE5CF" Width="54" Height="54" CornerRadius="17" Margin="0,0,12,0">
+            <Image x:Name="Avatar" Width="48" Height="42" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+          </Border>
+          <Button x:Name="CloseCard" DockPanel.Dock="Right" Style="{StaticResource Small}"
+                  VerticalAlignment="Top" Margin="4,0,0,0"/>
+          <StackPanel VerticalAlignment="Center">
             <TextBlock x:Name="Heading" FontSize="19" FontWeight="Bold"/>
-            <TextBlock x:Name="Total" Foreground="{StaticResource Muted}" FontSize="12"/>
+            <TextBlock x:Name="Greeting" Style="{StaticResource SmallText}" Margin="0,3,0,0"/>
           </StackPanel>
         </DockPanel>
-        <Border Background="{StaticResource Panel}" CornerRadius="13" Padding="14,10,6,10">
-          <Grid Height="84">
-            <Image x:Name="Preview" Width="155" Height="89" Margin="0,-5,0,0"
-                   HorizontalAlignment="Right" VerticalAlignment="Bottom" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Width="160">
-              <TextBlock x:Name="Phase" FontWeight="SemiBold" Foreground="{StaticResource Moss}" FontSize="13"/>
-              <TextBlock x:Name="Time" FontFamily="Segoe UI, Microsoft YaHei UI" FontWeight="Bold"
-                         FontSize="29" Margin="0,0,0,6"/>
-              <UniformGrid Width="94" Height="6" Rows="1" Columns="4" HorizontalAlignment="Left" x:Name="Lights">
-                <Border Margin="0,0,4,0" CornerRadius="3"/>
-                <Border Margin="0,0,4,0" CornerRadius="3"/>
-                <Border Margin="0,0,4,0" CornerRadius="3"/>
-                <Border Margin="0,0,4,0" CornerRadius="3"/>
+        <Grid x:Name="Navigation" Margin="0,0,0,14" Visibility="Collapsed">
+          <Button x:Name="Back" Style="{StaticResource Small}" HorizontalAlignment="Left"/>
+          <TextBlock x:Name="TitleText" HorizontalAlignment="Center" FontSize="17" FontWeight="Bold"
+                     VerticalAlignment="Center" MaxWidth="202" TextWrapping="Wrap"/>
+        </Grid>
+        <StackPanel x:Name="Warnings">
+          <TextBlock x:Name="Warning" TextWrapping="Wrap" Foreground="{StaticResource Clay}"
+                     AutomationProperties.LiveSetting="Polite" Margin="1,0,0,6"/>
+          <Button x:Name="Reload" Style="{StaticResource RetryAction}"/>
+          <Button x:Name="Retry" Style="{StaticResource RetryAction}"/>
+          <TextBlock x:Name="PreferenceWarning" TextWrapping="Wrap" Foreground="{StaticResource Clay}"
+                     AutomationProperties.LiveSetting="Polite" Margin="1,0,0,6"/>
+          <Button x:Name="RetryPreferences" Style="{StaticResource RetryAction}"/>
+        </StackPanel>
+        <StackPanel x:Name="Home">
+          <StackPanel x:Name="Idle">
+            <Grid>
+              <TextBox x:Name="TaskName" MaxLength="160"/>
+              <TextBlock x:Name="Placeholder" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
+                         Margin="13,0,0,0" IsHitTestVisible="False"/>
+            </Grid>
+            <DockPanel Margin="0,10,0,0">
+              <Button x:Name="Options" DockPanel.Dock="Right" Margin="9,0,0,0" MinWidth="83"
+                      Style="{StaticResource Sub}"/>
+              <Grid>
+                <Button x:Name="Start" Style="{StaticResource Main}"/>
+                <Button x:Name="RetryStart" Style="{StaticResource Main}" FontSize="14"/>
+              </Grid>
+            </DockPanel>
+          </StackPanel>
+          <StackPanel x:Name="Active" Visibility="Collapsed">
+            <Border Background="#E9EDE1" CornerRadius="13" Padding="12,8,12,12">
+              <StackPanel>
+                <TextBlock x:Name="CurrentTask" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center"
+                           MaxWidth="285" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                <TextBlock x:Name="Time" Foreground="{StaticResource Moss}" HorizontalAlignment="Center"
+                           FontWeight="SemiBold" FontSize="38" Typography.NumeralAlignment="Tabular"/>
+                <ProgressBar x:Name="Progress" Height="4" BorderThickness="0" Background="#D0DAC8" Foreground="#688568" Margin="12,5,12,0"/>
+              </StackPanel>
+            </Border>
+            <DockPanel x:Name="Actions" Margin="0,10,0,0">
+              <Button x:Name="End" DockPanel.Dock="Right" MinWidth="83" Margin="9,0,0,0"
+                      Background="{StaticResource Blush}" Foreground="{StaticResource Clay}"/>
+              <Button x:Name="Pause" Style="{StaticResource Main}"/>
+            </DockPanel>
+            <StackPanel x:Name="Confirmation" Visibility="Collapsed">
+              <TextBlock x:Name="Question" TextWrapping="Wrap" Margin="0,10,0,8"/>
+              <UniformGrid Columns="2">
+                <Button x:Name="CancelEnd" Style="{StaticResource Sub}" Margin="0,0,4,0"/>
+                <Button x:Name="ConfirmEnd" Margin="4,0,0,0" Background="{StaticResource Clay}" Style="{StaticResource Main}"/>
               </UniformGrid>
             </StackPanel>
-          </Grid>
-        </Border>
-        <TextBlock x:Name="Warning" Margin="0,9,0,0" TextWrapping="Wrap"
-                   Foreground="{StaticResource Clay}" Visibility="Collapsed"/>
-        <Button x:Name="Retry" Background="#F0DECD" Margin="0,6,0,0" Visibility="Collapsed"/>
-        <StackPanel x:Name="Idle">
-          <TextBlock x:Name="TaskLabel" Margin="0,12,0,6" FontWeight="SemiBold"/>
-          <Grid>
-            <TextBox x:Name="TaskName" MaxLength="160"/>
-            <TextBlock x:Name="Placeholder" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
-                       Margin="12,0,0,0" IsHitTestVisible="False"/>
-          </Grid>
-          <DockPanel Margin="0,9,0,0">
-            <Button x:Name="Options" DockPanel.Dock="Right" Margin="6,0,0,0" Padding="6,5" FontSize="13"/>
-            <Button x:Name="Start" Style="{StaticResource Main}"/>
+            <Grid Margin="0,10,0,0">
+              <TextBox x:Name="Note" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="4096"
+                       Height="59" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+              <TextBlock x:Name="NoteHint" Margin="13,9,0,0" IsHitTestVisible="False" Foreground="{StaticResource Muted}"/>
+            </Grid>
+          </StackPanel>
+          <Button x:Name="RecoverPet" Style="{StaticResource Small}" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="Collapsed"/>
+          <Separator Margin="0,16,0,9"/>
+          <DockPanel>
+            <Button x:Name="More" Style="{StaticResource Small}" DockPanel.Dock="Right" FontWeight="SemiBold"/>
+            <Path Data="M 8,1 A7,7 0 1 0 8.01,1 M 8,4 L8,8 11,10" Stroke="#9D6745" StrokeThickness="1.5"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="1,0,7,0"/>
+            <TextBlock x:Name="Today" Style="{StaticResource SmallText}" VerticalAlignment="Center"/>
           </DockPanel>
-          <StackPanel x:Name="Picker" Visibility="Collapsed" Margin="0,6,0,0">
-            <UniformGrid x:Name="Presets" Columns="4" Rows="2"/>
-            <DockPanel Margin="0,6,0,0">
-              <Button x:Name="ApplyMinutes" DockPanel.Dock="Right" Background="{StaticResource Panel}"/>
-              <TextBlock x:Name="MinuteLabel" VerticalAlignment="Center" Margin="2,0,10,0" FontSize="13"/>
-              <TextBox x:Name="Minutes" MaxLength="4" Margin="0,0,6,0"/>
-            </DockPanel>
-          </StackPanel>
         </StackPanel>
-        <StackPanel x:Name="Active" Visibility="Collapsed">
-          <TextBlock x:Name="CurrentTask" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,12,0,6"/>
-          <Grid>
-            <TextBox x:Name="Note" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="4096"
-                     Height="64" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
-            <TextBlock x:Name="NoteHint" Margin="12,8,0,0" IsHitTestVisible="False" Foreground="{StaticResource Muted}"/>
-          </Grid>
-          <Grid Margin="0,10,0,0" x:Name="Actions">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <Button x:Name="Pause" Style="{StaticResource Main}"/>
-            <Button x:Name="End" Grid.Column="1" Margin="10,0,0,0" Foreground="{StaticResource Clay}"/>
-          </Grid>
-          <StackPanel x:Name="Confirmation" Visibility="Collapsed">
-            <TextBlock x:Name="Question" TextWrapping="Wrap" Margin="0,8,0,6"/>
-            <UniformGrid Columns="2">
-              <Button x:Name="CancelEnd" Margin="0,0,5,0" Background="{StaticResource Panel}"/>
-              <Button x:Name="ConfirmEnd" Margin="5,0,0,0" Background="{StaticResource Clay}" Style="{StaticResource Main}"/>
-            </UniformGrid>
-          </StackPanel>
+        <StackPanel x:Name="Picker" Visibility="Collapsed">
+          <UniformGrid x:Name="Presets" Columns="4" Rows="2"/>
+          <Separator/>
+          <TextBlock x:Name="MinuteLabel" Style="{StaticResource SmallText}" Margin="0,0,0,8"/>
+          <DockPanel>
+            <Button x:Name="ApplyMinutes" Style="{StaticResource Main}" DockPanel.Dock="Right"
+                    Padding="18,5" Margin="10,0,0,0"/>
+            <TextBox x:Name="Minutes" MaxLength="12"/>
+          </DockPanel>
+          <TextBlock x:Name="MinuteError" Margin="0,7,0,0" Foreground="{StaticResource Clay}"
+                     TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
         </StackPanel>
-        <Separator/>
-        <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-          <Button x:Name="Pet" Padding="4,5" HorizontalAlignment="Left"/>
-          <Button x:Name="Peek" Grid.Column="1" Padding="6,5"/>
-          <Button x:Name="Desktop" Grid.Column="2" Padding="7,5" HorizontalAlignment="Right" Foreground="{StaticResource Moss}"/>
-        </Grid>
-        <Border x:Name="Settings" Background="{StaticResource Panel}" CornerRadius="11" Padding="9" Margin="0,6,0,0" Visibility="Collapsed">
-          <StackPanel>
-            <CheckBox x:Name="ShowPet"/>
-            <CheckBox x:Name="Through"/>
-            <CheckBox x:Name="Reduce"/>
-            <DockPanel Margin="2,6,2,0">
-              <TextBlock x:Name="ScaleLabel" Width="100" VerticalAlignment="Center"/>
-              <Button x:Name="ResetPosition" DockPanel.Dock="Right" FontSize="12" Background="#F7F5EE"/>
-              <Slider x:Name="Scale" Minimum="0.5" Maximum="3" TickFrequency="0.1" SmallChange="0.1"
-                      IsSnapToTickEnabled="True" Margin="0,0,10,0" VerticalAlignment="Center"/>
-            </DockPanel>
-          </StackPanel>
-        </Border>
-        <TextBlock x:Name="Hint" Foreground="{StaticResource Muted}" Margin="3,4" FontSize="12" TextWrapping="Wrap"/>
-        <Separator/>
-        <DockPanel>
-          <Button x:Name="Quit" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="13"/>
-          <Button x:Name="Last" HorizontalAlignment="Left" FontSize="13" Padding="4,5"/>
-        </DockPanel>
-        <TextBox x:Name="LastNote" Visibility="Collapsed" TextWrapping="Wrap" MaxHeight="115" IsReadOnly="True"
-                 VerticalScrollBarVisibility="Auto"/>
+        <StackPanel x:Name="Hub" Visibility="Collapsed">
+          <Button x:Name="Records" Tag="M 10,1 A9,9 0 1 0 10.01,1 M 10,5 L10,10 14,12" Style="{StaticResource Row}"/>
+          <Button x:Name="Desktop" Tag="M 1,2 H21 V16 H1 Z M 11,16 V20 M 6,20 H16" Style="{StaticResource Row}"/>
+          <Button x:Name="Settings" Tag="M 1,5 H5 M 11,5 H21 M 1,16 H12 M 18,16 H21 M8,2 A3,3 0 1 0 8.01,2 M15,13 A3,3 0 1 0 15.01,13" Style="{StaticResource Row}"/>
+        </StackPanel>
+        <StackPanel x:Name="History" Visibility="Collapsed">
+          <TextBlock x:Name="HistoryLabel" Style="{StaticResource SmallText}" Margin="2,0,0,8"/>
+          <ItemsControl x:Name="Entries">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Margin="0,3" Background="{StaticResource Field}" Padding="12,9" CornerRadius="11">
+                  <StackPanel>
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding Duration}" FontWeight="Bold" Foreground="{StaticResource Moss}"/>
+                      <TextBlock Text="{Binding When}" Style="{StaticResource SmallText}"/>
+                    </DockPanel>
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Note}" Style="{StaticResource SmallText}" Margin="0,4,0,0" Visibility="{Binding HasNote}"/>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <StackPanel x:Name="PetOptions" Visibility="Collapsed">
+          <CheckBox x:Name="ShowPet"/>
+          <CheckBox x:Name="Through"/>
+          <TextBlock x:Name="ThroughHint" Style="{StaticResource SmallText}" Margin="22,0,0,6"/>
+          <Separator/>
+          <TextBlock x:Name="ScaleLabel" FontWeight="SemiBold" Margin="1,3,0,8"/>
+          <Slider x:Name="Scale" Minimum="0.5" Maximum="3" TickFrequency="0.1" SmallChange="0.1" LargeChange="0.5"
+                  IsSnapToTickEnabled="True" Margin="0,3,0,11"/>
+          <Button x:Name="ResetPosition" Style="{StaticResource Sub}" Margin="0,3,0,5"/>
+          <Button x:Name="RestoreClicks" Style="{StaticResource Sub}" Margin="0,3,0,5"/>
+        </StackPanel>
+        <StackPanel x:Name="PreferencesPage" Visibility="Collapsed">
+          <DockPanel>
+            <Button x:Name="SwitchLanguage" Style="{StaticResource Sub}" DockPanel.Dock="Right"/>
+            <TextBlock x:Name="LanguageLabel" VerticalAlignment="Center"/>
+          </DockPanel>
+          <CheckBox x:Name="Reduce" Margin="0,16,0,8"/>
+          <Separator/>
+          <Button x:Name="Quit" HorizontalAlignment="Stretch" Foreground="{StaticResource Clay}" Background="{StaticResource Blush}" MinHeight="39"/>
+        </StackPanel>
+        <StackPanel x:Name="Leaving" Visibility="Collapsed">
+          <TextBlock x:Name="ExitText" TextWrapping="Wrap" Margin="0,0,0,12"/>
+          <TextBlock x:Name="ExitRisk" TextWrapping="Wrap" Foreground="{StaticResource Clay}" Margin="0,0,0,12"/>
+          <Button x:Name="PauseQuit" Style="{StaticResource Main}" Margin="0,0,0,9"/>
+          <UniformGrid Columns="2">
+            <Button x:Name="CancelQuit" Style="{StaticResource Sub}" Margin="0,0,4,0"/>
+            <Button x:Name="ConfirmQuit" Margin="4,0,0,0" Foreground="{StaticResource Clay}" Background="{StaticResource Blush}"/>
+          </UniformGrid>
+        </StackPanel>
+        <StackPanel x:Name="Shortcuts" Visibility="Collapsed">
+          <Button x:Name="QuickFocus" FontWeight="SemiBold" HorizontalContentAlignment="Left"/>
+          <Button x:Name="QuickPet" HorizontalContentAlignment="Left"/>
+          <Button x:Name="QuickRestore" HorizontalContentAlignment="Left"/>
+          <Separator Margin="4,4"/>
+          <Button x:Name="QuickOpen" HorizontalContentAlignment="Left"/>
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
   </Border>

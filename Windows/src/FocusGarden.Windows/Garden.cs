@@ -28,6 +28,7 @@ internal sealed class Garden : IDisposable
     private readonly DispatcherTimer animation = new() { Interval = TimeSpan.FromMilliseconds(800) };
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly string directory, preferences;
+    private readonly IClock clock;
     private readonly Tray? tray;
     private readonly Bubble bubble;
     private Card? card;
@@ -43,34 +44,58 @@ internal sealed class Garden : IDisposable
     internal bool Animating => animation.IsEnabled;
     internal bool BubbleVisible => bubble.IsVisible;
     internal Card Card => card ??= new Card(this);
+    internal int SelectedMinutes { get; set; } = 25;
+    internal bool PreferencesFailed => prefsFailed;
+    private Session[]? countedHistory;
+    private DateTime countedDay;
+    private TimeZoneInfo? countedZone;
+    private long minutes;
+    internal long TodayMinutes
+    {
+        get
+        {
+            var now = clock.Read().Wall;
+            var zone = TimeZoneInfo.Local;
+            var date = TimeZoneInfo.ConvertTime(now,zone).Date;
+            if (countedHistory != Engine.Data.History || countedDay != date || countedZone != zone)
+            {
+                countedHistory = Engine.Data.History;
+                countedDay = date;
+                countedZone = zone;
+                minutes = DailyFocus.SavedSeconds(Engine.Data,now,zone) / 60;
+            }
+            return minutes;
+        }
+    }
 
     internal Garden(string directory, bool shell = true, IClock? clock = null)
     {
         this.directory = directory;
+        this.clock = clock ?? new SystemClock();
         preferences = Path.Combine(directory,"desktop.json");
         try { Prefs = AtomicFile.Load(preferences,new Preferences()); }
         catch (Exception ex) when (FileProblem(ex)) { Prefs = new(); prefsFailed = true; }
-        try { Engine = new(clock ?? new SystemClock(),new DiskLibrary(directory)); }
+        try { Engine = new(this.clock,new DiskLibrary(directory)); }
         catch (Exception ex) when (FileProblem(ex))
         {
             // Keep a damaged library untouched. The tray can retry once the file is restored.
             loadFailed = true;
-            Engine = new(clock ?? new SystemClock(),new Unavailable());
+            Engine = new(this.clock,new Unavailable());
         }
         Prefs = Prefs with { Scale = Math.Clamp(Prefs.Scale,.5,3) };
         Companion.Apply(Prefs);
         if (shell)
         {
             tray = new Tray(Companion);
-            tray.Selected += settings =>
+            tray.Selected += shortcut =>
             {
-                if (card?.IsVisible == true && !settings) card.Dismiss();
-                else Card.Open(settings,TrayBounds());
+                if (card?.IsVisible == true && card.IsShortcut == shortcut) card.Dismiss();
+                else Card.Open(shortcut ? Sheet.Shortcut : Sheet.Home,TrayBounds());
             };
         }
-        bubble = new Bubble(() => Card.Open(false,Companion.Bounds));
+        bubble = new Bubble(() => Card.Open(Sheet.Home,Companion.Bounds));
         Companion.Clicked += target => { if (target == Target.Cup) Peek(); else Pet(); };
-        Companion.RightClicked += () => Card.Open(true,Companion.Bounds);
+        Companion.RightClicked += () => Card.Open(Sheet.Desktop,Companion.Bounds);
         Companion.Moved += position =>
         {
             Prefs = Prefs with { Position = position };
@@ -109,7 +134,7 @@ internal sealed class Garden : IDisposable
     internal string Label(Snapshot v)
     {
         if (loadFailed) return L("资料库不可用","Data unavailable");
-        if (v.SaveFailed) return L("等待保存","Pending save");
+        if (v.SaveFailed) return v.Active == null ? L("未能开始","Could not start") : L("等待保存","Pending save");
         return v.Pose switch
         {
             Pose.Paused => L("已暂停","Paused"),
@@ -125,9 +150,9 @@ internal sealed class Garden : IDisposable
     {
         if (loadFailed) return L("无法读取 Data/focus.json。已保留原文件，请修复后重试。",
             "Cannot read Data/focus.json. Restore the file, then retry.");
+        if (v.SaveFailed && v.Active == null) return L("没能保存这一轮，计时还没开始。","Could not save this session. The timer has not started.");
         if (v.SaveFailed) return L("等待保存。请检查目录写入权限和空间，重试后再退出。",
             "Pending save. Check disk space and permissions, then retry before quitting.");
-        if (prefsFailed) return L("桌面设置未保存。请检查写入权限。","Cannot save desktop settings. Check permissions.");
         if (v.Active?.CheckClock == true) return L("系统时钟已重置，已在上次可靠进度处暂停。",
             "Clock changed. Paused at the last verified time.");
         return "";
@@ -137,15 +162,17 @@ internal sealed class Garden : IDisposable
     internal bool NeedsRetry(Snapshot v) => loadFailed || v.SaveFailed || prefsFailed;
     internal Rectangle? TrayBounds() => tray?.Bounds();
 
-    internal void Retry()
+    internal void Reload()
     {
-        if (loadFailed)
-        {
-            try { Engine = new(new SystemClock(),new DiskLibrary(directory)); loadFailed = false; }
-            catch (Exception ex) when (FileProblem(ex)) { return; }
-        }
+        if (!loadFailed) return;
+        try { Engine = new(clock,new DiskLibrary(directory)); loadFailed = false; }
+        catch (Exception ex) when (FileProblem(ex)) { return; }
+        Refresh();
+    }
+
+    internal void RetryPreferences()
+    {
         if (prefsFailed) SavePreferences();
-        Engine.Retry();
         Refresh();
     }
 
@@ -168,14 +195,14 @@ internal sealed class Garden : IDisposable
             announced = saved.Id;
             if (saved.Completed) Say(Label(v),6);
         }
-        if (NeedsRetry(v) && !wasFailed) Say(prefsFailed ? Alert(v) : Label(v),6);
+        if (NeedsRetry(v) && !wasFailed) Say(prefsFailed ? L("设置未保存","Settings not saved") : Label(v),6);
         wasFailed = NeedsRetry(v);
         Paint(v);
         tray?.Update(L("时景","Focus Garden") + " · " + Caption(v),v);
-        if (card?.IsVisible == true) card.Refresh(v,Current);
+        if (card?.IsVisible == true) card.Refresh(v);
         animation.IsEnabled = !Prefs.Hidden && !Prefs.ReducedMotion;
         timer.IsEnabled = (v.Active != null && !v.Active.Paused && !(v.Pose == Pose.Due && v.SaveFailed))
-            || v.Saved != null || Environment.TickCount64 < petUntil;
+            || v.Saved != null || Environment.TickCount64 < petUntil || card is { IsVisible:true, Page:Sheet.Home };
     }
 
     private void Say(string text,int seconds)
@@ -192,9 +219,11 @@ internal sealed class Garden : IDisposable
     internal void Peek()
     {
         Refresh();
-        var v = Engine.View();
-        Say(v.Active == null && v.Saved == null ? L("开始专注 · 25 分","Focus · 25 min") : Caption(v),4);
+        Say(CupText(Engine.View()),4);
     }
+
+    internal string CupText(Snapshot v) => v.Active == null && CanStart && !v.SaveFailed
+        ? L($"开始专注 {SelectedMinutes} 分钟",$"Focus for {SelectedMinutes} min") : Caption(v);
 
     private void SavePreferences()
     {

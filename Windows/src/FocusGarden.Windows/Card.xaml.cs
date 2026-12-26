@@ -1,13 +1,11 @@
 using System;
-using System.Linq;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using FocusGarden.Core;
 using Screen = System.Windows.Forms.Screen;
 using Drawing = System.Drawing;
@@ -15,74 +13,96 @@ using static FocusGarden.Windows.Native;
 
 namespace FocusGarden.Windows;
 
+internal enum Sheet { Home, Duration, More, Records, Desktop, Settings, Exit, Shortcut }
+
 public partial class Card : Window
 {
     private readonly Garden garden;
     private readonly nint handle;
-    private bool syncing, confirming;
-    private int minutes = 25;
+    private readonly Stack<(Sheet Page, Control ReturnTo)> trail = new();
+    private bool syncing, confirming, hideOnBlur;
     private Guid? editing;
-    private Picture? shown;
+    private Guid? shortcutSession;
     private Drawing.Rectangle? anchor;
-    private bool hideOnBlur = true;
     private long closedOnTray;
-    private string L(string zh, string en) => garden.L(zh,en);
-    private static Visibility VisibleIf(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
-    private static void NameOf(DependencyObject control, string name) => AutomationProperties.SetName(control,name);
+    private bool closedShortcut;
+    private int Selected => garden.SelectedMinutes;
+    private string L(string zh,string en) => garden.L(zh,en);
+    private static Visibility ShowIf(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
+    private static void Label(DependencyObject control,string text) => AutomationProperties.SetName(control,text);
+    internal Sheet Page { get; private set; }
+    internal bool IsShortcut => Page == Sheet.Shortcut;
 
     internal Card(Garden garden)
     {
         this.garden = garden;
         InitializeComponent();
+        Avatar.Source = Portrait.Create();
         handle = new WindowInteropHelper(this).EnsureHandle();
         SetWindowLong(handle,ExStyle,GetWindowLong(handle,ExStyle) | ToolWindow);
         SizeChanged += (_,_) => { if (IsVisible) Place(); };
+        Closing += (_,e) => { if (!garden.Quitting) { e.Cancel = true; Dismiss(); } };
+        Deactivated += (_,_) =>
+        {
+            if (!hideOnBlur || !IsVisible) return;
+            if (garden.TrayBounds()?.Contains(System.Windows.Forms.Cursor.Position) == true)
+            {
+                closedShortcut = IsShortcut;
+                closedOnTray = Environment.TickCount64;
+            }
+            Dismiss();
+        };
         PreviewKeyDown += (_,e) =>
         {
-            if (e.Key == Key.Escape)
-            {
-                e.Handled = true;
-                if (confirming) Confirm(false);
-                else Dismiss();
-            }
-            if (e.Key == Key.Enter && (TaskName.IsKeyboardFocused || Minutes.IsKeyboardFocused))
+            if (e.IsRepeat && e.Key == Key.Enter && !Note.IsKeyboardFocused) e.Handled = true;
+            else if (e.Key == Key.Escape) { e.Handled = true; GoBack(); }
+            else if (e.Key == Key.Enter && (TaskName.IsKeyboardFocused || Minutes.IsKeyboardFocused))
             {
                 e.Handled = true;
                 if (Minutes.IsKeyboardFocused) UseCustom();
                 else Begin();
             }
         };
-        Closing += (_,e) => { if (!garden.Quitting) { e.Cancel = true; Dismiss(); } };
-        Deactivated += (_,_) =>
-        {
-            if (!hideOnBlur || !IsVisible) return;
-            if (garden.TrayBounds()?.Contains(System.Windows.Forms.Cursor.Position) == true)
-                closedOnTray = Environment.TickCount64;
-            Dismiss();
-        };
+        Back.Click += (_,_) => GoBack();
         CloseCard.Click += (_,_) => Dismiss();
+        More.Click += (_,_) => Go(Sheet.More,More);
+        Records.Click += (_,_) => Go(Sheet.Records,Records);
+        Desktop.Click += (_,_) => Go(Sheet.Desktop,Desktop);
+        Settings.Click += (_,_) => Go(Sheet.Settings,Settings);
         SwitchLanguage.Click += (_,_) => garden.Change(garden.Prefs with { English = !garden.Prefs.English });
-        TaskName.TextChanged += (_,_) => Placeholder.Visibility = VisibleIf(TaskName.Text.Length == 0);
+        TaskName.TextChanged += (_,_) =>
+        {
+            Placeholder.Visibility = ShowIf(TaskName.Text.Length == 0);
+            if (!syncing && garden.Engine.View() is { Active: null, SaveFailed: true })
+            {
+                garden.Engine.DiscardFailedStart();
+                garden.Refresh();
+            }
+        };
         Note.TextChanged += (_,_) =>
         {
-            NoteHint.Visibility = VisibleIf(Note.Text.Length == 0);
+            NoteHint.Visibility = ShowIf(Note.Text.Length == 0);
             if (!syncing) { garden.Engine.WriteNote(Note.Text); garden.Refresh(); }
         };
         foreach (int n in new[] { 1,5,10,15,20,25,30,50 })
         {
-            var button = new Button { Tag = n, FontSize = 13, Padding = new Thickness(2,4,2,4) };
-            button.Click += (_,_) => Choose(n);
-            Presets.Children.Add(button);
+            var b = new Button { FontSize = 13, Padding = new Thickness(1,6,1,6), Margin = new Thickness(2) };
+            AutomationProperties.SetAutomationId(b,"Preset" + n);
+            b.Click += (_,_) => Choose(n);
+            Presets.Children.Add(b);
+            presets.Add((n,b));
         }
         Options.Click += (_,_) =>
         {
-            Picker.Visibility = VisibleIf(!Picker.IsVisible);
-            Minutes.Text = minutes.ToString();
-            if (Picker.IsVisible) { Minutes.Focus(); Minutes.SelectAll(); }
+            Minutes.Text = Selected.ToString();
+            MinuteError.Visibility = Visibility.Collapsed;
+            Go(Sheet.Duration,Options);
+            Minutes.SelectAll();
         };
+        Minutes.TextChanged += (_,_) => MinuteError.Visibility = Visibility.Collapsed;
         ApplyMinutes.Click += (_,_) => UseCustom();
         Start.Click += (_,_) => Begin();
-        Pause.Click += (_,_) => { garden.Engine.TogglePause(); garden.Refresh(); };
+        Pause.Click += (_,_) => Toggle();
         End.Click += (_,_) => Confirm(true);
         CancelEnd.Click += (_,_) => Confirm(false);
         ConfirmEnd.Click += (_,_) =>
@@ -91,15 +111,21 @@ public partial class Card : Window
             confirming = false;
             garden.Engine.EndEarly();
             garden.Refresh();
+            FocusPrimary();
+        };
+        Reload.Click += (_,_) => { garden.Reload(); FocusPrimary(); };
+        RetryStart.Click += (_,_) =>
+        {
+            if (garden.CanStart && garden.Engine.View() is { Active:null, SaveFailed:true }) Begin();
         };
         Retry.Click += (_,_) =>
         {
-            if (garden.CanStart && garden.Engine.View() is { SaveFailed: true, Active: null }) Begin();
-            else garden.Retry();
+            if (garden.Engine.View() is not { Active:not null, SaveFailed:true }) return;
+            garden.Engine.Retry();
+            garden.Refresh();
+            FocusPrimary();
         };
-        Pet.Click += (_,_) => garden.Pet();
-        Peek.Click += (_,_) => garden.Peek();
-        Desktop.Click += (_,_) => Settings.Visibility = VisibleIf(!Settings.IsVisible);
+        RetryPreferences.Click += (_,_) => garden.RetryPreferences();
         void Watch(CheckBox box, Action update)
         {
             void Changed(object sender, RoutedEventArgs e) { if (!syncing) update(); }
@@ -109,13 +135,65 @@ public partial class Card : Window
         Watch(ShowPet, () => garden.Change(garden.Prefs with { Hidden = ShowPet.IsChecked != true }));
         Watch(Through, () => garden.Change(garden.Prefs with { Through = Through.IsChecked == true }));
         Watch(Reduce, () => garden.Change(garden.Prefs with { ReducedMotion = Reduce.IsChecked == true }));
-        ResetPosition.Click += (_,_) => garden.Change(garden.Prefs with { Position = null, Hidden = false, Scale = 1.6, Through = false });
+        ResetPosition.Click += (_,_) => garden.Change(garden.Prefs with { Position = null, Hidden = false });
+        RestoreClicks.Click += (_,_) => RestoreMouse();
+        RecoverPet.Click += (_,_) =>
+        {
+            if (garden.Prefs.Hidden) garden.Change(garden.Prefs with { Hidden = false });
+            else RestoreMouse();
+            FocusPrimary();
+        };
         Scale.ValueChanged += (_,_) =>
         {
             if (!syncing) garden.Change(garden.Prefs with { Scale = Math.Round(Scale.Value,1) });
         };
-        Last.Click += (_,_) => LastNote.Visibility = VisibleIf(!LastNote.IsVisible);
-        Quit.Click += (_,_) => garden.Quit();
+        QuickOpen.Click += (_,_) => HomePage();
+        QuickPet.Click += (_,_) => { garden.Change(garden.Prefs with { Hidden = !garden.Prefs.Hidden }); Dismiss(); };
+        QuickRestore.Click += (_,_) => { RestoreMouse(); Dismiss(); };
+        QuickFocus.Click += (_,_) =>
+        {
+            var v = garden.Engine.View();
+            if (!garden.CanStart || v.SaveFailed || v.Pose == Pose.Due || v.Active?.Id != shortcutSession)
+            {
+                HomePage();
+                return;
+            }
+            if (v.Active == null) Begin(); else Toggle();
+            if (garden.Engine.View().SaveFailed) HomePage(); else Dismiss();
+        };
+        Quit.Click += (_,_) =>
+        {
+            var v = garden.Engine.View();
+            if (v.Active is { Paused:false } || garden.NeedsRetry(v) || TaskName.Text.Length != 0)
+                Go(Sheet.Exit,Quit);
+            else garden.Quit();
+        };
+        CancelQuit.Click += (_,_) => GoBack();
+        ConfirmQuit.Click += (_,_) => { if (Page == Sheet.Exit) garden.Quit(); };
+        PauseQuit.Click += (_,_) =>
+        {
+            if (Page != Sheet.Exit) return;
+            if (garden.Engine.View().Active is { Paused:false }) Toggle();
+            var v = garden.Engine.View();
+            if (!garden.NeedsRetry(v) && v.Active is not { Paused:false }) garden.Quit();
+            else HomePage();
+        };
+    }
+
+    private readonly List<(int Minutes,Button Button)> presets = new();
+    private void RestoreMouse() => garden.Change(garden.Prefs with { Through = false });
+    private void Toggle() { garden.Engine.TogglePause(); garden.Refresh(); }
+
+    private void Begin()
+    {
+        if (!garden.CanStart || garden.Engine.View().Active != null) return;
+        if (garden.Engine.Start(Selected,TaskName.Text))
+        {
+            garden.SelectedMinutes = 25;
+            TaskName.Clear();
+        }
+        garden.Refresh();
+        if (!IsShortcut) FocusPrimary();
     }
 
     private void Confirm(bool yes)
@@ -130,65 +208,107 @@ public partial class Card : Window
         if (int.TryParse(Minutes.Text, out int n) && n is >= 1 and <= 1440) Choose(n);
         else
         {
-            Minutes.Clear();
+            MinuteError.Text = L("请输入 1 到 1440 之间的整数。","Enter a whole number from 1 to 1440.");
+            MinuteError.Visibility = Visibility.Visible;
             Minutes.Focus();
-            Warning.Text = L("请输入 1 到 1440 之间的整数。","Enter a whole number from 1 to 1440.");
-            Warning.Visibility = Visibility.Visible;
+            Minutes.SelectAll();
         }
     }
 
     private void Choose(int n)
     {
-        minutes = n;
-        Picker.Visibility = Visibility.Collapsed;
-        garden.Refresh();
-        Start.Focus();
+        if (n != Selected) garden.Engine.DiscardFailedStart();
+        garden.SelectedMinutes = n;
+        HomePage();
     }
 
-    private void Begin()
+    private void HomePage()
     {
-        if (garden.Engine.Start(minutes,TaskName.Text))
+        trail.Clear();
+        Navigate(Sheet.Home);
+    }
+
+    private void Go(Sheet page, Control source)
+    {
+        trail.Push((Page,source));
+        Navigate(page);
+    }
+
+    private void GoBack()
+    {
+        if (Page == Sheet.Home && confirming) { Confirm(false); return; }
+        if (trail.TryPop(out var previous))
         {
-            minutes = 25;
-            TaskName.Clear();
-            Picker.Visibility = Visibility.Collapsed;
+            Navigate(previous.Page);
+            if (previous.ReturnTo.IsVisible && previous.ReturnTo.IsEnabled) previous.ReturnTo.Focus();
         }
-        garden.Refresh();
-        if (Pause.IsVisible) Pause.Focus();
+        else if (Page == Sheet.Desktop) HomePage();
+        else Dismiss();
     }
 
-    internal void Open(bool settings, Drawing.Rectangle? from, bool activate = true)
+    private void Navigate(Sheet page)
     {
-        if (closedOnTray != 0 && Environment.TickCount64 - closedOnTray < 350)
+        Page = page;
+        confirming = false;
+        Scroller.ScrollToHome();
+        Refresh(garden.Engine.View());
+        UpdateLayout();
+        Place();
+        FocusPrimary();
+    }
+
+    private void FocusPrimary()
+    {
+        if (!IsVisible) return;
+        Control target = Page switch
+        {
+            Sheet.Home when Reload.IsVisible => Reload,
+            Sheet.Home when Retry.IsVisible => Retry,
+            Sheet.Home when RetryStart.IsVisible => RetryStart,
+            Sheet.Home when Pause.IsVisible => Pause,
+            Sheet.Home => Start,
+            Sheet.More => Records,
+            Sheet.Duration => Minutes,
+            Sheet.Desktop => ShowPet,
+            Sheet.Settings => SwitchLanguage,
+            Sheet.Exit => CancelQuit,
+            Sheet.Shortcut => QuickFocus,
+            _ => Back
+        };
+        target.Focus();
+    }
+
+    internal void Open(Sheet page,Drawing.Rectangle? from,bool activate = true)
+    {
+        if (closedOnTray != 0 && Environment.TickCount64 - closedOnTray < 350 &&
+            page is Sheet.Home or Sheet.Shortcut && (page == Sheet.Shortcut) == closedShortcut)
         {
             closedOnTray = 0;
             return;
         }
+        trail.Clear();
+        closedOnTray = 0;
+        if (page == Sheet.Shortcut) shortcutSession = garden.Engine.View().Active?.Id;
         anchor = from;
         hideOnBlur = activate;
         ShowActivated = activate;
-        Settings.Visibility = VisibleIf(settings);
-        Scroller.ScrollToHome();
-        Refresh(garden.Engine.View(),garden.Current);
-        Place();
+        Navigate(page);
         if (!IsVisible) Show();
+        garden.Refresh();
         UpdateLayout();
         Place();
         if (activate)
         {
             SetForegroundWindow(handle);
             Activate();
-            if (settings) ShowPet.Focus();
-            else if (Retry.IsVisible) Retry.Focus();
-            else if (Pause.IsVisible) Pause.Focus();
-            else Start.Focus();
+            FocusPrimary();
         }
     }
 
     internal void Dismiss()
     {
+        trail.Clear();
         confirming = false;
-        LastNote.Visibility = Picker.Visibility = Visibility.Collapsed;
         Hide();
     }
 
@@ -198,107 +318,16 @@ public partial class Card : Window
         var area = screen.WorkingArea;
         double dpi = Dpi(screen);
         MaxHeight = Math.Max(150,area.Height/dpi - 16);
-        Width = Math.Min(366,area.Width/dpi - 16);
+        Width = Math.Min(IsShortcut ? 238 : 374,area.Width/dpi - 16);
         var size = new Drawing.Size(Round(Width*dpi),Round(ActualHeight*dpi));
         int gap = Round(8*dpi);
         var target = anchor ?? new Drawing.Rectangle(area.Right-gap,area.Bottom,1,1);
-        var p = new Drawing.Point(target.Right - size.Width, target.Top - gap - size.Height);
+        var p = new Drawing.Point(target.Right-size.Width,target.Top-gap-size.Height);
         if (p.Y < area.Top) p.Y = target.Bottom + gap;
         if (target.Left >= area.Right) p.X = area.Right - size.Width - gap;
         if (target.Right <= area.Left) p.X = area.Left + gap;
         area.Inflate(-gap,-gap);
         p = Fit(area,p,size);
         SetWindowPos(handle,0,p.X,p.Y,0,0,NoSize | KeepZ | NoActivation);
-    }
-
-    internal void Refresh(Snapshot v, Picture picture)
-    {
-        syncing = true;
-        var prefs = garden.Prefs;
-        bool active = v.Active != null, due = v.Pose == Pose.Due;
-        var s = v.Active;
-        if (s?.Id != editing)
-        {
-            confirming = false;
-            editing = s?.Id;
-            Note.Text = s?.Note ?? "";
-            LastNote.Visibility = Visibility.Collapsed;
-        }
-        var last = garden.Engine.Data.History.LastOrDefault();
-        Heading.Text = L("伙伴","Companion");
-        Total.Text = L("累计 ","Total ") + Garden.Duration(garden.Engine.Data.History.Sum(x => (long)(x.Recorded ?? 0)));
-        SwitchLanguage.Content = L("EN","中文");
-        NameOf(SwitchLanguage,L("Switch to English","切换为中文"));
-        NameOf(CloseCard,L("收起","Close"));
-        Phase.Text = garden.Label(v);
-        Time.FontSize = active ? 30 : 20;
-        Time.Text = active ? Garden.Duration(v.Remaining!.Value) :
-            v.Saved != null ? Garden.Duration(v.Saved.Recorded ?? 0) : L("一起开工吧","Let's focus");
-        for (int i=0; i<4; i++)
-            ((Border)Lights.Children[i]).Background = (Brush)FindResource(i < v.Marks ? "Lit" : "Unlit");
-        if (shown != picture)
-        {
-            var art = new PetArt(picture);
-            Preview.Source = BitmapSource.Create(125,72,96,96,PixelFormats.Bgra32,null,art.Pixels,125*4);
-            shown = picture;
-        }
-        Warning.Text = garden.Alert(v);
-        Warning.Visibility = VisibleIf(Warning.Text.Length > 0);
-        Retry.Visibility = VisibleIf(garden.NeedsRetry(v));
-        Retry.Content = L("重试保存","Retry save");
-        Idle.Visibility = VisibleIf(!active);
-        Idle.IsEnabled = garden.CanStart;
-        Active.Visibility = VisibleIf(active);
-        TaskLabel.Text = L("本次专注","This session");
-        Placeholder.Text = L("这次想做什么？（选填）","What will you work on? (optional)");
-        NameOf(TaskName,Placeholder.Text);
-        Start.Content = L($"▶  开始专注 · {minutes} 分",$"▶  Focus · {minutes} min");
-        Options.Content = L("其他时长","Duration");
-        foreach (Button button in Presets.Children)
-            button.Content = button.Tag + L(" 分"," min");
-        MinuteLabel.Text = L("自定分钟","Minutes");
-        NameOf(Minutes,L("自定分钟，1 到 1440","Minutes, 1 to 1440"));
-        ApplyMinutes.Content = L("仅本轮","Use once");
-        CurrentTask.Text = string.IsNullOrWhiteSpace(s?.Task) ? L("本次专注","This session") : s.Task;
-        NoteHint.Text = L("留一笔手记…","Add a note…");
-        NameOf(Note,NoteHint.Text);
-        Note.IsReadOnly = due;
-        NoteHint.Visibility = VisibleIf(Note.Text.Length == 0);
-        if (due) confirming = false;
-        Actions.Visibility = VisibleIf(!confirming && !due);
-        Confirmation.Visibility = VisibleIf(confirming && !due);
-        Pause.Content = s?.Paused == true ? L("▶  继续","▶  Resume") : L("Ⅱ  暂停","Ⅱ  Pause");
-        End.Content = L("提前结束","End early");
-        Question.Text = L("提前结束这轮专注？按实际用时保存，手记会保留。",
-            "End now? Your time so far and your note will be saved.");
-        CancelEnd.Content = L("取消","Cancel");
-        ConfirmEnd.Content = L("确认结束","End session");
-        Pet.Content = L("♡  抚摸","♡  Pet");
-        Pet.IsEnabled = !prefs.Hidden;
-        Peek.IsEnabled = !prefs.Hidden && !prefs.Through;
-        Peek.Content = L("看杯子","Check cup");
-        Desktop.Content = L("桌面设置  ⌄","Desktop  ⌄");
-        ShowPet.Content = L("显示栗子","Show Chestnut");
-        ShowPet.IsChecked = !prefs.Hidden;
-        Through.Content = L("鼠标穿透","Click through");
-        Through.IsChecked = prefs.Through;
-        Reduce.Content = L("减少动态效果","Reduce motion");
-        Reduce.IsChecked = prefs.ReducedMotion;
-        Scale.Value = prefs.Scale;
-        ScaleLabel.Text = L("大小 ","Size ") + prefs.Scale.ToString("0.0") + "×";
-        NameOf(Scale,ScaleLabel.Text);
-        ResetPosition.Content = L("找回栗子","Reset pet");
-        Hint.Text = prefs.Hidden ? L("栗子已隐藏，可在桌面设置中找回。","Chestnut is hidden. Restore in Desktop.") :
-            prefs.Through ? L("穿透已开启，可在桌面设置中关闭。","Click-through is on. Turn off in Desktop.") :
-            L("点杯子看时间 · 拖动栗子换位置","Check the cup for time · Drag Chestnut to move");
-        Quit.Content = L("退出时景","Quit");
-        Last.Visibility = VisibleIf(last != null);
-        Last.Content = L("上次专注  ","Last session  ") + Garden.Duration(last?.Recorded ?? 0);
-        NameOf(LastNote,L("上次专注和手记","Last session and note"));
-        string detail = string.Join(Environment.NewLine,new[] { last?.Task, last?.Note }
-            .Where(x => !string.IsNullOrWhiteSpace(x)));
-        if (detail.Length == 0) detail = L("这轮没有手记。","No note for this session.");
-        if (LastNote.Text != detail) LastNote.Text = detail;
-        syncing = false;
     }
 }

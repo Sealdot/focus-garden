@@ -77,6 +77,7 @@ internal static partial class Isolated
                 var assembly = typeof(Isolated).Assembly.Location;
                 var command = $"\"{assembly}\" worker {name} {r} \"{folder}\"";
                 if (args.Length > 2) command += $" \"{Path.GetFullPath(args[2])}\"";
+                if (args.Length > 3) command += $" \"{Path.GetFullPath(args[3])}\"";
                 var child = Spawn(name,Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!,"dotnet.exe"),command,folder);
                 return (desk,child,r);
             }).ToList();
@@ -106,10 +107,11 @@ internal static partial class Isolated
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
             if (role == "typing") return RunTyping(args[4]);
             if (role == "package") return RunPackage(args[4]);
+            if (role == "upgrade") return RunUpgrade(args[4],args[5]);
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var data = Path.Combine(folder,role+"-data");
             if (role == "recovery") SeedRecovery(data);
-            using var garden = new Garden(data,false);
+            using var garden = new Garden(data,false,role == "ui" ? demo : null);
             app.DispatcherUnhandledException += (_,e) =>
             {
                 Log(e.Exception.ToString());

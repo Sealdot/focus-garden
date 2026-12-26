@@ -221,6 +221,104 @@ public class CoreTests
     }
 
     [Fact]
+    public void FailedStartCannotBeResumedByAnUnrelatedSave()
+    {
+        var clock = new Clock();
+        var store = new Store { Fail = true };
+        var focus = new Focus(clock,store);
+        Assert.False(focus.Start(5,"fixture"));
+        Assert.True(focus.View().SaveFailed);
+        store.Fail = false;
+        focus.Retry();
+        focus.Tick(true);
+        Assert.Null(store.State.Active);
+        Assert.Equal(1,store.Attempts);
+        Assert.True(focus.Start(5));
+        Assert.Equal(300,focus.View().Remaining);
+    }
+
+    [Fact]
+    public void PauseWhileDiskIsFullKeepsCutoffAndNote()
+    {
+        var clock = new Clock();
+        var store = new Store();
+        var focus = new Focus(clock,store);
+        focus.Start(1);
+        clock.Now = 7;
+        store.Fail = true;
+        focus.TogglePause();
+        focus.WriteNote("fixture");
+        focus.DiscardFailedStart();
+        clock.Now = 100;
+        Assert.Equal(Pose.Paused,focus.View().Pose);
+        Assert.True(focus.View().SaveFailed);
+        store.Fail = false;
+        focus.Retry();
+        focus = new Focus(clock,store);
+        Assert.Equal(53,focus.View().Remaining);
+        Assert.Equal("fixture",focus.View().Active!.Note);
+        focus.TogglePause();
+        clock.Now += 53;
+        focus.Tick();
+        Assert.Equal(60,Assert.Single(store.State.History).Recorded);
+    }
+
+    [Fact]
+    public void LocalDaySplitsAtMidnightAndExcludesPausedSeconds()
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("fixture",TimeSpan.FromHours(8),"test","test");
+        var clock = new Clock { Now = 16 * 3600 - 20.5 };
+        var focus = new Focus(clock,new Store());
+        var yesterday = clock.Read().Wall;
+        focus.Start(1);
+        clock.Now += 10.75;
+        focus.TogglePause();
+        clock.Now += 20;
+        focus.TogglePause();
+        clock.Now += 50;
+        Assert.Equal(0,DailyFocus.SavedSeconds(focus.Data,yesterday,zone));
+        focus.Tick();
+        Assert.Equal(10,DailyFocus.SavedSeconds(focus.Data,yesterday,zone));
+        Assert.Equal(50,DailyFocus.SavedSeconds(focus.Data,clock.Read().Wall,zone));
+        Assert.Equal(0,DailyFocus.SavedSeconds(focus.Data,yesterday.AddDays(2),zone));
+    }
+
+    [Fact]
+    public void SavedSecondsAccumulateBeforeRoundingMinutes()
+    {
+        var clock = new Clock();
+        var focus = new Focus(clock,new Store());
+        foreach (int seconds in new[] { 1198,423 })
+        {
+            focus.Start();
+            clock.Now += seconds;
+            focus.EndEarly();
+        }
+        long total = DailyFocus.SavedSeconds(focus.Data,clock.Read().Wall,TimeZoneInfo.Utc);
+        Assert.Equal(1621,total);
+        Assert.Equal(27,total / 60);
+    }
+
+    [Theory]
+    [InlineData(3,8,5,23)]
+    [InlineData(11,1,4,25)]
+    public void DstDaysUseElapsedTime(int month,int day,int utcHour,int length)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+        var midnight = new DateTimeOffset(2026,month,day,utcHour,0,0,TimeSpan.Zero);
+        var clock = new Clock { Now = midnight.ToUnixTimeSeconds() };
+        var focus = new Focus(clock,new Store());
+        for (int i = 0; i < 26; i++)
+        {
+            focus.Start(60);
+            clock.Now += 3600;
+            focus.Tick();
+        }
+        Assert.Equal(length * 3600,DailyFocus.SavedSeconds(focus.Data,midnight,zone));
+        Assert.Equal((26 - length) * 3600,DailyFocus.SavedSeconds(focus.Data,clock.Read().Wall,zone));
+    }
+
+    [Fact]
     public void BrokenPauseCannotCrashStartupOrOverwriteLibrary()
     {
         var dir = Directory.CreateTempSubdirectory("garden-");
