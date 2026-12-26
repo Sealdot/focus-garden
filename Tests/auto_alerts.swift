@@ -2,7 +2,58 @@ import Foundation
 @testable import FocusGarden
 
 @main @MainActor enum AutoAlertsTest {
-    static func main() {
+    @MainActor final class TestSource: TaskStatusReading {
+        var rows = [LocalTurn]()
+        func read(_ request: StatusRequest, reply: @escaping (StatusResult) -> Void) {
+            guard case .discover = request else { preconditionFailure("Unexpected request") }
+            reply(.activity(rows))
+        }
+        func close() {}
+    }
+
+    static func noticeDelivery() async throws {
+        let suite = "studio.alert-test." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let client = TestSource()
+        var delivered = [TaskAlert]()
+        let inbox = LiveInbox(defaults: defaults, report: { delivered.append($0) }, makeClient: { client })
+        inbox.toggle(.codex, true)
+        func result(_ turn: Int, _ state: CodexTurn.State = .done) -> LocalTurn {
+            .init(source: .codex, session: "background", turn: String(turn), started: Date().addingTimeInterval(-5),
+                  changed: Date(), state: state)
+        }
+        client.rows = (1...12).map { result($0) }
+        inbox.recheck()
+        inbox.recheck()
+        try await Task.sleep(nanoseconds: 1_100_000_000)
+        precondition(inbox.badge == 0 && inbox.top == nil && delivered.isEmpty)
+        precondition(inbox.feed.quiet.count == 12 && inbox.feed.quietSessions.map(\.count) == [12])
+        print("PASS 12 routine completions, two polls: 0 bubbles, 0 unread, 1 collapsed session")
+        inbox.setNotifyAll(true)
+        precondition(LiveInbox(defaults: defaults).feed.notifyAll)
+        client.rows.append(result(13))
+        inbox.recheck()
+        precondition(inbox.badge == 1 && inbox.top?.kind == .routine)
+        inbox.setNotifyAll(false)
+        precondition(inbox.badge == 0 && inbox.feed.quiet.count == 13)
+        try await Task.sleep(nanoseconds: 1_100_000_000)
+        precondition(delivered.isEmpty && !LiveInbox(defaults: defaults).feed.notifyAll)
+        let live = result(14, .running)
+        client.rows = [live]
+        inbox.recheck()
+        inbox.toggleReminder(for: live)
+        client.rows = [result(14), result(15, .failed), result(16)]
+        inbox.recheck()
+        try await Task.sleep(nanoseconds: 1_100_000_000)
+        precondition(delivered.map(\.kind) == [.problem] && inbox.badge == 2)
+        precondition(inbox.feed.updates.map(\.kind) == [.problem, .completion] && inbox.feed.quiet.count == 14)
+        inbox.toggle(.codex, false)
+        precondition(inbox.feed.quiet.isEmpty && inbox.badge == 0)
+        print("PASS live delivery: preference persistence, pending bubble cancellation, mixed priority and stop")
+    }
+
+    static func main() async throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         var gate = WaitGate()
         func ready(_ wait: Double = 300, idle: Double = 35, busy: Bool = false, allowed: Bool = true,
@@ -46,6 +97,7 @@ import Foundation
         precondition(!privateText.contains("Acorn") && !privateText.contains("quota") && privateText.contains("pottery"))
         precondition(WaitingIdea.project(ref, reminder:"Review", variant:0).check == "Review")
         print("PASS wait gate, cooldown, urgent priority, overlapping work, feedback, project perspective + private isolation")
+        try await noticeDelivery()
         var feed = ActivityFeed()
         func row(_ source: WatchSource, _ id: String, _ state: CodexTurn.State, _ delta: Double) -> LocalTurn {
             .init(source: source, session: "sample", turn: id, started: now.addingTimeInterval(delta - 1),
@@ -60,7 +112,9 @@ import Foundation
         feed.start(.codex, at: now)
         feed.start(.devin, at: now)
         feed.apply([live, stale], from: .codex, now: now)
-        precondition(feed.updates.isEmpty && feed.running.count == 1)
+        precondition(feed.updates.isEmpty && feed.quiet.isEmpty && feed.running.count == 1)
+        feed.toggleReminder(for: live)
+        feed.setNotifyAll(true)
         feed.apply([fast], from: .devin, now: now)
         let event = DecisionSignal(source: .codex, session: live.session, turn: live.turn, requested: now)
         feed.decisions([event], from: .codex)
@@ -72,7 +126,7 @@ import Foundation
         feed.apply([complete], from: .codex, now: now)
         feed.apply([complete], from: .codex, now: now)
         feed.decisions([event], from: .codex)
-        precondition(feed.updates.count == 2 && feed.running.isEmpty && feed.updates.allSatisfy { $0.kind == .completion })
+        precondition(feed.updates.map(\.kind) == [.completion, .routine] && feed.running.isEmpty && feed.reminders.isEmpty)
         feed.dismiss(complete.id)
         feed.apply([complete], from: .codex, now: now)
         precondition(feed.updates.map(\.id) == [fast.id])
@@ -83,7 +137,30 @@ import Foundation
         let pinned = LocalTurn(source: .codex, session: manual.thread.uuidString, turn: manual.id.uuidString,
                                started: now, changed: now, state: .done)
         feed.apply([pinned], from: .codex, now: now, manual: manual)
-        precondition(feed.updates.isEmpty)
+        precondition(feed.updates.isEmpty && feed.quiet.isEmpty)
+        feed.setNotifyAll(false)
+        let checked = row(.codex, "checklist", .done, 2)
+        let stopped = row(.codex, "interrupt", .stopped, 3)
+        let routine = row(.codex, "next", .done, 4)
+        feed.apply([checked, stopped, routine], from: .codex, now: now, pinned: [checked.id])
+        precondition(feed.updates.map(\.id) == [stopped.id, checked.id] && feed.quiet.map(\.id) == [routine.id])
+        let pending = DecisionSignal(source: .codex, session: "other", turn: "blocked", requested: now)
+        feed.decisions([pending], from: .codex)
+        let many = (5...45).map { row(.codex, "batch-\($0)", .done, Double($0)) }
+        feed.apply(many, from: .codex, now: now)
+        precondition(feed.updates.map(\.kind) == [.decision, .problem, .completion])
+        precondition(feed.quiet.count == 30 && feed.quiet.first?.id == many.last?.id)
+        feed.start(.devin, at: now)
+        let devinLive = row(.devin, "running", .unconfirmed, 46)
+        feed.apply([devinLive], from: .devin, now: now)
+        feed.toggleReminder(for: devinLive)
+        feed.toggleReminder(for: devinLive)
+        feed.apply([row(.devin, "running", .done, 47)], from: .devin, now: now)
+        precondition(feed.reminders.isEmpty && feed.quietSessions.map(\.count) == [1, 29])
+        feed.stop(.codex)
+        precondition(feed.updates.isEmpty && feed.quiet.map(\.source) == [.devin])
+        feed.stop(.devin)
+        print("PASS explicit follow, checklist, manual dedup, interruption, independent capacities and source cleanup")
         let account = UUID()
         func sample(_ left: Int, _ reset: Double, _ time: Double, owner: UUID = account) {
             feed.limits(.init(continuity: owner, windows: [.init(percentLeft: left, minutes: 300,

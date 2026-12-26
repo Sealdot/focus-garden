@@ -26,6 +26,7 @@ struct InboxCard: View {
     @State private var cannotOpen = false
     @State private var both = false
     @State private var previewBlocked = false
+    @State private var showQuiet = false
     @Environment(\.colorScheme) private var scheme
     private var accent: Color { scheme == .dark ? Color(hex: 0xB2DEC0) : .moss }
     private var secondary: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
@@ -63,7 +64,7 @@ struct InboxCard: View {
     @ViewBuilder private var controls: some View {
         if !inbox.any {
             Text(tr("选一次，以后我来留意", "Choose once, then leave it to me")).font(.title3.weight(.semibold))
-            Text(tr("留意本机近期任务，有结果再叫你。不读对话正文，不调用模型。", "Watch recent local tasks quietly. No message text or model calls."))
+            Text(tr("留意本机近期任务。只看状态，不读对话正文，不调用模型。", "Watch local task status. No message text or model calls."))
                 .font(.callout).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
         } else {
             HStack {
@@ -79,6 +80,16 @@ struct InboxCard: View {
                 Text(tr("会议或静音中，或桌宠暂不可见。未发送测试消息。", "In a meeting, muted, or unavailable. No test sent."))
                     .font(.caption).foregroundStyle(secondary)
             }
+        }
+        VStack(alignment: .leading, spacing: 5) {
+            Toggle(isOn: Binding(get: { inbox.feed.notifyAll }, set: inbox.setNotifyAll)) {
+                Text(tr("每轮完成都提醒", "Notify on every completion"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }.toggleStyle(.switch).accessibilityIdentifier("alerts.allCompletions")
+            Text(inbox.feed.notifyAll
+                 ? tr("包括定时和自动化任务。关闭后，普通完成消息会移到静默记录。", "Includes scheduled and automated tasks. Turn off to move routine updates to quiet history.")
+                 : tr("普通任务完成后只留记录。选了提醒或留了验收项的任务会通知你。失败和中断照常提醒。", "Routine results stay here. Get alerts for selected turns, checklists, failures and interruptions."))
+                .font(.caption).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
         }
         if inbox.sources.isEmpty {
             action(tr("同时关注 Codex 和 Devin", "Watch both Codex and Devin")) {
@@ -227,20 +238,59 @@ struct InboxCard: View {
         if !inbox.feed.running.isEmpty {
             Text(tr("正在关注", "Watching")).font(.headline)
             ForEach(inbox.feed.running) { task in
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
                         Text(task.source.rawValue + " · " + String(task.session.suffix(6)) +
                              " · " + task.started.formatted(date: .omitted, time: .shortened))
+                        Spacer()
+                        target(task.source, task.session)
+                    }
+                    HStack {
                         let waiting = inbox.feed.updates.contains {
                             $0.kind == .decision && $0.source == task.source && $0.session == task.session
                         }
                         Text(waiting ? tr("等你确认", "Needs approval") :
                              task.state == .running ? tr("进行中", "Running") : tr("还没收到回复", "Awaiting update"))
                             .font(.caption).foregroundStyle(secondary)
+                        Spacer()
+                        if task.matches(desk.round?.turn) || guide.pins[task.id] != nil {
+                            Label(tr("已设提醒", "Alert set"), systemImage: "bell.fill")
+                        } else if !inbox.feed.notifyAll {
+                            let selected = inbox.feed.reminders.contains(task.id)
+                            Button { inbox.toggleReminder(for: task) } label: {
+                                Label(selected ? tr("取消本轮提醒", "Cancel alert") : tr("完成时提醒", "Notify when done"),
+                                      systemImage: selected ? "bell.fill" : "bell")
+                            }.accessibilityIdentifier("alerts.remind." + task.id)
+                        }
                     }
+                    .font(.callout).foregroundStyle(accent)
+                }.padding(10).background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        if !inbox.feed.quiet.isEmpty {
+            let count = inbox.feed.quiet.count
+            Button { showQuiet.toggle() } label: {
+                HStack {
+                    Label(tr("静默完成 · \(count) 轮", "Quiet completions · \(count)"), systemImage: "bell.slash")
                     Spacer()
-                    target(task.source, task.session)
+                    Image(systemName: showQuiet ? "chevron.down" : "chevron.right")
+                }.contentShape(Rectangle())
+            }.foregroundStyle(accent).accessibilityIdentifier("alerts.quiet")
+            if showQuiet {
+                ForEach(inbox.feed.quietSessions) { group in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(group.source.rawValue + " · " + String(group.session.suffix(6)))
+                            Text(tr("\(group.count) 轮 · 最近 ", "\(group.count) finished · Last ") +
+                                 group.time.formatted(date: .omitted, time: .shortened))
+                                .font(.caption).foregroundStyle(secondary)
+                        }
+                        Spacer()
+                        target(group.source, group.session)
+                    }.accessibilityIdentifier("alerts.history." + group.id)
                 }
+                Text(tr("只保留本次启动后最近 30 轮。", "Up to 30 turns since launch."))
+                    .font(.caption).foregroundStyle(secondary)
             }
         }
         Divider()

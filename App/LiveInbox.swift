@@ -2,8 +2,16 @@
 import AppKit
 import Combine
 
+extension LocalTurn {
+    func matches(_ manual: CodexTurn?) -> Bool {
+        guard source == .codex, let manual else { return false }
+        return UUID(uuidString: turn) == manual.id && UUID(uuidString: session) == manual.thread
+    }
+}
+
 struct TaskAlert: Identifiable, Equatable {
-    enum Kind: Int { case decision, completion, low, reset }
+    // The first new item in this order gets the bubble for a polling batch.
+    enum Kind: Int { case decision, problem, low, completion, reset, routine }
     let id: String
     let source: WatchSource
     let kind: Kind
@@ -13,13 +21,31 @@ struct TaskAlert: Identifiable, Equatable {
 }
 
 struct ActivityFeed {
+    struct QuietSession: Identifiable {
+        let source: WatchSource
+        let session: String
+        let time: Date
+        let count: Int
+        var id: String { source.rawValue + "/" + session }
+    }
+
     private var since: [WatchSource: Date] = [:]
     private var history: [String: LocalTurn] = [:]
     private var dismissed = Set<String>()
     private var quotas: [WatchSource: UsageSample] = [:]
     private(set) var updates = [TaskAlert]()
+    private(set) var quiet = [TaskAlert]()
+    private(set) var reminders = Set<String>()
+    private(set) var notifyAll = false
     var running: [LocalTurn] {
         history.values.filter { !$0.state.terminal }.sorted { $0.started > $1.started }
+    }
+    var quietSessions: [QuietSession] {
+        Dictionary(grouping: quiet) { $0.source.rawValue + "/" + ($0.session ?? "") }
+            .values.compactMap { group -> QuietSession? in
+                guard let latest = group.first, let session = latest.session else { return nil }
+                return QuietSession(source: latest.source, session: session, time: latest.time, count: group.count)
+            }.sorted { $0.time > $1.time }
     }
 
     mutating func start(_ source: WatchSource, at now: Date) {
@@ -29,8 +55,31 @@ struct ActivityFeed {
     mutating func stop(_ source: WatchSource) {
         since[source] = nil
         history = history.filter { $0.value.source != source }
-        updates.removeAll { $0.source == source && ($0.kind == .completion || $0.kind == .decision) }
+        updates.removeAll { $0.source == source && $0.session != nil }
+        quiet.removeAll { $0.source == source }
+        reminders = reminders.filter { !$0.hasPrefix(source.rawValue + "/") }
         dismissed = dismissed.filter { !$0.hasPrefix(source.rawValue + "/") }
+    }
+
+    mutating func toggleReminder(for row: LocalTurn) {
+        guard let current = history[row.id], !current.state.terminal else { return }
+        if !reminders.insert(row.id).inserted { reminders.remove(row.id) }
+    }
+
+    mutating func setNotifyAll(_ enabled: Bool) {
+        notifyAll = enabled
+        // Downgrade pending routine results immediately. Opting back in
+        // affects future turns only, even after the next discovery poll.
+        guard !enabled else { return }
+        for note in updates where note.kind == .routine { remember(note) }
+        updates.removeAll { $0.kind == .routine }
+    }
+
+    private mutating func remember(_ note: TaskAlert) {
+        guard !quiet.contains(where: { $0.id == note.id }) else { return }
+        quiet.append(note)
+        quiet.sort { $0.time > $1.time }
+        quiet = Array(quiet.prefix(30))
     }
 
     mutating func stopQuota(_ source: WatchSource = .codex) {
@@ -44,6 +93,8 @@ struct ActivityFeed {
     }
 
     private mutating func add(_ note: TaskAlert) {
+        // Quiet history must never compete for unread slots, even in a burst.
+        if note.kind == .routine && !notifyAll { remember(note); return }
         guard !updates.contains(where: { $0.id == note.id }) else { return }
         updates.append(note)
         updates.sort {
@@ -53,7 +104,7 @@ struct ActivityFeed {
     }
 
     mutating func apply(_ rows: [LocalTurn], from source: WatchSource, now: Date,
-                        manual: CodexTurn? = nil) {
+                        manual: CodexTurn? = nil, pinned: Set<String> = []) {
         guard let start = since[source] else { return }
         let matching = rows.filter { $0.source == source }
         let newest = Dictionary(grouping: matching, by: \.sessionKey).compactMapValues { $0.max { $0.started < $1.started } }
@@ -64,22 +115,37 @@ struct ActivityFeed {
                 (row.state == .unconfirmed && old == nil && row.changed < start.addingTimeInterval(-3600))) { continue }
             history[row.id] = row
             guard row.state.terminal else { continue }
+            let requested = reminders.remove(row.id) != nil
             updates.removeAll { alert in
                 alert.kind == .decision && alert.source == source && alert.session == row.session && alert.time <= row.changed
             }
             // Never replay old completions at onboarding, including older
             // turns that reappear when the recent window shifts.
             guard old != nil || row.changed >= start else { continue }
-            if source == .codex, let manual, UUID(uuidString: row.turn) == manual.id,
-               UUID(uuidString: row.session) == manual.thread { continue }
+            if row.matches(manual) { continue }
+            let kind: TaskAlert.Kind
             let label: String
             switch row.state {
-            case .done: label = tr("这轮已结束，请看结果", "Turn ended · review the result")
-            case .stopped: label = tr("任务中断", "Task interrupted")
-            case .failed: label = tr("任务失败", "Task failed")
+            case .done:
+                if pinned.contains(row.id) {
+                    kind = .completion
+                    label = tr("这轮已结束，看看你留的验收项", "Turn finished · Review your checklist")
+                } else if requested {
+                    kind = .completion
+                    label = tr("你关注的这轮已结束", "The turn you followed has finished")
+                } else {
+                    kind = .routine
+                    label = tr("这轮已结束", "Turn finished")
+                }
+            case .stopped:
+                kind = .problem
+                label = tr("任务中断", "Task interrupted")
+            case .failed:
+                kind = .problem
+                label = tr("任务失败", "Task failed")
             default: continue
             }
-            add(.init(id: row.id, source: source, kind: .completion, session: row.session,
+            add(.init(id: row.id, source: source, kind: kind, session: row.session,
                       message: label, time: row.changed))
         }
         let valid = Set(matching.map(\.id))
@@ -181,15 +247,20 @@ struct ActivityFeed {
     private var jobs = [String: Task<Void, Never>]()
     private var clients = [String: TaskStatusReading]()
     private let makeClient: @MainActor () -> TaskStatusReading
+    private let report: @MainActor (TaskAlert) -> Void
     private let defaults: UserDefaults
+    private static let notifyAllKey = "auto.notifyAllCompletions"
     private var started = false
     private var announce: Task<Void, Never>?
     private var fresh = Set<String>()
 
     init(defaults: UserDefaults = LibraryProfile.defaults,
+         report: @escaping @MainActor (TaskAlert) -> Void = { TaskDesk.shared.reportAutomatic($0) },
          makeClient: @escaping @MainActor () -> TaskStatusReading = { StatusClient() }) {
         self.defaults = defaults
+        self.report = report
         self.makeClient = makeClient
+        feed.setNotifyAll(defaults.bool(forKey: Self.notifyAllKey))
     }
 
     func start() {
@@ -220,6 +291,16 @@ struct ActivityFeed {
         badge = feed.updates.count
     }
 
+    func setNotifyAll(_ enabled: Bool) {
+        defaults.set(enabled, forKey: Self.notifyAllKey)
+        feed.setNotifyAll(enabled)
+        badge = feed.updates.count
+    }
+
+    func toggleReminder(for row: LocalTurn) {
+        feed.toggleReminder(for: row)
+    }
+
     func toggle(_ source: WatchSource, _ on: Bool) {
         let key = source.rawValue
         defaults.set(on, forKey: "auto." + key)
@@ -242,7 +323,8 @@ struct ActivityFeed {
     private func watch(_ source: WatchSource) {
         schedule(source.rawValue, seconds: 12, request: .discover(source)) { [weak self] result in
             guard let self, case .activity(let tasks) = result else { return false }
-            self.feed.apply(tasks, from: source, now: Date(), manual: TaskDesk.shared.round?.turn)
+            self.feed.apply(tasks, from: source, now: Date(), manual: TaskDesk.shared.round?.turn,
+                            pinned: Set(WaitingGuide.shared.pins.keys))
             return true
         }
     }
@@ -413,7 +495,7 @@ struct ActivityFeed {
             self.announce = nil
             defer { self.fresh.removeAll() }
             if let alert = self.feed.updates.first(where: { self.fresh.contains($0.id) }) {
-                TaskDesk.shared.reportAutomatic(alert)
+                self.report(alert)
             }
         }
     }

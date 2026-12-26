@@ -79,19 +79,39 @@ import SwiftUI
         }
     }
 
+    // Some AppKit versions expose NSSwitch without the SwiftUI identifier.
+    // Both settings under test are the first switch in their respective panel.
+    static func toggleFirstSwitch(_ id: String, in panel: Host) throws {
+        guard !panel.isVisible, let root = panel.contentView else { throw Failure("Expected offscreen settings") }
+        func switches(_ view: NSView) -> [NSSwitch] {
+            if let toggle = view as? NSSwitch { return [toggle] }
+            return view.subviews.flatMap(switches)
+        }
+        if let control = switches(root).max(by: { $0.convert($0.bounds, to: nil).midY < $1.convert($1.bounds, to: nil).midY }) {
+            control.performClick(nil)
+            tick(root)
+        } else {
+            try press(id, in: panel)
+        }
+    }
+
     // Exercise the same commands as the menubar while keeping all sources
     // disconnected from the user's real account and tool configuration.
     @MainActor final class OfflineInbox: TaskStatusReading {
+        // Repeated polls read the same request until the source clears it.
+        private let requested = Date()
         func close() {}
         func read(_ request: StatusRequest, reply: @escaping (StatusResult) -> Void) {
             switch request {
             case .discover(let source):
                 let codex = source == .codex
-                reply(.activity([.init(source: source, session: codex ? "test-b40318" : "test-87ce64",
-                                       turn: "sample", started: Date().addingTimeInterval(-36),
-                                       changed: Date(), state: codex ? .running : .done)]))
+                reply(.activity((0..<(codex ? 1 : 12)).map { index in
+                    LocalTurn(source: source, session: codex ? "test-b40318" : "test-87ce64",
+                              turn: codex ? "sample" : "auto-\(index)", started: requested.addingTimeInterval(-36),
+                              changed: requested, state: codex ? .running : .done)
+                }))
             case .decisions(let source):
-                reply(.signals([.init(source: source, session: "test-b40318", turn: "sample", requested: Date())]))
+                reply(.signals([.init(source: source, session: "test-b40318", turn: "sample", requested: requested)]))
             case .configureDecisions(_, let enabled): reply(.configured(enabled))
             case .devinAllowance:
                 let time = Date().addingTimeInterval(18 * 3600)
@@ -278,20 +298,27 @@ import SwiftUI
         try press("alerts.back", in: setup)
         try check(!LiveInbox.shared.visible && !LiveInbox.shared.any, "Back from auto alerts")
         setup.close()
-        let fixture = LiveInbox(makeClient: { OfflineInbox() })
+        var notices = [TaskAlert]()
+        let fixture = LiveInbox(report: { notices.append($0) }, makeClient: { OfflineInbox() })
         let inboxPanel = mounted(VStack(alignment: .leading, spacing: 12) {
             InboxCard(inbox: fixture, desk: taskDesk)
         }.padding(16).frame(width: 348).fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(Color.ink).tint(Color.moss).buttonStyle(.plain), studio: studio, width: 348)
         try press("alerts.both", in: inboxPanel)
-        try check(fixture.sources.count == 2 && fixture.badge == 1 && fixture.permission.isEmpty, "Auto opt-in")
+        try check(fixture.sources.count == 2 && fixture.badge == 0 && fixture.permission.isEmpty &&
+                  fixture.feed.quietSessions.map(\.count) == [12] && !fixture.feed.notifyAll, "Quiet by default")
         try shot(inboxPanel, "auto-sources-zh")
+        try toggleFirstSwitch("alerts.allCompletions", in: inboxPanel)
+        try check(fixture.feed.notifyAll && fixture.badge == 0, "All completions only applies going forward")
+        try toggleFirstSwitch("alerts.allCompletions", in: inboxPanel)
+        try check(!fixture.feed.notifyAll && notices.isEmpty, "No routine bubble")
         try press("alerts.permissions", in: inboxPanel)
         try shot(inboxPanel, "both-consent-zh")
         try press("alerts.cancelHooks", in: inboxPanel)
         try check(fixture.permission.isEmpty, "Combined consent cancellation")
         try press("alerts.recheck", in: inboxPanel)
-        try check(fixture.badge == 1 && fixture.sources.count == 2, "Self-check duplicated messages")
+        try check(fixture.badge == 0 && fixture.sources.count == 2 && fixture.feed.quiet.count == 12,
+                  "Self-check duplicated messages")
         try press("alerts.permission.Codex", in: inboxPanel)
         try shot(inboxPanel, "auto-consent-zh")
         try check(fixture.permission.isEmpty, "Hook permissions need separate consent")
@@ -299,7 +326,7 @@ import SwiftUI
         try check(fixture.permission.isEmpty, "Cancelling must not enable a hook")
         try press("alerts.permission.Codex", in: inboxPanel)
         try press("alerts.allowHooks", in: inboxPanel)
-        try check(fixture.badge == 2 && fixture.top?.kind == .decision, "Prioritize approvals")
+        try check(fixture.badge == 1 && fixture.top?.kind == .decision, "Prioritize approvals")
         try check(fixture.checks[.codex]?.state == .trusted && fixture.received[.codex] != nil, "Trust and real events differ")
         try shot(inboxPanel, "auto-check-zh")
         try press("alerts.switch", in: inboxPanel)
@@ -313,8 +340,19 @@ import SwiftUI
         LiveInbox.shared.visible = false
         alert.close()
         try press("alerts.dismiss." + note.id, in: inboxPanel)
-        try check(fixture.badge == 1, "Dismiss only the selected note")
-        if let remaining = fixture.top { fixture.dismiss(remaining) }
+        try check(fixture.badge == 0 && fixture.feed.quiet.count == 12 && notices.map(\.kind) == [.decision],
+                  "Only the approval should be announced")
+        let turnID = "Codex/test-b40318/sample"
+        try press("alerts.remind." + turnID, in: inboxPanel)
+        try check(fixture.feed.reminders == [turnID], "Follow only this turn")
+        try press("alerts.quiet", in: inboxPanel)
+        try shot(inboxPanel, "quiet-expanded-zh")
+        try press("alerts.remind." + turnID, in: inboxPanel)
+        try check(fixture.feed.reminders.isEmpty && fixture.badge == 0, "Cancel one alert and keep history quiet")
+        lang.choice = .english
+        try press("alerts.quiet", in: inboxPanel)
+        try shot(inboxPanel, "quiet-collapsed-en")
+        lang.choice = .zhHans
         fixture.toggleUsage(true, source: .devin)
         try check(fixture.devinWindows.count == 2 && !fixture.usage, "Independent Devin windows")
         try shot(inboxPanel, "devin-allowance-zh")
@@ -322,9 +360,9 @@ import SwiftUI
         let previewPanel = mounted(BubbleLabel(kind: .preview, desk: taskDesk, studio: studio, close: {}),
                              studio: studio, width: 222, height: 100)
         try press("bubble.open", in: previewPanel)
-        try check(!LiveInbox.shared.visible && fixture.badge == 0, "Preview left a message")
+        try check(!LiveInbox.shared.visible && fixture.badge == 0 && notices.count == 1, "Preview or polling left a message")
         previewPanel.close()
-        let relaunched = LiveInbox(makeClient: { OfflineInbox() })
+        let relaunched = LiveInbox(report: { _ in }, makeClient: { OfflineInbox() })
         relaunched.start()
         try check(relaunched.permission == [.codex] && relaunched.sources.count == 2, "Restore authorizations")
         for source in WatchSource.allCases {
@@ -467,27 +505,11 @@ import SwiftUI
         let dress = mounted(MenuContent(dressing: true).frame(width: 348).fixedSize(horizontal: false, vertical: true),
                             studio: studio, width: 348)
         try shot(dress, "dress-en")
-        // Some AppKit versions expose the SwiftUI switch as a native NSSwitch
-        // without the SwiftUI accessibility identifier. Exercise the real control.
-        func toggleDayCycle() throws {
-            guard !dress.isVisible, let root = dress.contentView else { throw Failure("Expected offscreen Style") }
-            func switches(_ view: NSView) -> [NSSwitch] {
-                if let toggle = view as? NSSwitch { return [toggle] }
-                return view.subviews.flatMap(switches)
-            }
-            let controls = switches(root)
-            if controls.count == 1, let button = controls.first {
-                button.performClick(nil)
-                tick(root)
-            } else {
-                try press("style.dayCycle", in: dress)
-            }
-        }
-        try toggleDayCycle()
+        try toggleFirstSwitch("style.dayCycle", in: dress)
         try check(!BrewStyle.shared.showDayCycle && !BrewStyle().showDayCycle, "Disable the sky and remember it")
         try shot(dress, "sky-off-en")
         lang.choice = .zhHans
-        try toggleDayCycle()
+        try toggleFirstSwitch("style.dayCycle", in: dress)
         try check(BrewStyle.shared.showDayCycle && BrewStyle().showDayCycle, "Enable local sky")
         try shot(dress, "sky-on-zh")
         lang.choice = .english
