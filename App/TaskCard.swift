@@ -79,6 +79,7 @@ struct TaskCard: View {
     @EnvironmentObject private var studio: Studio
     @ObservedObject var desk: TaskDesk
     @ObservedObject private var inbox = LiveInbox.shared
+    @ObservedObject private var guide = WaitingGuide.shared
     @State private var editingNote = false
     @State private var copied = false
     @Environment(\.colorScheme) private var scheme
@@ -121,7 +122,7 @@ struct TaskCard: View {
             }
             switch desk.page {
             case .waiting: waiting(round)
-            case .review: review(round)
+            case .review: PawList { review(round) }
             case .choose: chooser
             case .ask: ask(round)
             case .usage: usage
@@ -243,11 +244,17 @@ struct TaskCard: View {
                     .font(.caption)
             }
         }
+        let pinned = round.turn.flatMap { guide.pins[TodoCheck.turnKey($0)] }
+        let check = round.check.trimmed.isEmpty ? (pinned ?? "") : round.check
         if !round.check.trimmed.isEmpty {
             Toggle(round.check, isOn: Binding(get: { desk.round?.checked == true },
                                               set: { desk.update(\.checked, $0) }))
                 .toggleStyle(.checkbox).fixedSize(horizontal: false, vertical: true)
+        } else if !check.trimmed.isEmpty {
+            Label(check, systemImage: "checklist").font(.callout).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        TodoCheck(sourceID: TodoCheck.sourceID(for: round), check: check, identifier: "task.todo")
         field(tr("下次从哪继续？（选填）", "Next step (optional)"), \.next)
         Text(tr("下一步保存在本机，本轮纸条和草稿将清除。", "Saves the next step locally and clears this note and draft."))
             .font(.callout).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)

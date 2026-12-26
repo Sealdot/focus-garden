@@ -17,32 +17,70 @@ extension Studio {
                                coat: original?.coat ?? .honey, preset: preset)
     }
 
-    var taskChoices: [String] {
-        guard let project = selected else { return [] }
-        var choices = [String]()
-        func add(_ text: String?) {
-            guard let value = text?.trimmed, !value.isEmpty, !choices.contains(value) else { return }
-            choices.append(value)
+    struct FocusChoice {
+        let label: String
+        let value: String
+        var item: GardenTodo?
+    }
+
+    /// The three slots are suggestions, never an implicit association by title.
+    var focusChoices: [FocusChoice] {
+        let pending = openTodos
+        let history = records.filter { $0.projectID == selected?.id }
+        let linked = Set(todos.flatMap(\.sessionIDs))
+        var choices: [FocusChoice] = []
+        func addText(_ text: String?, _ label: String) {
+            guard choices.count < 3, let text = text?.trimmed, !text.isEmpty,
+                  !choices.contains(where: { $0.item == nil && $0.value == text }) else { return }
+            choices.append(FocusChoice(label: label, value: text))
         }
-        if let last = continuation(for: project) {
-            add(last.nextStep)
-            add(last.task)
+        func addTodo(_ item: GardenTodo, _ label: String) {
+            guard !choices.contains(where: { $0.item?.id == item.id }) else { return }
+            let text = item.nextStep.isEmpty ? item.title : item.title + " · " + item.nextStep
+            choices.append(FocusChoice(label: label, value: text, item: item))
         }
-        for item in records where item.projectID == project.id {
-            add(item.task)
-            if choices.count >= 5 { break }
+        if let pinned = history.first(where: { $0.id == selected?.continuationSessionID }) {
+            let label = tr("指定接续", "Pinned")
+            if let item = pending.first(where: { $0.sessionIDs.contains(pinned.id) }) {
+                addTodo(item, label)
+            } else if !linked.contains(pinned.id) {
+                addText((pinned.nextStep ?? "").trimmed.isEmpty ? pinned.task : pinned.nextStep, label)
+            }
+        }
+        for item in pending {
+            if choices.count == 3 { break }
+            addTodo(item, tr("待办", "To-do"))
+        }
+        for item in history where !linked.contains(item.id) && item.id != selected?.continuationSessionID {
+            if choices.count == 3 { break }
+            if item.id == history.first?.id {
+                addText(item.nextStep, tr("下一步", "Next"))
+            }
+            addText(item.task, tr("最近做过", "Recent"))
         }
         return choices
     }
+
+    var sharesFocusRecords: Bool { data.identity != nil || data.nearby != nil }
 }
 
 struct OutcomeButtons: View {
     @EnvironmentObject private var studio: Studio
     let record: FocusSession
     var inDetail = false
-    @State private var editing = false
+    private enum Editor { case journal, todo }
+    @State private var editor: Editor?
     @State private var next = ""
     @State private var error = false
+    @FocusState private var writing: Bool
+    private var linked: GardenTodo? { studio.todo(forSession: record.id) }
+
+    private func edit(_ target: Editor) {
+        next = (target == .todo ? linked?.nextStep : nil) ?? record.nextStep ?? ""
+        editor = target
+        error = false
+        writing = true
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -57,7 +95,7 @@ struct OutcomeButtons: View {
                             return true
                         }
                     } label: {
-                        Text(value.title).lineLimit(1).padding(.horizontal, 6).padding(.vertical, 4)
+                        Text(linked != nil && value == .done ? tr("本轮完成", "Round done") : value.title).lineLimit(1).padding(.horizontal, 6).padding(.vertical, 4)
                             .foregroundStyle(record.outcome == value ? Color.white : Color.primary)
                             .background(record.outcome == value ? Color.moss : Color.secondary.opacity(0.1), in: Capsule())
                     }
@@ -66,60 +104,133 @@ struct OutcomeButtons: View {
                 }
                 Spacer(minLength: 0)
                 Button {
-                    next = record.nextStep ?? ""
-                    editing.toggle()
+                    if editor == nil { edit(.journal) } else { editor = nil }
                 } label: {
                     Label(tr("下一步", "Next"), systemImage: "pencil").labelStyle(.iconOnly)
                         .frame(width: 22, height: 22)
                 }.help(tr("记下下一步", "Write the next step")).accessibilityIdentifier("outcome.next")
             }.font(.caption).buttonStyle(.plain)
-            if editing {
+            if let editor {
+                TextField(tr("下次从哪里继续？", "Next step"), text: $next)
+                    .textFieldStyle(.roundedBorder).focused($writing)
+                    .onSubmit { save(editor) }.accessibilityIdentifier("outcome.text")
                 HStack {
-                    TextField(tr("下次从哪里继续？", "Next step"), text: $next)
-                        .textFieldStyle(.roundedBorder).onSubmit(save)
-                    Button(tr("保存", "Save"), action: save).buttonStyle(.bordered)
-                }
+                    Button(tr("取消", "Cancel")) { self.editor = nil; error = false }
+                    Spacer()
+                    if editor == .journal {
+                        Button(studio.sharesFocusRecords ? tr("保存到同步手记", "Save synced note") : tr("保存手记", "Save note")) {
+                            save(.journal)
+                        }.accessibilityIdentifier("outcome.save")
+                    } else {
+                        Text(tr("仅本机", "On this Mac")).foregroundStyle(.secondary)
+                        Button(linked == nil ? tr("留到下次", "Keep for later") : tr("更新待办", "Update to-do")) {
+                            save(.todo)
+                        }.disabled(linked == nil && record.task.trimmed.isEmpty && next.trimmed.isEmpty)
+                            .accessibilityIdentifier("outcome.keep")
+                    }
+                }.font(.caption).buttonStyle(.bordered)
+            } else {
+                HStack(spacing: 6) {
+                    if let linked {
+                        let done = linked.completedAt != nil
+                        Label(linked.title, systemImage: done ? "checkmark.circle.fill" : "checklist")
+                            .lineLimit(1).help(linked.title)
+                        Spacer(minLength: 0)
+                        if !done {
+                            Button(tr("下一步", "Next")) { edit(.todo) }
+                                .accessibilityIdentifier("outcome.step")
+                        }
+                        Button(done ? tr("重新打开", "Reopen") : tr("这件做完了", "Finish to-do")) {
+                            error = !studio.completeTodo(linked.id, done: !done)
+                        }.accessibilityIdentifier("outcome.finishTodo")
+                    } else {
+                        Button { edit(.todo) } label: {
+                            Label(tr("留到下次", "Keep for later"), systemImage: "checklist")
+                        }.accessibilityIdentifier("outcome.step")
+                    }
+                }.font(.caption).buttonStyle(.bordered).controlSize(.small)
             }
             if error { Text(tr("未能保存，请重试", "Couldn't save. Try again.")).font(.caption).foregroundStyle(Color.terra) }
         }
     }
 
-    private func save() {
-        error = !studio.changeSession(record.id) {
-            guard !$0.active else { return false }
-            $0.nextStep = next.trimmed.isEmpty ? nil : next.trimmed
-            return true
+    private func save(_ target: Editor) {
+        switch target {
+        case .todo:
+            error = studio.keepTodo(sessionID: record.id, nextStep: next) == nil
+        case .journal:
+            error = !studio.changeSession(record.id) {
+                guard !$0.active else { return false }
+                $0.nextStep = next.trimmed.isEmpty ? nil : next.trimmed
+                return true
+            }
         }
-        if !error { editing = false }
+        if !error { editor = nil }
     }
 }
 
 struct RunningTask: View {
     @EnvironmentObject private var studio: Studio
     let session: FocusSession
+    @Binding var capture: String
     @State private var editing = false
     @State private var text = ""
+    @State private var adding = false
+    @State private var error = false
+    @FocusState private var writing: Bool
+
     var body: some View {
-        if editing {
+        if adding || editing {
             HStack {
-                TextField(tr("本轮任务", "Task"), text: $text).textFieldStyle(.roundedBorder).onSubmit(save)
+                if adding {
+                    TextField(tr("顺手记一件", "Quick to-do"), text: $capture)
+                        .focused($writing).onSubmit(save).accessibilityIdentifier("menu.captureText")
+                } else {
+                    TextField(tr("本轮任务", "Task"), text: $text)
+                        .focused($writing).onSubmit(save)
+                }
                 Button(tr("保存", "Save"), action: save)
-                Button(tr("取消", "Cancel")) { editing = false }
-            }
+                    .disabled(adding && capture.trimmed.isEmpty).accessibilityIdentifier("menu.captureSave")
+                Button(tr("取消", "Cancel")) {
+                    if adding { capture = "" }
+                    editing = false
+                    adding = false
+                    error = false
+                }
+            }.textFieldStyle(.roundedBorder)
+            if error { Text(tr("未能保存，请重试", "Couldn't save. Try again.")).font(.caption).foregroundStyle(Color.terra) }
         } else {
-            Button { text = session.task; editing = true } label: {
-                Label(session.task.isEmpty ? tr("补写本轮任务", "Add a task") : session.task, systemImage: "pencil")
-                    .font(.callout.weight(.medium)).lineLimit(2)
-            }.help(session.task).accessibilityIdentifier("menu.editTask")
+            HStack {
+                let item = studio.todo(forSession: session.id)
+                let label = session.task.isEmpty ? item?.title ?? tr("补写本轮任务", "Add a task") : session.task
+                Button { text = session.task; editing = true; writing = true } label: {
+                    Label(label, systemImage: "pencil")
+                        .font(.callout.weight(.medium)).lineLimit(2)
+                }.help(tr("编辑本轮标题", "Edit session title")).accessibilityIdentifier("menu.editTask")
+                Spacer(minLength: 0)
+                Button { adding = true; writing = true } label: {
+                    Label(tr("顺手记一件", "Quick to-do"), systemImage: "plus.circle")
+                        .labelStyle(.iconOnly).frame(width: 24, height: 24)
+                }.help(tr("顺手记一件", "Quick to-do")).accessibilityIdentifier("menu.capture")
+            }
+            if let step = studio.todo(forSession: session.id)?.nextStep, !step.isEmpty {
+                Text(step).lineLimit(2).font(.caption).foregroundStyle(.secondary).help(step)
+            }
         }
     }
 
     private func save() {
-        if studio.changeSession(session.id, { item in
-            guard item.active else { return false }
-            item.task = text.trimmed
-            return true
-        }) { editing = false }
+        if adding {
+            error = studio.addTodo(capture) == nil
+            if !error { capture = ""; adding = false }
+        } else {
+            error = !studio.changeSession(session.id) { item in
+                guard item.active else { return false }
+                item.task = text.trimmed
+                return true
+            }
+            if !error { editing = false }
+        }
     }
 }
 
@@ -129,6 +240,15 @@ struct FocusDraft {
     var task = ""
     var seconds: Int?
     var countUp = false
+    var todoID: String?
+    var includeTitle = false
+    var capture = ""
+
+    mutating func pick(_ item: GardenTodo?, text: String = "") {
+        todoID = item?.id
+        task = item == nil ? text : ""
+        includeTitle = false
+    }
 
     mutating func select(_ duration: Int?, up: Bool = false) {
         seconds = duration
@@ -151,44 +271,56 @@ struct QuickFocus: View {
     let scope: String
     var secondary: Bool
     let duration: () -> Void
-    @State private var failed = false
+    let todos: () -> Void
+    @State private var error = ""
     @FocusState private var editing: Bool
     @State private var recent = false
+    @State private var saved = false
 
     var body: some View {
-        let choices = studio.taskChoices.prefix(3)
         let normal = draft.seconds ?? studio.defaultTime
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                TextField(tr("这一轮做什么？（选填）", "What will you focus on? (optional)"), text: $draft.task)
-                    .textFieldStyle(.plain).focused($editing)
-                    .accessibilityIdentifier("menu.task").onSubmit(start)
-                if !draft.task.isEmpty {
-                    Button { draft.task = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .accessibilityLabel(tr("清空任务", "Clear task")).foregroundStyle(.secondary)
-                } else if !choices.isEmpty {
-                    Button { recent.toggle(); editing = false } label: {
-                        Image(systemName: "clock.arrow.circlepath").frame(width: 20, height: 22)
-                    }.foregroundStyle(.secondary).help(tr("最近任务", "Recent tasks"))
-                        .accessibilityIdentifier("menu.recent")
+            if let id = draft.todoID {
+                if let item = studio.openTodos.first(where: { $0.id == id }) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(item.title, systemImage: "checklist").lineLimit(1).help(item.title)
+                            if !item.nextStep.isEmpty {
+                                Text(item.nextStep).font(.caption).lineLimit(2).help(item.nextStep)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        clear
+                    }
+                    Toggle(studio.sharesFocusRecords ? tr("标题也写入同步记录", "Include title in synced record")
+                           : tr("标题也写入专注记录", "Use title in focus record"), isOn: $draft.includeTitle)
+                        .font(.caption).toggleStyle(.checkbox).accessibilityIdentifier("menu.includeTitle")
+                } else {
+                    HStack {
+                        Text(tr("这件待办已完成或移除", "To-do completed or removed")).font(.caption)
+                        Spacer()
+                        clear
+                    }
+                }
+            } else {
+                input
+                if draft.task.isEmpty && recent {
+                    suggestions
+                } else if !draft.task.isEmpty && studio.sharesFocusRecords {
+                    Text(tr("开始后，标题会随专注记录同步。", "The title syncs when you start."))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 10).frame(height: 36)
-            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)).allowsHitTesting(false))
-            if (editing || recent) && draft.task.isEmpty && !choices.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("接着做", "Recent tasks")).font(.caption).foregroundStyle(.secondary)
-                    ForEach(Array(choices.enumerated()), id: \.element) { index, value in
-                        Button {
-                            draft.task = value
-                            editing = false
-                            recent = false
-                        } label: {
-                            Text(value).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }.help(value).accessibilityIdentifier(index == 0 ? "menu.continue" : "menu.recent.\(index)")
+            if !draft.capture.isEmpty {
+                HStack {
+                    Text(draft.capture).lineLimit(1)
+                    Spacer()
+                    Button(tr("存为待办", "Save to-do")) {
+                        if studio.addTodo(draft.capture) != nil { draft.capture = "" }
+                        else { error = tr("未能保存，请重试", "Couldn't save. Try again.") }
                     }
-                }.padding(.horizontal, 8)
+                    Button(tr("取消", "Cancel")) { draft.capture = "" }
+                }.font(.caption)
             }
             HStack(spacing: 9) {
                 Button(action: start) {
@@ -202,16 +334,94 @@ struct QuickFocus: View {
                         .contentShape(Rectangle())
                 }.fixedSize().accessibilityIdentifier("menu.duration")
             }
-            if failed { Text(tr("没有开始，任务已保留。请再试一次。", "Couldn't start. Your task was kept. Try again.")).foregroundStyle(Color.terra) }
+            if !error.isEmpty { Text(error).font(.caption).foregroundStyle(Color.terra) }
         }
+    }
+
+    private var clear: some View {
+        Button {
+            draft.pick(nil)
+            error = ""
+            saved = false
+        } label: { Image(systemName: "xmark.circle.fill").frame(width: 20, height: 22) }
+            .accessibilityLabel(tr("清空任务", "Clear task")).foregroundStyle(.secondary)
+            .accessibilityIdentifier("menu.clearTask")
+    }
+
+    private var input: some View {
+        HStack(spacing: 6) {
+            TextField(saved ? tr("已记入我的待办", "Saved to My to-dos") :
+                        tr("这一轮做什么？（选填）", "What will you focus on? (optional)"), text: $draft.task)
+                .textFieldStyle(.plain).focused($editing)
+                .accessibilityIdentifier("menu.task").onSubmit(start)
+                // Opening a popover may focus the field. Expand only on deliberate input.
+                .simultaneousGesture(TapGesture().onEnded {
+                    if draft.task.isEmpty { recent = true; saved = false }
+                })
+                .onChange(of: draft.task) { _, value in if !value.isEmpty { saved = false } }
+            if !draft.task.isEmpty {
+                Button(tr("只记下来", "Save to-do")) {
+                    guard scope == studio.focusDraftScope else { return }
+                    if studio.addTodo(draft.task) != nil {
+                        draft.pick(nil)
+                        editing = false
+                        recent = false
+                        error = ""
+                        saved = true
+                    } else { error = tr("未能保存，请重试", "Couldn't save. Try again.") }
+                }.font(.caption.weight(.medium)).fixedSize().disabled(draft.task.trimmed.isEmpty)
+                    .accessibilityIdentifier("menu.saveTodo")
+                clear
+            } else {
+                Button { recent.toggle(); editing = false; saved = false } label: {
+                    Image(systemName: "checklist").frame(width: 20, height: 22)
+                }.foregroundStyle(.secondary).help(tr("待办与最近任务", "To-dos & recent tasks"))
+                    .accessibilityLabel(tr("待办与最近任务", "To-dos & recent tasks"))
+                    .accessibilityIdentifier("menu.recent")
+            }
+        }
+        .onDisappear { recent = false }
+        .padding(.horizontal, 10).frame(height: 36)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var suggestions: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(studio.focusChoices.enumerated()), id: \.offset) { index, choice in
+                Button {
+                    draft.pick(choice.item, text: choice.value)
+                    error = ""
+                    editing = false
+                    recent = false
+                } label: {
+                    HStack {
+                        Text(choice.label).font(.caption).foregroundStyle(.secondary).fixedSize()
+                        Text(choice.value).lineLimit(1).truncationMode(.middle)
+                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }.help(choice.value).accessibilityIdentifier(index == 0 ? "menu.continue" : "menu.recent.\(index)")
+            }
+            Button(action: todos) {
+                Label(tr("我的待办", "My to-dos"), systemImage: "chevron.right")
+                    .font(.caption.weight(.medium))
+            }.accessibilityIdentifier("menu.allTodos")
+        }.padding(.horizontal, 8)
     }
 
     private func start() {
         guard studio.active == nil, scope == studio.focusDraftScope else { return }
-        failed = !studio.quickStart(seconds: draft.seconds ?? studio.defaultTime, task: draft.task, countUp: draft.countUp)
-        if !failed {
-            draft = FocusDraft()
+        let seconds = draft.seconds ?? studio.defaultTime
+        let started: Bool
+        if let id = draft.todoID {
+            started = studio.startTodo(id, seconds: seconds, countUp: draft.countUp, includeTitle: draft.includeTitle)
+        } else {
+            started = studio.quickStart(seconds: seconds, task: draft.task, countUp: draft.countUp)
+        }
+        if started {
+            draft.pick(nil)
+            draft.select(nil)
             if CoffeeBreak.shared.isRunning { CoffeeBreak.shared.skip() }
+        } else {
+            error = tr("没有开始，任务已保留。请再试一次。", "Couldn't start. Your task was kept. Try again.")
         }
     }
 }

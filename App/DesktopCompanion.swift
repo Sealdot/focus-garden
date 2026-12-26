@@ -762,6 +762,15 @@ final class DesktopCompanion: NSObject, ObservableObject {
         }
     }
 
+    func openRecord(_ id: String) {
+        MenuPresentation.shared.openStudio { [weak self] in
+            guard let self, self.studio?.records.contains(where: { $0.id == id }) == true else { return }
+            self.showStudio()
+            // Never replace an open sheet or a draft.
+            if self.navigation.panel == nil { self.navigation.panel = .edit(id) }
+        }
+    }
+
     func openPaws() {
         MenuPresentation.shared.openStudio { [weak self] in
             guard let self else { return }

@@ -143,6 +143,157 @@ import SwiftUI
         }
     }
 
+    /// Exercise the mounted paw. All edits go to a separate temporary library.
+    static func reviewTodos(_ dir: URL, shot: (Host, String) throws -> Void) throws {
+        let previousDay = Calendar.current.startOfDay(for: Date()).addingTimeInterval(-14 * 3600)
+        var clock = ClockSample(wall: previousDay.timeIntervalSince1970, uptime: 60, boot: "todo-test")
+        let studio = Studio(directory: dir.appendingPathComponent("todo"), clock: { clock })
+        studio.networkUp = false
+        studio.data.endpoint = ""
+        let lang = AppLanguage.shared
+        let panel = mounted(MenuContent().frame(width: 348).fixedSize(horizontal: false, vertical: true),
+                            studio: studio, width: 348)
+        defer { panel.close(); lang.choice = .zhHans }
+        func update() {
+            let root = panel.contentView!
+            tick(root)
+            panel.setContentSize(NSSize(width: 348, height: ceil(root.fittingSize.height)))
+        }
+        func hit(_ id: String) throws { try press(id, in: panel) }
+        func check(_ value: Bool, _ message: String) throws {
+            if !value { throw Failure(message) }
+        }
+        func fill(_ id: String, _ value: String) throws {
+            // AppKit may omit the SwiftUI identifier on the single native editor.
+            func editor(_ view: NSView) -> NSView? {
+                if let field = view as? NSTextField, field.isEditable { return field }
+                if let text = view as? NSTextView, text.isEditable { return text }
+                for child in view.subviews { if let hit = editor(child) { return hit } }
+                return nil
+            }
+            let control: AnyObject
+            if let native = editor(panel.contentView!) { control = native }
+            else { control = try button(id, in: panel) }
+            if let field = control as? NSTextField {
+                field.stringValue = value
+                NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
+            } else if let editor = control as? NSTextView {
+                editor.string = value
+                editor.didChangeText()
+            } else {
+                control.setAccessibilityValue?(value)
+            }
+            update()
+        }
+        try check(studio.quickStart(seconds: 1500, task: "写周报"), "Start ordinary focus")
+        clock.wall += 1080
+        clock.uptime += 1080
+        try check(studio.finish(studio.active!.id) && studio.todos.isEmpty, "No implicit to-do")
+        let first = studio.records[0]
+        try check(studio.changeSession(first.id) { $0.nextStep = "核对渠道差异"; $0.note = "总数已对上"; return true },
+                  "Initial progress")
+        update()
+        try hit("menu.today")
+        try hit("outcome.step")
+        try hit("outcome.keep")
+        guard let item = studio.todos.first, item.sessionIDs == [first.id] else { throw Failure("Keep for later") }
+        try hit("menu.back")
+        try fill("menu.task", "整理访谈")
+        try hit("menu.saveTodo")
+        try check(studio.active == nil && studio.todos.count == 2, "Save without focus")
+        try hit("menu.more")
+        try hit("menu.todos")
+        try hit("todo.import")
+        try fill("todo.paste", "- [x] 已做\n- [ ] 给海报补图例\n2. 复核文案")
+        try hit("todo.preview")
+        try shot(panel, "todo-import-zh")
+        try hit("todo.line.1")
+        try hit("todo.save")
+        try check(studio.todos.count == 3 && studio.todos.first?.title == "给海报补图例", "Save selected line only")
+        try hit("todo.check." + item.id)
+        try check(!studio.openTodos.contains(where: { $0.id == item.id }), "Complete")
+        try hit("todo.undo")
+        try shot(panel, "todo-list-zh")
+        clock.wall += 86400
+        clock.uptime += 86400
+        studio.refreshPaws()
+        try hit("todo.pick." + item.id)
+        try check(studio.active == nil, "Pick before starting")
+        try shot(panel, "todo-picked-zh")
+        try hit("menu.duration")
+        try hit("menu.countUp")
+        try hit("menu.start")
+        guard let active = studio.active, active.stopwatch, active.task.isEmpty,
+              studio.todo(forSession: active.id)?.id == item.id else { throw Failure("Private linked stopwatch") }
+        try hit("menu.capture")
+        try fill("menu.captureText", "约下周的访谈")
+        try shot(panel, "todo-capture-zh")
+        try hit("menu.captureSave")
+        try check(studio.active == active && studio.todos.first?.title == "约下周的访谈", "Timer unaffected")
+        clock.wall += 900
+        clock.uptime += 900
+        try check(studio.finish(active.id, note: "找到了渠道差异") && studio.todoSeconds(item) == 1980, "Round time")
+        try check(studio.paws.current.seconds == 900 && studio.paws.yesterday.seconds == 1080 &&
+                  studio.paws.current.prints == 0 && studio.paws.yesterday.prints == 0, "No combining days for a paw")
+        update()
+        try hit("menu.today")
+        try hit("outcome.done")
+        try check(studio.openTodos.contains(where: { $0.id == item.id }), "Round done must leave item open")
+        try hit("outcome.step")
+        try fill("outcome.text", "把差异原因补进图注")
+        try hit("outcome.keep")
+        try check(studio.todo(forSession: first.id)?.nextStep == "把差异原因补进图注" &&
+                  studio.records.first?.nextStep == nil && studio.todos.count == 4, "Update only local step")
+        try shot(panel, "todo-outcome-zh")
+        try hit("outcome.finishTodo")
+        try check(studio.todo(forSession: active.id)?.completedAt != nil, "Explicit completion")
+        try hit("outcome.finishTodo")
+        try hit("menu.back")
+        try check(panel.contentView!.fittingSize.height <= 300, "No backlog on first screen")
+        try shot(panel, "todo-home-zh")
+        try hit("menu.recent")
+        try check(studio.focusChoices.count == 3 && studio.focusChoices.first?.item?.id == item.id, "Bounded choices")
+        try shot(panel, "todo-recent-zh")
+        try hit("menu.allTodos")
+        try hit("todo.detail." + item.id)
+        try shot(panel, "todo-detail-zh")
+        lang.choice = .english
+        update()
+        try shot(panel, "todo-detail-en")
+        try hit("todo.back")
+        try hit("todo.back")
+        try hit("menu.recent")
+        try hit("menu.continue")
+        try hit("menu.includeTitle")
+        try hit("menu.start")
+        try check(studio.active?.task == item.title, "Explicit title opt-in")
+        let running = studio.active
+        let turn = CodexTurn(thread: UUID(), id: UUID(), started: Date(), state: .done)
+        let round = TaskDesk.Round(scope: "test", session: nil, project: "AI", turn: turn)
+        func source(_ kind: TaskAlert.Kind, turnID: UUID = turn.id) -> String? {
+            let row = LocalTurn(source: .codex, session: turn.thread.uuidString, turn: turnID.uuidString,
+                                started: turn.started, changed: Date(), state: .done)
+            return TodoCheck.sourceID(for: TaskAlert(id: row.id, source: row.source, kind: kind,
+                                                     session: row.session, message: "Hidden", time: Date()))
+        }
+        let sourceID = TodoCheck.sourceID(for: round)
+        try check(source(.completion) == sourceID && source(.routine) == sourceID && source(.problem) == sourceID &&
+                  source(.decision) == nil && source(.low) == nil && source(.reset) == nil &&
+                  source(.completion, turnID: UUID()) != sourceID, "Manual and automatic turn identity")
+        let result = mounted(TodoCheck(sourceID: sourceID, check: "Review contrast", identifier: "result"),
+                             studio: studio, width: 348)
+        try press("result", in: result)
+        guard let saved = studio.todos.first, saved.title == "Review contrast" else { throw Failure("Store AI check") }
+        try check(saved.projectID == nil && saved.sessionIDs.isEmpty && studio.active == running, "Independent AI check")
+        result.close()
+        try check(studio.setContinuation(first, pinned: true) && studio.focusChoices.first?.item?.id == item.id &&
+                  studio.focusChoices.filter { $0.item?.id == item.id }.count == 1, "Prioritize pinned record once")
+        try check(studio.completeTodo(item.id, done: true) &&
+                  !studio.focusChoices.contains { $0.item?.id == item.id || $0.value == first.task },
+                  "No stale suggestion after completion")
+        print("PASS paw to-do capture, import, completion, undo, privacy, resumption and 33-minute history")
+    }
+
     static func main() throws {
         let args = CommandLine.arguments
         guard args.count == 5, args[1] == "--profile", args[3] == "--library",
@@ -186,12 +337,13 @@ import SwiftUI
         try check(!uiEnglish && AppLanguage().choice == .zhHans, "Chinese preference did not persist")
         let taskDesk = TaskDesk.shared
         taskDesk.attach(studio)
+        try reviewTodos(dir, shot: shot)
         let entry = menu()
         do {
             WaitingGuide.shared.start(studio)
             try shot(entry, "paw-home-zh")
             try check(entry.contentView!.fittingSize.height <= 300, "First screen must fit a compact card")
-            for hidden in ["waiting.open", "alerts.open", "menu.nearby", "menu.brew", "menu.openStudio", "menu.countUp"] {
+            for hidden in ["waiting.open", "alerts.open", "menu.nearby", "menu.brew", "menu.openStudio", "menu.countUp", "menu.todos", "menu.allTodos"] {
                 try check((try? button(hidden, in: entry)) == nil, "Secondary control leaked: " + hidden)
             }
             try press("menu.mute", in: entry)
@@ -442,10 +594,19 @@ import SwiftUI
         waiting.pin()
         try check(taskDesk.round?.check == "test checklist", "Retain check on matching wait")
         waiting.visible = false
-        taskDesk.update(\.check, "first draft")
+        taskDesk.update(\.check, "在手机上检查海报小字")
         try press("task.review", in: entry)
+        try check(studio.todos.isEmpty, "Review alone created a to-do")
+        try press("task.todo", in: entry)
+        guard let waitTodo = studio.todos.first, waitTodo.title == "在手机上检查海报小字", waitTodo.projectID == nil,
+              waitTodo.sessionIDs.isEmpty, taskDesk.round?.checked == false else { throw Failure("Save only check text") }
+        try shot(entry, "todo-ai-zh")
         try press("task.later", in: entry)
-        try check(taskDesk.round?.check == "first draft", "Lost note")
+        try press("task.review", in: entry)
+        try check((try? button("task.todo", in: entry)) == nil && studio.todos.count == 1, "Wait check duplicate")
+        try press("task.later", in: entry)
+        try check(studio.deleteTodo(waitTodo.id), "Clear fixture")
+        try check(taskDesk.round?.check == "在手机上检查海报小字", "Lost note")
         entry.close()
         taskDesk.finish()
         var opened = 0
@@ -821,7 +982,7 @@ import SwiftUI
         try press("guide.back", in: prefs)
         prefs.close()
         let firstProject = studio.selected!
-        try check(studio.create(name: "旅行", cat: "栗子", coat: .honey) && studio.taskChoices.isEmpty, "Task leakage")
+        try check(studio.create(name: "旅行", cat: "栗子", coat: .honey) && studio.focusChoices.isEmpty, "Task leakage")
         try check(studio.updateProject(studio.selected!.id) {
             var preset = StudioPreset()
             preset.seconds = 1800

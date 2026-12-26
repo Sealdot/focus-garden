@@ -21,7 +21,7 @@ struct NearbyReply: Codable {
 
 extension Studio {
     var hasLocalWork: Bool {
-        !data.snapshot.projects.isEmpty || !data.snapshot.sessions.isEmpty || !data.pending.isEmpty || !(data.issues ?? []).isEmpty
+        data.hasRecords || !(data.issues ?? []).isEmpty
     }
 
     func originalPhoneLibrary() -> LocalState? {

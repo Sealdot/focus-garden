@@ -78,6 +78,7 @@
 		7CDD830894971FC26C9C6DC9 /* SyncTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BB8397343BA7D19DB509516 /* SyncTypes.swift */; };
 		7D2445A7A65A17B55EE3388C /* StatusAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98EF15B25F5A05B44C786DEA /* StatusAPI.swift */; };
 		7D25F0025714F6549E0AFFDD /* Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = 925927976641F39F047C2179 /* Language.swift */; };
+		80BCD5AFFF189F15CF6F9AFA /* GardenTodos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 533650E87E9A2DCE77BA8521 /* GardenTodos.swift */; };
 		8634FFF06C4C89B33BB05A53 /* BrewStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D791FAFBBBB5BDAD73FF0D20 /* BrewStyle.swift */; };
 		865FCCB00726D49F6DD37B94 /* Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 384DD3743E906BB9F08C6894 /* Appearance.swift */; };
 		888368DAE85043C6037413DA /* SyncSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1AA4CEB4AF4FCA6D671181C /* SyncSettings.swift */; };
@@ -89,6 +90,7 @@
 		9CD2F908B21E7C03A61C22B8 /* StudioArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = C56696999A26CB9234CED676 /* StudioArt.swift */; };
 		9DB00B3905815F65E07A8A22 /* SyncSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1AA4CEB4AF4FCA6D671181C /* SyncSettings.swift */; };
 		9E1336DBFD6937CE8478E9EF /* LocalWeather.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96288BA64FD362AEAE5F026C /* LocalWeather.swift */; };
+		9EEE9CB393F6874E3F2AE20A /* TodoBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1034C2ADD30CA4E53063B7CD /* TodoBoard.swift */; };
 		9FB90F8F1B0012180F4B0664 /* CompanionScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B5C8520797A6C4814662AC4 /* CompanionScene.swift */; };
 		A0E8D0B489FE06F7CFFD2A59 /* LocalWeather.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96288BA64FD362AEAE5F026C /* LocalWeather.swift */; };
 		A0FD950F4823594DABD901D9 /* TaskCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A457DC6AEA9B5BE7C62182F /* TaskCard.swift */; };
@@ -145,6 +147,7 @@
 		FB90A04F26E3CEDADD6D81CC /* PetEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B525F3C1DC6E05411A31BA0 /* PetEnvironment.swift */; };
 		FBE1E1F04742B42B24362253 /* PetDisplayScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E82C0069061F1978FCC89CE /* PetDisplayScope.swift */; };
 		FD2A5C1364391CF784A2980D /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A3D7C12AA4EDFC0582ED52 /* SyncEngine.swift */; };
+		FDDA3FCC9552A4F5F00D822E /* TodoCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E8641F2E35584290E917E39 /* TodoCheck.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -200,6 +203,7 @@
 		0672A94A3DC955C5229A68EB /* Clock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Clock.swift; sourceTree = "<group>"; };
 		0A643EAF17644D1C7E688221 /* CompanionPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionPreferences.swift; sourceTree = "<group>"; };
 		0B4FFDDF66AF225F7EF7B12A /* MacStartup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacStartup.swift; sourceTree = "<group>"; };
+		1034C2ADD30CA4E53063B7CD /* TodoBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoBoard.swift; sourceTree = "<group>"; };
 		16014F9D40DD60C568820B09 /* MacFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFocus.swift; sourceTree = "<group>"; };
 		1A457DC6AEA9B5BE7C62182F /* TaskCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskCard.swift; sourceTree = "<group>"; };
 		1A988C8A886B124023D01F17 /* WorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceView.swift; sourceTree = "<group>"; };
@@ -224,9 +228,11 @@
 		4ABAC89D8D41344D2D9A8422 /* NearbySync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbySync.swift; sourceTree = "<group>"; };
 		4C73DE16D1E534242EE8A509 /* ProjectSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectSettings.swift; sourceTree = "<group>"; };
 		4E82C0069061F1978FCC89CE /* PetDisplayScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetDisplayScope.swift; sourceTree = "<group>"; };
+		4E8641F2E35584290E917E39 /* TodoCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoCheck.swift; sourceTree = "<group>"; };
 		4ED76D0701CFB0DE7D5EFBBD /* Photos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Photos.swift; sourceTree = "<group>"; };
 		5015B819245F22E084B2802C /* ComputerCare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComputerCare.swift; sourceTree = "<group>"; };
 		523F9FA40BFFDD346808702E /* brew_acceptance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = brew_acceptance.swift; sourceTree = "<group>"; };
+		533650E87E9A2DCE77BA8521 /* GardenTodos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GardenTodos.swift; sourceTree = "<group>"; };
 		562F8CDC8FD397447161AA41 /* GardenMac.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = GardenMac.icon; sourceTree = "<group>"; };
 		62E0BEEDB86037BF6EECEAAA /* PawCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PawCalendar.swift; sourceTree = "<group>"; };
 		670780F3AA2DB59329C055A6 /* NearbyLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyLink.swift; sourceTree = "<group>"; };
@@ -330,6 +336,7 @@
 				852B762A70B2034969A69119 /* DisplayMessages.swift */,
 				A25FD86C0628A399FDF9F5EE /* FocusGuide.swift */,
 				2B5196EA18FF84A3EC8D7C98 /* GardenApp.swift */,
+				533650E87E9A2DCE77BA8521 /* GardenTodos.swift */,
 				CEBDB3430AE0E8940E43AFFB /* InboxCard.swift */,
 				B1D04865FE7C177646A53559 /* Journal.swift */,
 				925927976641F39F047C2179 /* Language.swift */,
@@ -352,6 +359,8 @@
 				E1AA4CEB4AF4FCA6D671181C /* SyncSettings.swift */,
 				1A457DC6AEA9B5BE7C62182F /* TaskCard.swift */,
 				48DF7DEC416E7755D5136BCE /* TaskDesk.swift */,
+				1034C2ADD30CA4E53063B7CD /* TodoBoard.swift */,
+				4E8641F2E35584290E917E39 /* TodoCheck.swift */,
 				E1B05602D1AD365018A9BE71 /* WaitingCard.swift */,
 				D927660895D0A2E09C4BDB1F /* WaitingGuide.swift */,
 				4785182CEE49572F3BB2151A /* WaitingIdeas.swift */,
@@ -644,6 +653,7 @@
 				57368B3D4EB29B47EB702BC8 /* FocusFilter.swift in Sources */,
 				D9039A7FF16733FB32A54925 /* FocusGuide.swift in Sources */,
 				E481E836841B77A8D96800C3 /* GardenApp.swift in Sources */,
+				80BCD5AFFF189F15CF6F9AFA /* GardenTodos.swift in Sources */,
 				DC16DD7B9C46A56ED1AFE1D1 /* InboxCard.swift in Sources */,
 				3C373447D44185EC0F1DEF6C /* Journal.swift in Sources */,
 				FA08B1F1E8CD64A678CEA256 /* Language.swift in Sources */,
@@ -679,6 +689,8 @@
 				102370231ABD27BF7FE44F56 /* SystemProjection.swift in Sources */,
 				A0FD950F4823594DABD901D9 /* TaskCard.swift in Sources */,
 				1B7F800465522917133DB17C /* TaskDesk.swift in Sources */,
+				9EEE9CB393F6874E3F2AE20A /* TodoBoard.swift in Sources */,
+				FDDA3FCC9552A4F5F00D822E /* TodoCheck.swift in Sources */,
 				CB14DBAE1C1C9724105F35E0 /* WaitingCard.swift in Sources */,
 				5397C4ECA3A9D076541A93FF /* WaitingGuide.swift in Sources */,
 				A351AD47904A46D053F342AD /* WaitingIdeas.swift in Sources */,
@@ -798,14 +810,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 26;
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = MacStatus/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.10.1;
+				MARKETING_VERSION = 3.11.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(GARDEN_CLIENT_ID).status";
 				PRODUCT_NAME = GardenStatus;
 				SDKROOT = macosx;
@@ -1019,7 +1031,7 @@
 				CODE_SIGN_ENTITLEMENTS = System/GardenMac.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 26;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
@@ -1030,7 +1042,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.10.1;
+				MARKETING_VERSION = 3.11.0;
 				SDKROOT = macosx;
 			};
 			name = Release;
@@ -1062,7 +1074,7 @@
 				CODE_SIGN_ENTITLEMENTS = System/GardenMac.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 26;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
@@ -1073,7 +1085,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.10.1;
+				MARKETING_VERSION = 3.11.0;
 				SDKROOT = macosx;
 			};
 			name = Debug;
@@ -1181,14 +1193,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 26;
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = MacStatus/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.10.1;
+				MARKETING_VERSION = 3.11.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(GARDEN_CLIENT_ID).status";
 				PRODUCT_NAME = GardenStatus;
 				SDKROOT = macosx;
@@ -1221,7 +1233,7 @@
 				CODE_SIGN_ENTITLEMENTS = System/GardenMac.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 26;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
@@ -1232,7 +1244,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.10.1;
+				MARKETING_VERSION = 3.11.0;
 				SDKROOT = macosx;
 			};
 			name = Acceptance;
@@ -1307,14 +1319,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "";
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 26;
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = MacStatus/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 3.10.1;
+				MARKETING_VERSION = 3.11.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(GARDEN_CLIENT_ID).status";
 				PRODUCT_NAME = GardenStatus;
 				SDKROOT = macosx;

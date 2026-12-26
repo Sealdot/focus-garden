@@ -275,6 +275,9 @@ struct InboxCard: View {
                     Label(check, systemImage: "checklist").font(.callout).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let sourceID = TodoCheck.sourceID(for: note) {
+                    TodoCheck(sourceID: sourceID, check: guide.pins[note.id] ?? "", identifier: "alerts.todo." + sourceID)
+                }
                 HStack {
                     if let id = note.session { target(note.source, id) }
                     Spacer()

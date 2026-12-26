@@ -105,14 +105,14 @@ private struct MenuWindowProbe: NSViewRepresentable {
 }
 
 enum PawPage: String {
-    case home, more, duration, records, desktop, help, settings, preferences, care, quit
+    case home, more, duration, todos, records, desktop, help, settings, preferences, care, quit
 
     var parent: Self {
         switch self {
         case .home, .duration, .more: return .home
         case .preferences, .quit: return .settings
         case .care: return .help
-        case .records, .desktop, .help, .settings: return .more
+        case .todos, .records, .desktop, .help, .settings: return .more
         }
     }
 
@@ -121,6 +121,7 @@ enum PawPage: String {
         case .home: return tr("首页", "Home")
         case .more: return tr("更多", "More")
         case .duration: return tr("本轮时长", "Session duration")
+        case .todos: return tr("我的待办", "My to-dos")
         case .records: return tr("专注记录", "Focus history")
         case .desktop: return tr("桌宠与外观", "Pet & appearance")
         case .help: return tr("提醒与聊天", "Alerts & chat")
@@ -133,6 +134,7 @@ enum PawPage: String {
 }
 
 extension Notification.Name {
+    static let todoBack = Notification.Name("studio.shijing.todoBack")
     static let pawPage = Notification.Name("studio.shijing.pawPage")
 }
 
@@ -309,6 +311,15 @@ struct MenuContent: View {
                 wardrobe(invested: studio.growth.investedSeconds)
             } else if route == .preferences {
                 CompanionPreferences { route = .settings }
+            } else if route == .todos {
+                TodoBoard(pick: { item in
+                    draft.pick(item)
+                    route = .home
+                }, useText: { text in
+                    draft.pick(nil, text: text)
+                    route = .home
+                }, back: { route = returnPage })
+                .id(studio.focusDraftScope)
             } else if route == .home {
                 home
             } else {
@@ -359,6 +370,7 @@ struct MenuContent: View {
         else if desk.showsCard { desk.go(desk.page == .waiting ? .home : .waiting) }
         else if dressing { dressing = false }
         else if route == .home { MenuPresentation.shared.popover?.close() }
+        else if route == .todos { NotificationCenter.default.post(name: .todoBack, object: nil) }
         else if route == .care && care.question.preview != nil { care.question.cancel() }
         else if route == .care && !care.question.answer.isEmpty { care.question.discard() }
         else if route == .records || route == .care { route = returnPage }
@@ -443,7 +455,8 @@ struct MenuContent: View {
                         .accessibilityLabel(tr("完成这一步", "Complete this step"))
                 }.font(.caption)
             }
-            QuickFocus(draft: $draft, scope: studio.focusDraftScope, secondary: hasMessage) { route = .duration }
+            QuickFocus(draft: $draft, scope: studio.focusDraftScope, secondary: hasMessage,
+                       duration: { route = .duration }, todos: { returnPage = .home; route = .todos })
                 .id(studio.focusDraftScope)
         }
         if desk.isWaiting {
@@ -512,6 +525,7 @@ struct MenuContent: View {
     @ViewBuilder private var pages: some View {
         switch route {
         case .more:
+            entry(.todos, "checklist")
             entry(.records, "clock")
             entry(.desktop, "pawprint")
             entry(.help, "bell")
@@ -580,7 +594,7 @@ struct MenuContent: View {
                 Button(tr("退出时景", "Quit Focus Garden")) { NSApp.terminate(nil) }
                     .foregroundStyle(warning).accessibilityIdentifier("quit.confirm")
             }
-        case .preferences, .home:
+        case .preferences, .todos, .home:
             EmptyView()
         }
     }
@@ -597,7 +611,7 @@ struct MenuContent: View {
             Text(tr("累计 ", "Total · ") + uiDuration(studio.growth.investedSeconds)).font(.callout).foregroundStyle(muted)
         }
         if let project = studio.selected { Divider(); Text(project.name).font(.headline).lineLimit(1) }
-        if let previous = studio.records.first, previous.projectID == studio.selected?.id {
+        if let previous = studio.records.first(where: { $0.projectID == studio.selected?.id }) {
             Text((previous.task.isEmpty ? tr("上次专注", "Last focus") : previous.task) + " · " + uiDuration(previous.invested))
                 .lineLimit(2).font(.callout)
             OutcomeButtons(record: previous).id(previous.id)
@@ -638,7 +652,7 @@ struct MenuContent: View {
             Text(verbatim: clockText(session.displaySeconds(at: studio.now)))
                 .font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit()
         }.padding(10).background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-        RunningTask(session: session).id(session.id)
+        RunningTask(session: session, capture: $draft.capture).id(session.id)
         FocusActions(session: session, scope: "menu").id(session.id)
         if remaining == 0, let message = studio.presentedNotice {
             Text(uiMessage(message)).lineLimit(2).font(.caption).foregroundStyle(warning).help(uiMessage(message))

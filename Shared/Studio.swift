@@ -203,8 +203,7 @@ final class Studio: ObservableObject {
 
     var saveStatus: SaveStatus {
         let pending = data.pending.count
-        let hasRecords = !data.snapshot.projects.isEmpty || !data.snapshot.sessions.isEmpty || pending > 0
-        let local = hasRecords && hasSavedLocally ? "已存本机" : "本机无记录"
+        let local = data.hasRecords && hasSavedLocally ? "已存本机" : "本机无记录"
         let queue = "待同步的更改 \(pending) 项。"
         if storageError != nil || !retainedProgress.isEmpty {
             if !storageReady {
@@ -364,8 +363,10 @@ final class Studio: ObservableObject {
             return false
         }
     }
-    @discardableResult func commit(_ proposed: Change, recent: String? = nil, archiving issues: [SyncIssue] = []) -> Bool {
+    @discardableResult func commit(_ proposed: Change, recent: String? = nil, archiving issues: [SyncIssue] = [],
+                                   prepare: (inout LocalState) -> Void = { _ in }) -> Bool {
         var next = data
+        prepare(&next)
         var op = proposed
         if let p = op.project { op.baseProject = next.snapshot.projects.first { $0.id == p.id } }
         if let s = op.session { op.baseSession = next.snapshot.sessions.first { $0.id == s.id } }
@@ -391,12 +392,19 @@ final class Studio: ObservableObject {
         save(next)
     }
     @discardableResult func start(projectID: String, task: String, tags: [String], duration: Int, countUp: Bool = false) -> Bool {
-        guard active == nil, (1...86400).contains(duration), projects.contains(where: { $0.id == projectID }) else { return false }
-        var session = FocusSession(projectID: projectID, task: task.trimmed, tags: tags,
+        guard let project = projects.first(where: { $0.id == projectID }) else { return false }
+        return startSession(in: project, task: task, tags: tags, duration: duration, countUp: countUp)
+    }
+
+    /// Stage local links and a possible first project in the same write as the timer.
+    func startSession(in project: Project, task: String, tags: [String], duration: Int, countUp: Bool,
+                      prepare: (inout LocalState, FocusSession) -> Void = { _, _ in }) -> Bool {
+        guard active == nil, (1...FocusSession.limit).contains(duration) else { return false }
+        var session = FocusSession(projectID: project.id, task: task.trimmed, tags: tags,
                                    duration: countUp ? FocusSession.limit : duration, started: now)
         session.countUp = countUp ? true : nil
-        if let p = projects.first(where: { $0.id == projectID }) { session.scene = captureScene(for: p) }
-        let saved = commit(Change(session: session), recent: projectID)
+        session.scene = captureScene(for: project)
+        let saved = commit(Change(session: session), recent: project.id) { prepare(&$0, session) }
         #if os(macOS)
         if saved && paws.current.seconds == 0 { firstFocus = (session.id, Date()) }
         #endif

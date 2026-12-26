@@ -139,17 +139,25 @@ import AppKit
             laptop.records.first?.note == "finished offline" && mobile.data.pending.isEmpty
         }
         try check(laptop.records.count == 1 && laptop.records.first?.id == id && mobile.records.count == 1, "same session, no duplicates")
-        try check(laptop.quickStart(task: "count up across devices", countUp: true), "start count-up on Mac")
+        guard let todo = laptop.addTodo("Mac checklist", nextStep: "Private step", sourceID: "local-only") else {
+            throw Failure(message: "create local to-do while paired")
+        }
+        try check(laptop.sharesFocusRecords && laptop.startTodo(todo.id, seconds: 1500, countUp: true, includeTitle: false),
+                  "start a linked count-up on Mac")
         await mobile.sync()
         try check(mobile.active?.stopwatch == true, "count-up reaches iPhone")
         guard let running = mobile.active else { throw Failure(message:"count-up missing") }
         try check(abs(running.displaySeconds(at: mobile.now) - (laptop.active?.displaySeconds(at: laptop.now) ?? -100)) <= 2 &&
                   running.displaySeconds(at: mobile.now) < 60, "count-up clock within two seconds, not 24 h countdown")
+        try check(running.task.isEmpty && mobile.todos.isEmpty && mobile.todo(forSession: running.id) == nil,
+                  "only the anonymous timer reaches the paired library")
         try check(mobile.pause(running.id), "pause count-up on phone")
         await mobile.sync()
         try check(laptop.active?.phase == .paused && mobile.finish(running.id), "count-up pause synced and saved")
         await mobile.sync()
         try check(laptop.active == nil && laptop.records.count == 2, "count-up saved on both devices")
+        try check(laptop.todoSessions(todo).map(\.id) == [running.id] && laptop.openTodos.first?.nextStep == todo.nextStep &&
+                  mobile.todos.isEmpty, "remote finish preserves the local link and leaves the to-do open")
         let a = laptop.data.nearby!
         laptop.nearby.forget()
         try check(laptop.data.nearby == nil && (try? laptop.secrets.read(a.key)) == nil && laptop.records.count == 2,

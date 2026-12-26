@@ -157,6 +157,22 @@ struct Change: Codable, Equatable {
     var baseSession: FocusSession?
     var key: String { project?.id ?? session!.id }
 }
+
+#if os(macOS)
+/// Local to one library. The link points to a session, never the other way round.
+struct GardenTodo: Identifiable, Equatable, Codable {
+    var id = UUID().uuidString
+    var title: String
+    var nextStep = ""
+    var projectID: String?
+    var sessionIDs: [String] = []
+    var completedAt: Double?
+    var createdAt: Double
+    var updatedAt: Double
+    var sourceID: String?
+}
+#endif
+
 struct LocalState: Codable {
     var snapshot = Snapshot()
     var pending: [Change] = []
@@ -175,6 +191,16 @@ struct LocalState: Codable {
     var clockEvents: [ClockEvent]?
     var needsClockCalibration: Bool?
     var revokedCredential: RevokedCredential?
+    #if os(macOS)
+    var todos: [GardenTodo]?
+    #endif
+
+    var hasRecords: Bool {
+        #if os(macOS)
+        if todos?.isEmpty == false { return true }
+        #endif
+        return !snapshot.projects.isEmpty || !snapshot.sessions.isEmpty || !pending.isEmpty
+    }
 }
 
 struct RevokedCredential: Codable, Equatable {
