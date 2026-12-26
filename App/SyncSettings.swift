@@ -77,7 +77,7 @@ struct SaveStatusButton: View {
         #endif
         Button(action: action) {
             #if os(iOS)
-            HStack(spacing: 5) {
+            HStack(spacing: GardenSpace.label) {
                 Image(systemName: phone.symbol)
                     .font(.system(size: 18, weight: .medium))
                     .overlay(alignment: .topTrailing) {
@@ -90,21 +90,21 @@ struct SaveStatusButton: View {
                         }
                     }
                 if phone.warning || (!compact && localOnly) {
-                    Text(label).font(.caption.weight(phone.warning ? .bold : .medium))
+                    Text(label).font(.gardenMeta.weight(phone.warning ? .bold : .medium))
                         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
             }
             .lineLimit(1).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             #else
             VStack(alignment: .leading, spacing: 1) {
-                Label(label, systemImage: localOnly ? "laptopcomputer" : status.icon).font(.caption.weight(.medium))
+                Label(label, systemImage: localOnly ? "laptopcomputer" : status.icon).font(.gardenMeta.weight(.medium))
                 if localOnly && studio.hasLocalWork {
-                    Text(status.uiTitle).font(.caption2)
+                    Text(status.uiTitle).font(.gardenMeta)
                 } else if showQueue {
-                    Text(uiQueue(studio.data.pending.count)).font(.caption2)
+                    Text(uiQueue(studio.data.pending.count)).font(.gardenMeta)
                 }
             }.multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 7)
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, GardenSpace.related)
                 .frame(minHeight: 44)
             #endif
         }
@@ -136,6 +136,7 @@ struct SyncSettings: View {
     @ObservedObject var language = AppLanguage.shared
     @EnvironmentObject var studio: Studio
     @State var address: String
+    @State var showManual = false
     @State private var code = ""
     @State private var attachCurrent = true
     @State private var busy = false
@@ -150,7 +151,7 @@ struct SyncSettings: View {
         if let draft = retryRecord {
             VStack(alignment: .leading, spacing: 0) {
                 Button { retryRecord = nil } label: { Label(tr("返回同步与资料库", "Back to sync and library"), systemImage: "chevron.left") }
-                    .buttonStyle(.plain).padding(.horizontal, 24).frame(minHeight: 44)
+                    .buttonStyle(.plain).padding(.horizontal, GardenSurface.standard.pageInset).frame(minHeight: 44)
                 RecordForm(id: draft.id, startEditing: true)
             }.background(Color.paper)
         } else {
@@ -159,11 +160,16 @@ struct SyncSettings: View {
     }
 
     private var manualConnection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             StudioField(label: tr("服务地址", "Server URL"), prompt: tr("https://… 或本机地址", "HTTPS or local URL"), value: $address)
-            SecureField(tr("一次性配对码", "One-time pairing code"), text: $code).textFieldStyle(.roundedBorder)
+            VStack(alignment: .leading, spacing: GardenSpace.label) {
+                let label = tr("一次性配对码", "One-time pairing code")
+                Text(label).font(.gardenMeta.weight(.medium)).foregroundStyle(Color.muted).accessibilityHidden(true)
+                SecureField(label, text: $code, prompt: Text(tr("输入配对码", "Enter code")).foregroundColor(.muted))
+                    .gardenField()
+            }
             Toggle(tr("接入本机资料或已迁移的同一资料库", "Use local data or its migrated library"), isOn: $attachCurrent)
-            Text(tr("打开不同资料库时关闭此项。原工作区可随时切回。", "Turn this off to open a different library. You can switch back anytime.")).font(.caption)
+            Text(tr("打开不同资料库时关闭此项。原工作区可随时切回。", "Turn this off to open a different library. You can switch back anytime.")).font(.gardenMeta)
             Button(busy ? tr("正在核对资料库…", "Checking library…") : tr("配对并使用此资料库", "Pair and open library")) {
                 busy = true
                 Task {
@@ -174,7 +180,7 @@ struct SyncSettings: View {
                     } catch { message = error.localizedDescription }
                 }
             }.buttonStyle(ActionStyle()).disabled(code.trimmed.isEmpty || busy)
-        }.padding(.top, 12)
+        }.padding(.top, GardenSpace.group)
     }
 
     private var settings: some View {
@@ -189,7 +195,7 @@ struct SyncSettings: View {
             let paired = studio.data.nearby != nil
             let online = studio.nearbyPhase == .online
             #endif
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: GardenSpace.related) {
                 #if os(iOS)
                 if status.kind == .offline {
                     Label {
@@ -200,25 +206,25 @@ struct SyncSettings: View {
                         }
                     } icon: {
                         Image(systemName: "iphone")
-                    }.font(.headline).accessibilityLabel(phone.localSave)
+                    }.font(.gardenSection).accessibilityLabel(phone.localSave)
                         .accessibilityIdentifier("sync.localSave")
                     Text(phone.header + "，恢复连接后会继续同步。")
-                        .font(.callout).foregroundStyle(Color.muted)
+                        .font(.gardenDetail).foregroundStyle(Color.muted)
                         .accessibilityIdentifier("sync.offline")
                 } else {
-                    Label(phone.connectedMac ? phone.header : status.uiTitle, systemImage: status.icon).font(.headline)
+                    Label(phone.connectedMac ? phone.header : status.uiTitle, systemImage: status.icon).font(.gardenSection)
                     Text(status.kind == .unpaired ? "连接后可在另一台设备继续。" : status.uiDetail)
-                        .font(.callout).foregroundStyle(Color.muted)
+                        .font(.gardenDetail).foregroundStyle(Color.muted)
                 }
                 #else
-                Label(status.uiTitle, systemImage: status.icon).font(.headline)
-                Text(status.uiDetail).font(.callout).foregroundStyle(Color.muted)
+                Label(status.uiTitle, systemImage: status.icon).font(.gardenSection)
+                Text(status.uiDetail).font(.gardenDetail).foregroundStyle(Color.muted)
                 #endif
             }
             if status.kind == .writeFailed {
-                if let error = studio.storageError { Text(uiMessage(error)).font(.caption).textSelection(.enabled) }
+                if let error = studio.storageError { Text(uiMessage(error)).font(.gardenMeta).textSelection(.enabled) }
                 ForEach(studio.retainedProgress) { draft in
-                    Text(tr("未保存的进展", "Unsaved update")).font(.caption)
+                    Text(tr("未保存的进展", "Unsaved update")).font(.gardenMeta)
                     Text(draft.text).textSelection(.enabled)
                     if studio.records.contains(where: { $0.id == draft.id }) {
                         Button(tr("打开记录重试", "Reopen record to retry")) { retryRecord = draft }
@@ -243,14 +249,14 @@ struct SyncSettings: View {
                 NearbyPanel(connected: paired, live: online).disabled(busy)
             }
             if !paired {
-                DisclosureGroup(tr("高级设置 · 手动连接服务器", "Advanced · Connect to a server")) {
+                DisclosureGroup(tr("高级设置 · 手动连接服务器", "Advanced · Connect to a server"), isExpanded: $showManual) {
                     manualConnection
                 }
             }
-            if let id = studio.data.identity { Text("\(id.environment) · \(id.accountID) · \(id.libraryID)").font(.caption).textSelection(.enabled) }
-            if let warning = studio.clockWarning { Text(uiMessage(warning)).font(.caption) }
-            if let date = studio.data.lastSyncedAt { Text(tr("最近确认 ", "Last confirmed ") + Date(timeIntervalSince1970: date).formatted(.dateTime.year().month().day().hour().minute().locale(language.locale))).font(.caption) }
-            if !message.isEmpty { Text(uiMessage(message)).font(.callout).textSelection(.enabled) }
+            if let id = studio.data.identity { Text("\(id.environment) · \(id.accountID) · \(id.libraryID)").font(.gardenMeta).textSelection(.enabled) }
+            if let warning = studio.clockWarning { Text(uiMessage(warning)).font(.gardenMeta) }
+            if let date = studio.data.lastSyncedAt { Text(tr("最近确认 ", "Last confirmed ") + Date(timeIntervalSince1970: date).formatted(.dateTime.year().month().day().hour().minute().locale(language.locale))).font(.gardenMeta) }
+            if !message.isEmpty { Text(uiMessage(message)).font(.gardenDetail).textSelection(.enabled) }
             ForEach(studio.data.nearby == nil ? studio.archivedStates() : [], id: \.spaceID) { archived in
                 let original = archived.spaceID != nil && archived.spaceID == studio.data.priorPhoneSpaceID
                 let name = original ? tr("本机资料（配对前）", "Local library before pairing")
@@ -267,7 +273,7 @@ struct SyncSettings: View {
                     Button { chosen = issue } label: {
                         VStack(alignment: .leading) {
                             Text(issue.latest?.session?.task ?? issue.latest?.project?.name ?? tr("保存的操作", "Saved change"))
-                            Text((issue.decision.map(uiDecision) ?? tr("需要处理", "Review needed")) + " · " + uiMessage(issue.reason)).font(.caption)
+                            Text((issue.decision.map(uiDecision) ?? tr("需要处理", "Review needed")) + " · " + uiMessage(issue.reason)).font(.gardenMeta)
                         }
                     }
                 }
@@ -285,7 +291,7 @@ struct SyncSettings: View {
     }
 }
 
-private struct IssueForm: View {
+struct IssueForm: View {
     @ObservedObject var language = AppLanguage.shared
     @EnvironmentObject var studio: Studio
     @Environment(\.dismiss) var dismiss
@@ -294,33 +300,33 @@ private struct IssueForm: View {
     @State private var loaded = false
     var body: some View {
         FormPanel(title: tr("恢复本机输入", "Review local edits")) {
-            Text(uiMessage(issue.reason)).font(.caption)
+            Text(uiMessage(issue.reason)).font(.gardenMeta)
             if let s = issue.remoteSession {
                 Text(tr("远端任务 · ", "Remote task · ") + s.task)
                 Text(tr("远端进展 · ", "Remote update · ") + s.note).textSelection(.enabled)
             }
             if let remote = issue.remoteProject {
-                Text(tr("另一端项目 v\(remote.version) · ", "Remote project v\(remote.version) · ") + remote.name).font(.headline)
+                Text(tr("另一端项目 v\(remote.version) · ", "Remote project v\(remote.version) · ") + remote.name).font(.gardenSection)
                 if let local = issue.latest?.project {
                     ForEach(PreferenceField.allCases, id: \.self) { field in
                         if field.value(in: local) != field.value(in: remote) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(field.uiTitle).font(.subheadline.bold())
+                            VStack(alignment: .leading, spacing: GardenSpace.label) {
+                                Text(field.uiTitle).font(.gardenDetail.weight(.semibold))
                                 if let original = issue.operations.first?.baseProject {
                                     Text(tr("编辑前 · ", "Original · ") + field.uiDisplay(field.value(in: original)))
                                 }
                                 Text(tr("本机 · ", "This device · ") + field.uiDisplay(field.value(in: local)))
                                 Text(tr("另一端 · ", "Other device · ") + field.uiDisplay(field.value(in: remote)))
-                            }.font(.callout).textSelection(.enabled)
+                            }.font(.gardenDetail).textSelection(.enabled)
                         }
                     }
                 }
-                if let decision = issue.decision { Text(uiDecision(decision)).font(.callout.weight(.medium)) }
+                if let decision = issue.decision { Text(uiDecision(decision)).font(.gardenDetail.weight(.medium)) }
             }
             ForEach(issue.operations, id: \.id) { op in
                 DisclosureGroup(tr("本机 v\(op.project?.version ?? op.session?.version ?? 0) · ", "Local v\(op.project?.version ?? op.session?.version ?? 0) · ") + (op.session?.note ?? op.project?.name ?? "")) {
                     if let raw = try? JSONEncoder().encode(op) {
-                        Text(String(decoding: raw, as: UTF8.self)).font(.caption).textSelection(.enabled)
+                        Text(String(decoding: raw, as: UTF8.self)).font(.gardenMeta).textSelection(.enabled)
                     }
                 }
             }
@@ -335,7 +341,7 @@ private struct IssueForm: View {
                 }
                 Button(tr("保留为独立历史，不重复计时", "Archive separately without adding time")) {
                     if studio.resolveIssue(issue.id, keepLocal:false) { dismiss() }
-                }
+                }.buttonStyle(ActionStyle(secondary: true))
             }
         }.environment(\.locale, language.locale)
         .onAppear {

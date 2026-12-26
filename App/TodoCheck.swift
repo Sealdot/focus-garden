@@ -15,7 +15,7 @@ struct TodoCheck: View {
     @State private var failed = false
     @FocusState private var focused: Bool
 
-    private var accent: Color { scheme == .dark ? Color(hex: 0xB2DEC0) : .moss }
+    private var accent: Color { GardenPalette(scheme).accent }
 
     // Match LocalTurn.id and WaitingGuide.pins without putting a session link,
     // turn ID, project or message into the local record.
@@ -43,16 +43,16 @@ struct TodoCheck: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
             if let todo = studio.todos.first(where: { $0.sourceID == sourceID }) {
                 Label(todo.completedAt == nil ? tr("已加入待办", "Added to My to-dos") : tr("待办已完成", "To-do completed"),
                       systemImage: "checkmark.circle")
                     .foregroundStyle(accent).accessibilityIdentifier(identifier + ".saved")
             } else {
                 if editing {
-                    HStack(spacing: 8) {
-                        TextField(tr("写下待办", "To-do title"), text: $draft)
-                            .textFieldStyle(.roundedBorder).focused($focused)
+                    HStack(spacing: GardenSpace.related) {
+                        GardenTextField(tr("写下待办", "To-do title"), text: $draft)
+                            .gardenField().focused($focused)
                             .onAppear { focused = true }
                             .onSubmit { save(draft) }
                             .onExitCommand(perform: cancel)
@@ -76,11 +76,11 @@ struct TodoCheck: View {
                 }
                 if failed {
                     Text(tr("待办未保存，请重试。", "Couldn’t save this to-do. Try again."))
-                        .foregroundStyle(scheme == .dark ? Color(hex: 0xFFBD98) : .terra)
+                        .foregroundStyle(GardenPalette(scheme).warning)
                         .accessibilityIdentifier(identifier + ".error")
                 }
             }
-        }.font(.callout)
+        }.font(.gardenDetail)
             .onChange(of: studio.systemLibraryID) { _, _ in cancel() }
             .onChange(of: sourceID) { _, _ in cancel() }
     }

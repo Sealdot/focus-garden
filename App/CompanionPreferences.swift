@@ -43,7 +43,7 @@ struct CompanionPreferences: View {
         PawList {
             HStack {
                 Text(tr("默认时长", "Default"))
-                TextField("1–1440", text: $minutes).textFieldStyle(.roundedBorder).frame(width: 72)
+                GardenTextField("1–1440", text: $minutes).gardenField().frame(width: 72)
                 Text(tr("分钟", "min"))
                 Spacer()
                 Button(tr("保存", "Save")) {
@@ -51,12 +51,12 @@ struct CompanionPreferences: View {
                         error = !studio.savePersonalTime(n * 60)
                         if !error { close() }
                     }
-                }.buttonStyle(.bordered).disabled(!(1...1440).contains(Int(minutes.trimmed) ?? 0))
+                }.buttonStyle(ActionStyle(secondary: true, compact: true)).disabled(!(1...1440).contains(Int(minutes.trimmed) ?? 0))
             }
             if error { Text(tr("保存失败，请重试", "Could not save. Try again.")).foregroundStyle(Color.terra) }
             if let n = studio.selected?.preset?.seconds {
                 Text(tr("当前项目优先使用 ", "This project's override · ") + uiDuration(n))
-                    .foregroundStyle(.secondary).font(.caption)
+                    .foregroundStyle(.secondary).font(.gardenMeta)
             }
             Toggle(tr("点杯子时显示任务", "Show task on cup tap"), isOn: $guide.options.showGoal)
             Divider()
@@ -64,7 +64,7 @@ struct CompanionPreferences: View {
                 HStack {
                     Label(tr("环境感知", "Environment"), systemImage: "headphones")
                     Spacer()
-                    Text(tr("听歌与会议", "Music & calls")).foregroundStyle(scheme == .dark ? Color(hex: 0xBDCCBF) : .muted)
+                    Text(tr("听歌与会议", "Music & calls")).foregroundStyle(GardenPalette(scheme).muted)
                     Image(systemName: "chevron.right")
                 }.contentShape(Rectangle())
             }
@@ -73,9 +73,9 @@ struct CompanionPreferences: View {
                 HStack {
                     Label(tr("显示范围", "Display scope"), systemImage: "display")
                     Spacer()
-                    Text(pet.displayScope.title).foregroundStyle(scheme == .dark ? Color(hex: 0xBDCCBF) : .muted)
+                    Text(pet.displayScope.title).foregroundStyle(GardenPalette(scheme).muted)
                     Image(systemName: showScope ? "chevron.down" : "chevron.right")
-                }.frame(minHeight: 24).contentShape(Rectangle())
+                }.frame(minHeight: 28).contentShape(Rectangle())
             }.accessibilityIdentifier("preferences.display")
             if showScope { PetScopeSettings() }
             Divider()
@@ -101,7 +101,7 @@ struct CompanionPreferences: View {
                 Text(guide.options.applications.isEmpty
                      ? tr("请从正在运行的应用中选择。", "Choose from running apps.")
                      : guide.options.applications.values.sorted().joined(separator: " · "))
-                    .lineLimit(2).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2).font(.gardenMeta).foregroundStyle(.secondary)
                 Button { websites = true } label: {
                     HStack {
                         Label(tr("网站与本机判断", "Website rules"), systemImage: "globe")
@@ -128,7 +128,7 @@ struct CompanionPreferences: View {
             Divider()
             Text(tr("每轮最多提醒一次。只在本机判断，不记录使用轨迹。",
                     "At most once per session. Checked locally with no activity log."))
-                .font(.callout).foregroundStyle(scheme == .dark ? Color(hex: 0xBDCCBF) : .muted)
+                .font(.gardenDetail).foregroundStyle(GardenPalette(scheme).muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .toggleStyle(.switch).controlSize(.small)
@@ -183,7 +183,7 @@ struct AwarenessSettings: View {
             } else if companion.environment == .meeting {
                 Button(companion.meetingOverrideTitle) {
                     companion.setShowDuringMeeting(!companion.showDuringMeeting)
-                }.buttonStyle(.bordered)
+                }.buttonStyle(ActionStyle(secondary: true, compact: true))
             }
             hint(tr("只在本机判断应用的音频活动。不录音，不读歌名或网页，不保存活动记录。",
                     "Audio activity is checked on this Mac. No recording, track titles, web pages or activity history."))
@@ -192,8 +192,8 @@ struct AwarenessSettings: View {
     }
 
     private func hint(_ text: String) -> some View {
-        Text(text).font(.caption)
-            .foregroundStyle(scheme == .dark ? Color(hex: 0xBDCCBF) : .muted)
+        Text(text).font(.gardenMeta)
+            .foregroundStyle(GardenPalette(scheme).muted)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -222,7 +222,7 @@ struct AwarenessSettings: View {
                 Spacer()
                 Text(selected.wrappedValue.values.sorted().joined(separator: " · "))
                     .foregroundStyle(.secondary).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption)
+                Image(systemName: "chevron.down").font(.gardenMeta)
             }
         }
         .menuIndicator(.hidden)
@@ -234,20 +234,20 @@ private struct PetScopeSettings: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let tint = scheme == .dark ? Color(hex: 0xB2DEC0) : .moss
-        VStack(alignment: .leading, spacing: 5) {
+        let tint = GardenPalette(scheme).accent
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
             ForEach(PetDisplayScope.allCases) { scope in
                 let selected = scope == companion.displayScope
                 Button { companion.setDisplayScope(scope) } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: GardenSpace.related) {
                         Image(systemName: scope.symbol).frame(width: 16)
                         Text(scope.title)
                         Spacer()
                         if selected { Image(systemName: "checkmark.circle.fill") }
                     }
-                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .padding(.horizontal, GardenSpace.related).padding(.vertical, GardenSpace.label)
                     .foregroundStyle(selected ? tint : Color.primary)
-                    .background(tint.opacity(selected ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 6))
+                    .background(tint.opacity(selected ? 0.12 : 0), in: RoundedRectangle(cornerRadius: GardenRadius.small))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -257,7 +257,7 @@ private struct PetScopeSettings: View {
                 .help(scope.detail)
             }
             Text(companion.displayScope.detail)
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.gardenMeta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

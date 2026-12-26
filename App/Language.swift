@@ -75,7 +75,7 @@ struct LanguagePicker: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Image(systemName: "globe").font(.system(size: 15)).frame(width: 26, height: 26)
+            Image(systemName: "globe").font(.system(size: 15)).frame(width: 28, height: 28).contentShape(Rectangle())
                 .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()

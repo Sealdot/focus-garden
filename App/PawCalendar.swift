@@ -5,14 +5,14 @@ struct PawMarks: View {
     let day: PawDay
     let tint: Color
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: GardenSpace.related) {
             ForEach(0..<4, id: \.self) { index in
                 Image(systemName: day.prints > index ? "pawprint.fill" : "pawprint")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(day.prints >= 4 ? Color(hex: 0xBC782C) : tint)
                     .opacity(day.prints > index ? 1 : 0.36)
             }
-            if day.prints > 4 { Text("+\(day.prints - 4)").font(.caption.bold()).foregroundStyle(tint) }
+            if day.prints > 4 { Text("+\(day.prints - 4)").font(.gardenMeta.weight(.semibold)).foregroundStyle(tint) }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(day.countText)
         .help(day.countText)
@@ -42,8 +42,8 @@ struct PawCalendar: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .top, spacing: 20) {
+            VStack(alignment: .leading, spacing: GardenSpace.section) {
+                HStack(alignment: .top, spacing: GardenSpace.page) {
                     monthGrid.frame(maxWidth: .infinity)
                     detail.frame(maxWidth: .infinity)
                 }
@@ -68,23 +68,23 @@ struct PawCalendar: View {
         let first = (calendar.component(.weekday, from: month) + 5) % 7
         let length = calendar.range(of: .day, in: .month, for: month)?.count ?? 0
         let names = uiEnglish ? ["M","T","W","T","F","S","S"] : ["一","二","三","四","五","六","日"]
-        return VStack(spacing: 9) {
-            HStack(spacing: 5) {
-                Text(label(month, "yyyy 年 M 月", "MMMM yyyy")).font(.system(size: 16, weight: .semibold, design: .serif))
+        return VStack(spacing: GardenSpace.related) {
+            HStack(spacing: GardenSpace.label) {
+                Text(label(month, "yyyy 年 M 月", "MMMM yyyy")).font(.gardenSection)
                     .lineLimit(1).minimumScaleFactor(0.72)
                 Spacer(minLength: 0)
-                Button { move(-1) } label: { Image(systemName: "chevron.left").frame(width: 22, height: 26) }
+                Button { move(-1) } label: { Image(systemName: "chevron.left").frame(width: 28, height: 28).contentShape(Rectangle()) }
                     .accessibilityLabel(tr("上个月", "Previous month")).accessibilityIdentifier("paws.previous")
-                Button(tr("今天", "Today")) { selection = nil }.foregroundStyle(Color.moss).font(.callout.bold())
-                    .accessibilityIdentifier("paws.today")
-                Button { move(1) } label: { Image(systemName: "chevron.right").frame(width: 22, height: 26) }
+                Button(tr("今天", "Today")) { selection = nil }.foregroundStyle(Color.moss).font(.gardenDetail.weight(.semibold))
+                    .frame(minHeight: 28).contentShape(Rectangle()).accessibilityIdentifier("paws.today")
+                Button { move(1) } label: { Image(systemName: "chevron.right").frame(width: 28, height: 28).contentShape(Rectangle()) }
                     .disabled(calendar.isDate(month, equalTo: book.today, toGranularity: .month))
                     .accessibilityLabel(tr("下个月", "Next month")).accessibilityIdentifier("paws.next")
             }
             Grid(horizontalSpacing: 1, verticalSpacing: 3) {
                 GridRow {
                     ForEach(0..<7, id: \.self) { i in
-                        Text(names[i]).font(.caption.weight(.medium)).foregroundStyle(Color.muted).frame(maxWidth: .infinity)
+                        Text(names[i]).font(.gardenMeta.weight(.medium)).foregroundStyle(Color.muted).frame(maxWidth: .infinity)
                     }
                 }
                 ForEach(0..<((first + length + 6) / 7), id: \.self) { row in
@@ -101,7 +101,7 @@ struct PawCalendar: View {
                 }
             }
             Text(tr("每 25 分钟一枚爪印 · 圆点表示不足一枚", "A dot marks less than 25 minutes"))
-                .font(.caption).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.8)
+                .font(.gardenMeta).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 
@@ -116,7 +116,7 @@ struct PawCalendar: View {
                 HStack(spacing: 2) {
                     if record.prints > 0 {
                         Image(systemName: "pawprint.fill").font(.system(size: 9))
-                        Text(verbatim: String(record.prints)).font(.system(size: 9, weight: .bold))
+                        Text(verbatim: String(record.prints)).font(.gardenMeta.weight(.semibold))
                     } else if record.seconds > 0 {
                         Circle().frame(width: 4, height: 4)
                     } else { Color.clear.frame(width: 1, height: 1) }
@@ -124,7 +124,7 @@ struct PawCalendar: View {
             }
             .foregroundStyle(ink).frame(maxWidth: .infinity).frame(height: 35)
             .background(isSelected ? Color.moss : Color.moss.opacity(record.seconds > 0 ? 0.10 : 0),
-                        in: RoundedRectangle(cornerRadius: 8))
+                        in: RoundedRectangle(cornerRadius: GardenRadius.small))
             .contentShape(Rectangle())
         }
         .disabled(date > book.today)
@@ -139,14 +139,14 @@ struct PawCalendar: View {
         let art = BrewFrame(coat: style.coat ?? studio.personalProject?.coat ?? .honey, pose: .waiting,
                             growth: Studio.growthStage(invested: invested), cup: style.cup, charm: style.equipped(invested: invested),
                             dailyStage: day.stage, decor: style.unlocked(invested))
-        return VStack(alignment: .leading, spacing: 9) {
+        return VStack(alignment: .leading, spacing: GardenSpace.related) {
             HStack {
-                Text(label(selected, "M 月 d 日 EEEE", "EEE, MMM d")).font(.callout.weight(.semibold))
+                Text(label(selected, "M 月 d 日 EEEE", "EEE, MMM d")).font(.gardenDetail.weight(.semibold))
                 Spacer()
                 PawMarks(day: day, tint: .moss)
             }
             HStack(alignment: .bottom, spacing: 0) {
-                Text(day.duration).font(.system(size: 22, weight: .bold, design: .rounded))
+                Text(day.duration).font(.gardenTitle.monospacedDigit())
                     .lineLimit(1).minimumScaleFactor(0.65).padding(.bottom, 4)
                 Spacer(minLength: 0)
                 Canvas { context, size in
@@ -155,27 +155,27 @@ struct PawCalendar: View {
             }
             Divider()
             if day.entries.isEmpty {
-                Text(tr("这天还没有专注记录", "No focus saved for this day.")).font(.callout).foregroundStyle(Color.muted)
+                Text(tr("这天还没有专注记录", "No focus saved for this day.")).font(.gardenDetail).foregroundStyle(Color.muted)
             } else {
                 ForEach(day.entries.sorted { $0.session.started > $1.session.started }) { entry in
                     Button { edit(entry.id) } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: GardenSpace.related) {
                             Text(entry.session.task.isEmpty ? tr("自由专注", "Free focus") : entry.session.task)
                                 .lineLimit(1).help(entry.session.task)
                             Spacer(minLength: 2)
                             if let outcome = entry.session.outcome {
-                                Text(outcome.title).font(.caption.weight(.medium)).fixedSize()
+                                Text(outcome.title).font(.gardenMeta.weight(.medium)).fixedSize()
                                     .foregroundStyle(outcome == .interrupted ? Color.terra : Color.moss)
                             }
                             Text(uiDuration(entry.seconds)).fixedSize().monospacedDigit().foregroundStyle(Color.muted)
-                            Image(systemName: "chevron.right").font(.caption2)
-                        }.font(.callout).padding(.vertical, 3).contentShape(Rectangle())
+                            Image(systemName: "chevron.right").font(.gardenMeta)
+                        }.font(.gardenDetail).padding(.vertical, 3).contentShape(Rectangle())
                     }.accessibilityIdentifier("paws.entry." + entry.id)
                 }
             }
         }
         .padding(14).frame(maxWidth: .infinity, minHeight: 196, alignment: .topLeading)
-        .background(Color.moss.opacity(0.065), in: RoundedRectangle(cornerRadius: 14))
+        .background(Color.moss.opacity(0.065), in: RoundedRectangle(cornerRadius: GardenRadius.card))
     }
 
     private var weekly: some View {
@@ -186,25 +186,25 @@ struct PawCalendar: View {
         let total = PawDay(seconds: stats.seconds).duration
         let daysText = stats.days == 1 ? "1 day" : "\(stats.days) days"
         let printsText = stats.prints == 1 ? "1 print" : "\(stats.prints) prints"
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: GardenSpace.group) {
             HStack {
-                Text(tr("陪伴周报", "Our week")).font(.headline)
-                Text(range).font(.caption).foregroundStyle(Color.muted)
+                Text(tr("陪伴周报", "Our week")).font(.gardenSection)
+                Text(range).font(.gardenMeta).foregroundStyle(Color.muted)
                 Spacer()
                 Text(tr("\(stats.days) 天 · \(total) · \(stats.prints) 枚爪印",
                         "\(daysText) · \(total) · \(printsText)"))
-                    .font(.callout.weight(.medium)).foregroundStyle(Color.moss)
+                    .font(.gardenDetail.weight(.medium)).foregroundStyle(Color.moss)
             }
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: .bottom, spacing: GardenSpace.related) {
                 ForEach(dates, id: \.self) { date in
                     let stat = book.day(date)
                     let chose = calendar.isDate(date, inSameDayAs: selected)
                     Button { selection = date } label: {
-                        VStack(spacing: 4) {
-                            Text(stat.compact).font(.caption.monospacedDigit())
-                            Capsule().fill(chose ? Color.terra : Color.moss.opacity(stat.seconds == 0 ? 0.12 : 0.8))
+                        VStack(spacing: GardenSpace.label) {
+                            Text(stat.compact).font(.gardenMeta.monospacedDigit())
+                            Capsule().fill(chose ? Color.moss : Color.moss.opacity(stat.seconds == 0 ? 0.12 : 0.5))
                                 .frame(height: max(3, 30 * CGFloat(stat.seconds) / CGFloat(high)))
-                            Text(label(date, "EEE", "EEE")).font(.caption).foregroundStyle(Color.muted)
+                            Text(label(date, "EEE", "EEE")).font(.gardenMeta).foregroundStyle(Color.muted)
                         }.frame(maxWidth: .infinity).contentShape(Rectangle())
                     }.disabled(date > book.today)
                         .accessibilityLabel(label(date, "M 月 d 日", "MMM d") + " · " + stat.duration)

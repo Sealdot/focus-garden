@@ -84,7 +84,7 @@ struct BubbleLabel: View {
     var question: String? = nil
 
     var body: some View {
-        HStack(alignment: .top, spacing: 6) {
+        HStack(alignment: .top, spacing: GardenSpace.related) {
             Button {
                 close()
                 if kind == .preview { return }
@@ -95,7 +95,7 @@ struct BubbleLabel: View {
                 if kind == .computer { MenuPresentation.shared.showPage?(.care) }
                 else { MenuPresentation.shared.showTask?() }
             } label: {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: GardenSpace.label) {
                     if kind == .computer {
                         Text(question ?? tr("电脑有点忙，点这里看看。", "Your Mac is busy. Check details."))
                     } else if kind == .chat {
@@ -124,14 +124,14 @@ struct BubbleLabel: View {
                     }
                     Label(kind == .invitation || kind == .interest || kind == .chat ? tr("聊一句", "Let’s talk") : kind == .preview ? tr("知道了", "Got it") : alert != nil ? tr("查看消息", "View updates") : desk.pending ? tr("去核对", "Review") : desk.isWaiting ? tr("看看进度", "Check progress")
                           : tr("打开小卡", "Open card"), systemImage: "pawprint.fill")
-                        .font(.caption.weight(.semibold)).foregroundStyle(Color.moss)
+                        .font(.gardenMeta.weight(.semibold)).foregroundStyle(Color.moss)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .accessibilityIdentifier("bubble.open")
             if kind == .invitation || kind == .interest {
                 Button { close(); WaitingGuide.shared.quiet(today: true) } label: {
-                    Image(systemName: "moon").frame(width: 20, height: 20)
+                    Image(systemName: "moon").frame(width: 28, height: 28).contentShape(Rectangle())
                 }.help(tr("今天安静", "Quiet today")).accessibilityLabel(tr("今天安静", "Quiet today"))
                     .accessibilityIdentifier("waiting.quiet")
             }
@@ -141,23 +141,23 @@ struct BubbleLabel: View {
                     DeskCoffee.shared.brew()
                 } label: {
                     Image(systemName: "cup.and.saucer.fill")
-                        .padding(7).background(Color.moss.opacity(0.12), in: Circle())
+                        .padding(GardenSpace.related).background(Color.moss.opacity(0.12), in: Circle())
                 }
                 .accessibilityLabel(DeskCoffee.shared.title)
                 .help(DeskCoffee.shared.title)
                 .accessibilityIdentifier("bubble.brew")
             }
-            Button(action: close) { Image(systemName: "xmark").frame(width: 20, height: 20) }
+            Button(action: close) { Image(systemName: "xmark").frame(width: 28, height: 28).contentShape(Rectangle()) }
                 .accessibilityLabel(tr("关闭气泡", "Dismiss bubble"))
                 .accessibilityIdentifier("bubble.dismiss")
         }
         .buttonStyle(.plain)
-        .font(.system(size: 13, weight: .medium, design: .rounded))
+        .font(.gardenLink)
         .foregroundStyle(Color.ink)
-        .padding(11).frame(width: 222)
+        .padding(GardenSpace.related).frame(width: 222)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Color.paper, in: RoundedRectangle(cornerRadius: 13))
-        .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(Color.ink, lineWidth: 1.5))
+        .background(Color.paper, in: RoundedRectangle(cornerRadius: GardenRadius.card))
+        .overlay(RoundedRectangle(cornerRadius: GardenRadius.card).strokeBorder(Color.ink, lineWidth: 1.5))
     }
 }
 #endif

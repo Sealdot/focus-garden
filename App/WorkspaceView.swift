@@ -65,7 +65,6 @@ struct WorkspaceView: View {
 
     @State private var wrapUpID: String?
     @State private var visibleNote = false
-    @ScaledMetric(relativeTo: .title) private var projectSize = 26
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,7 +80,7 @@ struct WorkspaceView: View {
                                     if id == wrapUpID { wrapUpID = nil }
                                     navigation.panel = .finish(id)
                                 })
-                            .padding(16)
+                            .padding(GardenSpace.section)
                     }
                     .coordinateSpace(name: "journal.viewport")
                     .scrollPosition(id: $journalPosition)
@@ -112,7 +111,7 @@ struct WorkspaceView: View {
                             }
                         }
                         .frame(maxWidth: 600, alignment: .leading)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, GardenSurface.phone.pageInset)
                         .padding(.vertical, studio.active == nil ? 16 : 8)
                         .frame(maxWidth: .infinity)
                         .id("focus.top")
@@ -139,7 +138,7 @@ struct WorkspaceView: View {
                     navigation.panel = .finish(completion.id)
                 } label: {
                     Label("已完成 " + uiDuration(completion.invested) + " · 写一句进展", systemImage: "checkmark.circle.fill")
-                }.buttonStyle(ActionStyle(secondary: true)).padding(.horizontal, 16).padding(.vertical, 6)
+                }.buttonStyle(ActionStyle(secondary: true)).padding(.horizontal, GardenSurface.phone.pageInset).padding(.vertical, GardenSpace.related)
                     .accessibilityIdentifier("phone.addNote")
             }
             Divider()
@@ -194,7 +193,7 @@ struct WorkspaceView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: GardenSpace.label) {
             Brand().fixedSize()
             Spacer(minLength: 0)
             SaveStatusButton(compact: typeSize.isAccessibilitySize || !studio.projects.isEmpty) {
@@ -209,15 +208,15 @@ struct WorkspaceView: View {
                 .accessibilityLabel("项目设置")
                 .accessibilityIdentifier("phone.settings")
             }
-        }.padding(.horizontal, 12).padding(.vertical, 3)
+        }.padding(.horizontal, GardenSpace.group).padding(.vertical, GardenSpace.label)
     }
 
     private var navigationTabs: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: GardenSpace.related) {
             ForEach([false, true], id: \.self) { history in
                 Button { journal = history } label: {
                     Label(history ? "专注记录" : "专注", systemImage: history ? "book" : "timer")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.gardenDetail.weight(.semibold))
                         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(journal == history ? Color.white : Color.muted)
@@ -228,12 +227,12 @@ struct WorkspaceView: View {
                 .accessibilityIdentifier(history ? "phone.history" : "phone.focus")
                 .accessibilityAddTraits(journal == history ? .isSelected : [])
             }
-        }.padding(.horizontal, 16).padding(.vertical, 6)
+        }.padding(.horizontal, GardenSurface.phone.pageInset).padding(.vertical, GardenSpace.related)
     }
 
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("先专注一会儿").font(.system(.title, design: .serif).weight(.semibold))
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
+            Text("先专注一会儿").font(.gardenTitle)
             if !typeSize.isAccessibilitySize { welcomeDetail }
             Button {
                 if !studio.quickStart() {
@@ -248,24 +247,23 @@ struct WorkspaceView: View {
                         Text("开始")
                         Text("25 分钟").lineLimit(1).minimumScaleFactor(0.85)
                     }
-                }.padding(.horizontal, 16).accessibilityLabel(title)
+                }.accessibilityLabel(title)
             }.buttonStyle(ActionStyle()).accessibilityIdentifier("phone.quickStart")
             Button { navigation.panel = .newProject } label: {
                 Label("新建项目", systemImage: "folder.badge.plus")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }.accessibilityIdentifier("phone.newProject")
+            }.buttonStyle(ActionStyle(secondary: true)).accessibilityIdentifier("phone.newProject")
             if typeSize.isAccessibilitySize { welcomeDetail }
         }
     }
 
     private var welcomeDetail: some View {
         Text("第一场会记在「日常」里，项目名和猫咪都可以稍后再改。")
-            .font(.callout).foregroundStyle(Color.muted)
+            .font(.gardenDetail).foregroundStyle(Color.muted)
     }
 
     private func projectHeading(_ project: Project) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: GardenSpace.label)) : AnyLayout(HStackLayout(spacing: GardenSpace.related))
             layout {
                 Menu {
                     ForEach(studio.projects) { p in
@@ -278,9 +276,9 @@ struct WorkspaceView: View {
                     Button("新建项目") { navigation.panel = .newProject }
                 } label: {
                     HStack {
-                        Text(project.name).font(.system(size: projectSize, weight: .semibold, design: .serif))
+                        Text(project.name).font(.gardenTitle)
                             .lineLimit(2).multilineTextAlignment(.leading)
-                        Image(systemName: "chevron.down").font(.callout.bold()).foregroundStyle(Color.moss)
+                        Image(systemName: "chevron.down").font(.gardenDetail.weight(.semibold)).foregroundStyle(Color.moss)
                     }.frame(minHeight: 44)
                 }.accessibilityLabel("切换项目，当前为" + project.name)
                     .accessibilityIdentifier("phone.projectPicker")
@@ -288,14 +286,14 @@ struct WorkspaceView: View {
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                     Button { navigation.panel = .album(project.id) } label: {
                         Label("项目相册", systemImage: "photo.on.rectangle")
-                            .font(.callout.weight(.medium)).frame(minHeight: 44)
+                            .font(.gardenDetail.weight(.medium)).frame(minHeight: 44)
                     }.fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
                         .accessibilityIdentifier("phone.projectAlbum")
                 }
             }
             if studio.active == nil && !typeSize.isAccessibilitySize { todayProgress }
             if let info = studio.systemEntries.focusStatus(in: studio) {
-                Text(info).font(.caption).foregroundStyle(Color.muted)
+                Text(info).font(.gardenMeta).foregroundStyle(Color.muted)
             }
         }
     }
@@ -308,46 +306,46 @@ struct WorkspaceView: View {
         let reward = today.prints > 0 ? today.countText :
             (today.seconds == 0 ? "每 25 分钟一枚爪印" : "距首枚爪印还差 " + uiDuration(today.remaining))
         return Label("今日 " + today.duration + " · " + reward, systemImage: "pawprint.fill")
-            .font(.subheadline).foregroundStyle(Color.muted)
+            .font(.gardenDetail).foregroundStyle(Color.muted)
     }
 
     private func wrapUp(_ record: FocusSession) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: GardenSpace.related) {
             if typeSize.isAccessibilitySize {
                 let duration = uiDuration(record.invested)
                 ViewThatFits(in: .horizontal) {
                     Text("已完成 " + duration).fixedSize()
                     Text("已完成\n" + duration).fixedSize(horizontal: false, vertical: true)
                 }
-                .font(.headline).foregroundStyle(Color.moss)
+                .font(.gardenSection).foregroundStyle(Color.moss)
                 .accessibilityIdentifier("phone.completed")
                 if let hash = record.scenePhoto {
                     Button { navigation.panel = .photo(record) } label: {
-                        HStack(spacing: 12) {
+                        HStack(spacing: GardenSpace.group) {
                             PhoneSceneThumbnail(hash: hash).frame(width: 80, height: 50)
-                                .clipShape(RoundedRectangle(cornerRadius: 7))
-                            Text("已存入\n项目相册").font(.callout).foregroundStyle(Color.muted)
+                                .clipShape(RoundedRectangle(cornerRadius: GardenRadius.small))
+                            Text("已存入\n项目相册").font(.gardenDetail).foregroundStyle(Color.muted)
                                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel("查看本次房间相片")
                         .accessibilityValue("已存入项目相册").accessibilityIdentifier("phone.photo")
                 } else {
-                    Text("本次专注已保存。").font(.callout).foregroundStyle(Color.muted)
+                    Text("本次专注已保存。").font(.gardenDetail).foregroundStyle(Color.muted)
                 }
             } else {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: GardenSpace.group) {
+                    VStack(alignment: .leading, spacing: GardenSpace.label) {
                         Label("已完成 · " + uiDuration(record.invested), systemImage: "checkmark.circle.fill")
-                            .font(.headline).foregroundStyle(Color.moss)
+                            .font(.gardenSection).foregroundStyle(Color.moss)
                             .accessibilityIdentifier("phone.completed")
                         Text(record.scenePhoto == nil ? "本次专注已保存。" : "房间相片已存入项目相册")
-                            .font(.callout).foregroundStyle(Color.muted)
+                            .font(.gardenDetail).foregroundStyle(Color.muted)
                     }
                     if let hash = record.scenePhoto {
                         Spacer(minLength: 0)
                         Button { navigation.panel = .photo(record) } label: {
                             PhoneSceneThumbnail(hash: hash).frame(width: 88, height: 54)
-                                .clipShape(RoundedRectangle(cornerRadius: 7))
+                                .clipShape(RoundedRectangle(cornerRadius: GardenRadius.small))
                         }.buttonStyle(.plain).accessibilityLabel("查看本次房间相片")
                             .accessibilityIdentifier("phone.photo")
                     }
@@ -373,24 +371,24 @@ struct WorkspaceView: View {
     private func latest(_ project: Project) -> some View {
         let last = studio.records.first { $0.projectID == project.id }
         let source = studio.continuation(for: project)
-        return VStack(alignment: .leading, spacing: 5) {
+        return VStack(alignment: .leading, spacing: GardenSpace.label) {
             if let last, !last.note.trimmed.isEmpty {
                 Button { navigation.panel = .edit(last.id) } label: {
-                    Text("上次做到  ").font(.caption.weight(.semibold)).foregroundStyle(Color.muted) +
-                    Text(last.note).font(.callout)
+                    Text("上次做到  ").font(.gardenMeta.weight(.semibold)).foregroundStyle(Color.muted) +
+                    Text(last.note).font(.gardenDetail)
                 }.buttonStyle(.plain).lineLimit(3)
             }
             if let source, let next = source.nextStep, !next.trimmed.isEmpty {
                 Button { navigation.panel = .edit(source.id) } label: {
-                    Text("下一步  ").font(.caption.weight(.semibold)).foregroundStyle(Color.muted) +
-                    Text(next).font(.callout)
+                    Text("下一步  ").font(.gardenMeta.weight(.semibold)).foregroundStyle(Color.muted) +
+                    Text(next).font(.gardenDetail)
                 }.buttonStyle(.plain)
                     .lineLimit(expandedNextID == source.id ? nil : 3)
                     .fixedSize(horizontal: false, vertical: true)
                 if (source.nextStep?.count ?? 0) > 64 {
                     Button(expandedNextID == source.id ? "收起完整下一步" : "展开完整下一步") {
                         expandedNextID = expandedNextID == source.id ? nil : source.id
-                    }.buttonStyle(.plain).font(.caption).foregroundStyle(Color.moss)
+                    }.buttonStyle(.plain).font(.gardenMeta).foregroundStyle(Color.moss)
                 }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -398,11 +396,11 @@ struct WorkspaceView: View {
 
     private func compactProject(_ project: Project) -> some View {
         let recent = studio.photos(for: project).first
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 14) {
+        return VStack(alignment: .leading, spacing: GardenSpace.section) {
+            HStack(spacing: GardenSpace.group) {
                 CompanionScene(project: project, closeUp: true)
-                    .frame(width: 108).clipShape(RoundedRectangle(cornerRadius: 8))
-                Text(project.cat).font(.headline)
+                    .frame(width: 108).clipShape(RoundedRectangle(cornerRadius: GardenRadius.small))
+                Text(project.cat).font(.gardenSection)
                 Spacer(minLength: 0)
                 Button { roomCollapsed = false } label: {
                     Image(systemName: "chevron.down").frame(width: 44, height: 44).contentShape(Rectangle())
@@ -415,24 +413,24 @@ struct WorkspaceView: View {
                 else if let recent { navigation.panel = .edit(recent.id) }
                 else { navigation.panel = .album(project.id) }
             } label: {
-                HStack(spacing: 12) {
+                HStack(spacing: GardenSpace.group) {
                     if let hash = recent?.scenePhoto {
                         PhoneSceneThumbnail(hash: hash).frame(width: 72, height: 44)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .clipShape(RoundedRectangle(cornerRadius: GardenRadius.small))
                     } else {
                         Image(systemName: "photo.on.rectangle").foregroundStyle(Color.muted)
                     }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("最近相片").font(.subheadline.weight(.semibold))
+                    VStack(alignment: .leading, spacing: GardenSpace.label) {
+                        Text("最近相片").font(.gardenDetail.weight(.semibold))
                         Text(recent.map { $0.task.isEmpty ? "自由专注" : $0.task } ?? "暂无相片，查看相册")
-                            .font(.caption).foregroundStyle(Color.muted).lineLimit(2)
+                            .font(.gardenMeta).foregroundStyle(Color.muted).lineLimit(2)
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(Color.muted)
+                    Image(systemName: "chevron.right").font(.gardenMeta).foregroundStyle(Color.muted)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("最近相片")
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(hex: 0xECEEE2), in: RoundedRectangle(cornerRadius: 12))
+        }.padding(GardenSpace.section).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.gardenSoft, in: RoundedRectangle(cornerRadius: GardenRadius.card))
     }
 
     private var roomCard: some View {
@@ -442,17 +440,17 @@ struct WorkspaceView: View {
                     if studio.selected != nil {
                         Button { roomCollapsed = true } label: {
                             Image(systemName: "chevron.up").font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(Color.ink).frame(width: 32, height: 32)
+                                .foregroundStyle(Color.ink).frame(width: 44, height: 44)
                                 .background(Color.paper.opacity(0.95), in: Circle())
                                 .frame(width: 44, height: 44).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityLabel("收起房间").accessibilityIdentifier("room.collapse")
                     }
                 }
-        }.background(Color(hex: 0xECEEE2)).clipShape(RoundedRectangle(cornerRadius: 12))
+        }.background(Color.gardenSoft).clipShape(RoundedRectangle(cornerRadius: GardenRadius.card))
     }
 
     private var controlCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             if let project = studio.selected {
                 if let session = studio.active {
                     if session.projectID == project.id {
@@ -472,33 +470,33 @@ struct WorkspaceView: View {
                         .id(studio.systemLibraryID + "/" + project.id)
                 }
             }
-        }.padding(.horizontal, 16)
+        }.padding(.horizontal, GardenSurface.phone.pageInset)
             .padding(.vertical, studio.active != nil ? 10 : completion?.projectID == studio.selected?.id ? 12 : 16)
-            .background(Color(hex: 0xFDFCF7), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.rule))
+            .background(Color.gardenCard, in: RoundedRectangle(cornerRadius: GardenRadius.card))
+            .overlay(RoundedRectangle(cornerRadius: GardenRadius.card).stroke(Color.rule))
     }
 
     private func photoShelf(_ project: Project) -> some View {
         let photos = studio.photos(for: project)
         let pinned = photos.first { $0.id == project.pinnedSessionID }
         let shelf = Array(([pinned].compactMap { $0 } + photos.filter { $0.id != pinned?.id }).prefix(3))
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: GardenSpace.related) {
             let header = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             header {
                 Heading(title: "房间相片")
                 if !typeSize.isAccessibilitySize { Spacer() }
                 Button { navigation.panel = .album(project.id) } label: {
                     Label("项目相册（\(photos.count)）", systemImage: "photo.on.rectangle.angled")
-                        .font(.callout.weight(.medium)).frame(minHeight: 44)
+                        .font(.gardenDetail.weight(.medium)).frame(minHeight: 44)
                 }.buttonStyle(.plain).accessibilityIdentifier("phone.album")
             }
             if shelf.isEmpty {
-                Text("完成一场达到目标时长的专注，留住开工时的场景。").font(.callout).foregroundStyle(Color.muted)
+                Text("完成一场达到目标时长的专注，留住开工时的场景。").font(.gardenDetail).foregroundStyle(Color.muted)
             } else {
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: GardenSpace.group)) : AnyLayout(HStackLayout(alignment: .top, spacing: GardenSpace.group))
                 layout {
                     ForEach(shelf) { item in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: GardenSpace.label) {
                             if let hash = item.scenePhoto {
                                 Button { navigation.panel = .photo(item) } label: {
                                     PhoneSceneThumbnail(hash: hash).frame(minHeight: 44, maxHeight: 84)
@@ -508,21 +506,21 @@ struct WorkspaceView: View {
                             }
                             Button { navigation.panel = .edit(item.id) } label: {
                                 Text(item.note.isEmpty ? (item.task.isEmpty ? "自由专注" : item.task) : item.note)
-                                    .font(.caption).lineLimit(2)
+                                    .font(.gardenMeta).lineLimit(2)
                             }.buttonStyle(.plain).accessibilityLabel("打开记录，" + (item.task.isEmpty ? "自由专注" : item.task))
                             Text(Date(timeIntervalSince1970: item.ended ?? item.started), format: .dateTime.month().day())
-                                .font(.caption2).foregroundStyle(Color.muted)
-                        }.padding(7).frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 175, alignment: .leading).background(Color.white, in: RoundedRectangle(cornerRadius: 6))
+                                .font(.gardenMeta).foregroundStyle(Color.muted)
+                        }.padding(GardenSpace.related).frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : 175, alignment: .leading).background(Color.white, in: RoundedRectangle(cornerRadius: GardenRadius.small))
                     }
                 }
             }
-        }.padding(.top, 3)
+        }.padding(.top, GardenSpace.label)
     }
 }
 
 private struct PhoneTabStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.88 : 1)
+        configuration.label.opacity(configuration.isPressed ? 0.76 : 1)
     }
 }
 
@@ -543,7 +541,7 @@ private struct PhoneTaskEditor: View {
         FormPanel(title: session.task.isEmpty ? "添加任务" : "编辑任务") {
             StudioField(label: "本次任务", prompt: "这次想推进什么？", value: $text, axis: .vertical)
                 .focused($focused)
-            if !message.isEmpty { Text(message).font(.callout).foregroundStyle(Color.terra) }
+            if !message.isEmpty { Text(message).font(.gardenDetail).foregroundStyle(Color.terra) }
             Button("保存任务") {
                 if text.trimmed == session.task { dismiss(); return }
                 guard studio.data.snapshot.sessions.first(where: { $0.id == session.id })?.task == session.task else {
@@ -585,9 +583,9 @@ private struct StartCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             let stacked = typeSize.isAccessibilitySize
-            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: GardenSpace.related)) : AnyLayout(HStackLayout())
             layout {
                 Heading(title: "本次专注")
                 if !stacked { Spacer() }
@@ -598,12 +596,12 @@ private struct StartCard: View {
                         Image(systemName: "timer")
                     }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(ActionStyle(secondary: true, compact: true))
                 .accessibilityIdentifier("phone.duration")
                 .accessibilityLabel("调整本次时长")
                 .accessibilityValue(Text(verbatim: clockText(seconds)))
             }
-            HStack(alignment: .bottom, spacing: 4) {
+            HStack(alignment: .bottom, spacing: GardenSpace.label) {
                 StudioField(label: "任务（选填）", prompt: "这次想推进什么？",
                             value: Binding(get: { draft.task ?? suggested }, set: { draft.task = $0 }), axis: .vertical)
                 if !(draft.task ?? suggested).isEmpty {
@@ -615,7 +613,7 @@ private struct StartCard: View {
             if (draft.task ?? suggested).count > 64 {
                 DisclosureGroup("完整任务", isExpanded: $showFullTask) {
                     Text(draft.task ?? suggested).frame(maxWidth: .infinity, alignment: .leading)
-                }.font(.callout)
+                }.font(.gardenDetail)
             }
             if showTags || !(draft.tags ?? "").isEmpty {
                 StudioField(label: "标签", prompt: "选填，多个用逗号分开",
@@ -635,7 +633,7 @@ private struct StartCard: View {
                 Button { start(countUp: true) } label: {
                     Label("正计时", systemImage: "stopwatch").frame(minHeight: 44)
                 }.accessibilityHint("从零开始，最长 24 小时").accessibilityIdentifier("phone.countUp")
-            }.font(.callout)
+            }.font(.gardenDetail)
         }
         .onAppear { draft = DraftStorage.read(StartDraft.self, key: key) ?? StartDraft(); loaded = true }
         .onChange(of: draft) { _, next in if loaded { DraftStorage.write(next, key: key) } }
@@ -669,14 +667,14 @@ struct LiveControls: View {
             let shown = session.displaySeconds(at: now)
             let mode = session.stopwatch ? "正计时" : "倒计时"
             let state = session.phase == .paused ? "已暂停" : "专注中"
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: GardenSpace.related) {
                 let status = remaining == 0 ? "已到时，等待保存" : mode + " · " + state
                 ViewThatFits(in: .horizontal) {
                     Text(status).fixedSize()
                     Text(remaining == 0 ? status : mode + "\n" + state)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .font(.callout.bold()).foregroundStyle(Color.moss)
+                .font(.gardenDetail.weight(.semibold)).foregroundStyle(Color.moss)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(status)
                 .accessibilityAddTraits(.isStaticText)
@@ -697,7 +695,7 @@ struct LiveControls: View {
                 if !confirming {
                     Button(action: editTask) {
                         Label(session.task.isEmpty ? "添加任务" : session.task, systemImage: "pencil")
-                            .font(.callout.weight(.medium)).multilineTextAlignment(.leading)
+                            .font(.gardenDetail.weight(.medium)).multilineTextAlignment(.leading)
                             .lineLimit(showFullTask ? nil : 3).fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }.accessibilityIdentifier("phone.editTask")
@@ -705,10 +703,10 @@ struct LiveControls: View {
                         .padding(.top, typeSize.isAccessibilitySize ? 10 : 0)
                     if session.task.count > 40 {
                         Button(showFullTask ? "收起完整任务" : "展开完整任务") { showFullTask.toggle() }
-                            .font(.callout).frame(minHeight: 44)
+                            .font(.gardenDetail).frame(minHeight: 44)
                     }
                     if !session.tags.isEmpty {
-                        Text(session.tags.map { "#" + $0 }.joined(separator: "  ")).font(.caption).foregroundStyle(Color.muted)
+                        Text(session.tags.map { "#" + $0 }.joined(separator: "  ")).font(.gardenMeta).foregroundStyle(Color.muted)
                     }
                 }
             }

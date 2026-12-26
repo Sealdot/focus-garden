@@ -83,6 +83,35 @@ final class PhoneExperienceTests: XCTestCase {
         button.tap()
     }
 
+    func testProjectForms() {
+        let app = launch()
+        press("phone.newProject", in: app)
+        let field = app.textFields["项目名"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(app.buttons["关闭"].firstMatch.frame.height, 44)
+        shot(app, "30-project-create")
+        press("关闭", in: app)
+        press("phone.quickStart", in: app)
+        press("phone.pause", in: app)
+        press("phone.settings", in: app)
+        XCTAssertTrue(app.buttons["这个项目"].waitForExistence(timeout: 4))
+        for (scope, name) in [("这个项目", "31-project-prefs"), ("个人默认", "32-defaults")] {
+            if scope == "个人默认" { press(scope, in: app) }
+            XCTAssertTrue(app.buttons[scope].isSelected)
+            for id in ["这个项目", "个人默认", "关闭", "project.save"] {
+                let frame = app.buttons[id].firstMatch.frame
+                XCTAssertGreaterThanOrEqual(frame.height, 44, id)
+                XCTAssertGreaterThanOrEqual(frame.minX, app.frame.minX + 15, id)
+                XCTAssertLessThanOrEqual(frame.maxX, app.frame.maxX - 15, id)
+            }
+            XCTAssertFalse(app.buttons["这个项目"].frame.intersects(app.buttons["个人默认"].frame))
+            shot(app, name)
+        }
+        press("关闭", in: app)
+        XCTAssertTrue(app.buttons["phone.pause"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.staticTexts["phone.mode"].label, "倒计时 · 已暂停")
+    }
+
     func testFirstFocus() {
         let app = launch()
         XCTAssertTrue(app.buttons["phone.quickStart"].waitForExistence(timeout: 10))
@@ -98,9 +127,11 @@ final class PhoneExperienceTests: XCTestCase {
             XCTAssertTrue(app.buttons[id].isHittable)
             XCTAssertLessThanOrEqual(app.buttons[id].frame.maxY, bottom, id)
         }
+        XCTAssertGreaterThanOrEqual(app.buttons["phone.quickStart"].frame.height, 44)
         shot(app, "01-welcome")
         press("phone.history", in: app)
         XCTAssertEqual(app.textFields.count, 0)
+        shot(app, "25-empty-history")
         press("history.focus", in: app, scroll: true)
         press("phone.quickStart", in: app, scroll: true)
         XCTAssertTrue(app.staticTexts["phone.clock"].waitForExistence(timeout: 5))
@@ -318,6 +349,7 @@ final class PhoneExperienceTests: XCTestCase {
         press("phone.confirmFinish", in: app)
         let input = app.textFields["做了什么（可选）"]
         XCTAssertTrue(input.waitForExistence(timeout: 6))
+        shot(app, "26-edit-record")
         input.tap()
         input.typeText("UX-1219")
         press("关闭", in: app)
@@ -330,7 +362,10 @@ final class PhoneExperienceTests: XCTestCase {
         press("phone.history", in: app)
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'history.row.'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        shot(app, "27-history")
         row.tap()
+        XCTAssertTrue(app.buttons["record.restoreDraft"].waitForExistence(timeout: 4))
+        shot(app, "28-read-record")
         press("record.restoreDraft", in: app)
         let reloaded = app.textFields["做了什么（可选）"]
         XCTAssertEqual(reloaded.value as? String, "UX-1219")
@@ -487,5 +522,6 @@ final class PhoneExperienceTests: XCTestCase {
         press("nearby.continue", in: app, scroll: true)
         XCTAssertTrue(app.textFields["nearby.entry"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["nearby.continue"].exists)
+        shot(app, "29-pair-code")
     }
 }

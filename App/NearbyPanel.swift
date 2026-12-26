@@ -19,7 +19,7 @@ struct NearbyPanel: View {
     private var device: String { studio.nearby.host ? "iPhone" : "Mac" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             if connected {
                 connection
             } else {
@@ -28,17 +28,17 @@ struct NearbyPanel: View {
             if case .failed(let reason) = studio.nearbyPhase {
                 if !connected {
                     Label(uiMessage(reason), systemImage: "exclamationmark.circle")
-                        .font(.callout).foregroundStyle(Color.terra).fixedSize(horizontal: false, vertical: true)
+                        .font(.gardenDetail).foregroundStyle(Color.terra).fixedSize(horizontal: false, vertical: true)
                 }
                 #if os(iOS)
                 if reason.contains("本地网络") { openSettings }
                 #endif
             }
         }
-        .padding(16)
+        .padding(GardenSpace.section)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.rule))
+        .background(Color.white.opacity(0.75), in: RoundedRectangle(cornerRadius: GardenRadius.card))
+        .overlay(RoundedRectangle(cornerRadius: GardenRadius.card).stroke(Color.rule))
         .onDisappear { studio.nearby.cancelInvitation() }
         .task(id: studio.data.nearby?.id) {
             guard connected, !studio.nearby.host else { originalCount = nil; return }
@@ -65,15 +65,15 @@ struct NearbyPanel: View {
     @ViewBuilder private var connection: some View {
         Label(live ? tr("已连接 ", "Connected to ") + device : tr("等待连接 ", "Paired · Waiting for ") + device,
               systemImage: live ? "checkmark.circle.fill" : "wifi")
-            .font(.headline).foregroundStyle(Color.moss)
+            .font(.gardenSection).foregroundStyle(Color.moss)
         Text(live ? tr("项目、专注记录、手记和附件通过本地网络同步。", "Projects, sessions, notes and attachments sync on your local network.")
                   : tr("先存在本机。两端连到同一网络并打开时景后会自动重连。", "Changes stay on this device. Open both apps on the same network to reconnect."))
-            .font(.callout).fixedSize(horizontal: false, vertical: true)
+            .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
         if let originalCount {
             Label("手机资料库 · \(originalCount) 场专注", systemImage: "archivebox")
-                .font(.subheadline.weight(.semibold))
+                .font(.gardenDetail.weight(.semibold))
             Text("原有记录单独保留。要查看它们，请先解除连接，再在本页选择「切回 本机资料」。")
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
         }
         if !live {
             Button { studio.nearby.stop(); studio.nearby.resume() } label: {
@@ -88,17 +88,17 @@ struct NearbyPanel: View {
     @ViewBuilder private var invitation: some View {
         Label(studio.nearby.host ? tr("连接手机", "Connect iPhone") : "连接 Mac",
               systemImage: studio.nearby.host ? "iphone" : "laptopcomputer")
-            .font(.headline).foregroundStyle(Color.moss)
+            .font(.gardenSection).foregroundStyle(Color.moss)
         if studio.nearby.host {
             if case .inviting(let code) = studio.nearbyPhase {
                 Text(tr("在同一 Wi-Fi 下，打开 iPhone 上的时景，点「连接 Mac」并输入下面的数字。", "On the same Wi-Fi, open Focus Garden on your iPhone, tap Connect Mac and enter this code."))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: String(code.prefix(3)) + " " + String(code.suffix(3)))
-                    .font(.system(size: 35, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .font(.gardenCodeDisplay).monospacedDigit()
                     .tracking(3).foregroundStyle(Color.moss).privacySensitive()
                     .frame(maxWidth: .infinity).accessibilityIdentifier("nearby.code")
                 Text(tr("2 分钟内有效。仅告诉你信任的人，匹配后可读写这台 Mac 的时景资料。", "Valid for 2 minutes. Only share with a trusted device. Pairing grants read and write access to this library."))
-                    .font(.caption).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.gardenMeta).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button(tr("自定义匹配码", "Choose a code")) {
                         studio.nearby.cancelInvitation()
@@ -109,7 +109,7 @@ struct NearbyPanel: View {
                 }
             } else if editing {
                 Text(tr("自定义六位数字，只用一次。请勿使用锁屏密码。", "Choose six digits for this pairing only. Don’t use your device passcode."))
-                    .font(.callout)
+                    .font(.gardenDetail)
                 codeField
                 Button(tr("改用随机码", "Use a random code")) { editing = false; randomCode() }
             } else {
@@ -118,14 +118,14 @@ struct NearbyPanel: View {
             }
         } else {
             Text("两台设备使用同一 Wi-Fi。在 Mac 菜单栏点爪印，选「连接手机」，获取 6 位匹配码。")
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
             if studio.active != nil && studio.data.nearbyLibrary == nil {
                 Text("请先结束手机上的专注，再连接 Mac。")
             } else if studio.hasLocalWork && approvedSpace != studio.systemLibraryID {
                 Text("当前资料库有 \(studio.records.count) 场专注。连接后会打开 Mac 资料库。手机上的记录单独保留，不会自动合并。")
-                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                    .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
                 Text("解除连接后，可从本页切回手机资料库。")
-                    .font(.caption).foregroundStyle(Color.muted)
+                    .font(.gardenMeta).foregroundStyle(Color.muted)
                 Button("了解并输入匹配码") {
                     approvedSpace = studio.systemLibraryID
                     entering = true
@@ -139,18 +139,18 @@ struct NearbyPanel: View {
                         .frame(minHeight: 44)
                 }
                 if studio.nearbyPhase == .searchHelp {
-                    Text("还没找到 Mac，请检查以下三处。").font(.headline)
+                    Text("还没找到 Mac，请检查以下三处。").font(.gardenSection)
                     Text("1. Mac 是否仍在显示匹配码？\n2. 两端是否连上同一 Wi-Fi，并且没有使用访客网络？\n3. 两端是否已允许时景访问本地网络？")
-                        .font(.callout).fixedSize(horizontal: false, vertical: true)
+                        .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
                     #if os(iOS)
                     openSettings
                     #endif
                 } else {
-                    Text("请保持 Mac 的匹配码页面打开，并允许两端访问本地网络。").font(.caption)
+                    Text("请保持 Mac 的匹配码页面打开，并允许两端访问本地网络。").font(.gardenMeta)
                 }
             } else {
                 Text("连接后将同步 Mac 的项目、专注记录、手记和相片。")
-                    .font(.caption).foregroundStyle(Color.muted)
+                    .font(.gardenMeta).foregroundStyle(Color.muted)
                 codeField
             }
         }
@@ -167,13 +167,13 @@ struct NearbyPanel: View {
     #endif
 
     private var codeField: some View {
-        TextField(tr("六位匹配码", "Six-digit code"), text: $digits)
+        GardenTextField(tr("六位匹配码", "Six-digit code"), text: $digits)
             .focused($entering)
             #if os(iOS)
             .keyboardType(.numberPad)
             #endif
-            .font(.system(size: 21, weight: .medium, design: .monospaced))
-            .textFieldStyle(.roundedBorder).privacySensitive()
+            .font(.gardenCode)
+            .gardenField().privacySensitive()
             .accessibilityIdentifier("nearby.entry")
             .onChange(of: digits) { _, text in
                 let clean = String(text.filter { $0.isASCII && $0.isNumber }.prefix(6))

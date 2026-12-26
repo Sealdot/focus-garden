@@ -22,7 +22,7 @@ struct WorkspaceView: View {
                 ScrollView {
                     Journal(filter: $filter, edit: { navigation.panel = .edit($0) },
                             focus: { navigation.showingHistory = false })
-                        .padding(.horizontal, 30).padding(.vertical, 14)
+                        .padding(.horizontal, GardenSpace.page).padding(.vertical, GardenSpace.group)
                         .frame(maxWidth: 800).frame(maxWidth: .infinity)
                 }.scrollPosition(id: $historyPosition)
             } else {
@@ -77,13 +77,13 @@ struct WorkspaceView: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: GardenSpace.group) {
             HStack(spacing: 2) {
                 tab(false, tr("专注", "Focus"))
                 tab(true, tr("专注记录", "History"))
                 tab(false, tr("爪印日历", "Paw calendar"), paws: true)
             }
-            .padding(3).background(Color(hex: 0xE6EADF), in: Capsule())
+            .padding(GardenSpace.label).background(Color.gardenSoft, in: Capsule())
             .fixedSize()
             Spacer(minLength: 6)
             if studio.saveStatus.kind != .unpaired {
@@ -92,16 +92,16 @@ struct WorkspaceView: View {
             LanguagePicker()
             more
         }
-        .padding(.horizontal, 22).padding(.vertical, 15)
+        .padding(.horizontal, GardenSpace.page).padding(.vertical, GardenSpace.section)
     }
 
     private func status(_ state: SaveStatus) -> some View {
         let warning = [.writeFailed, .conflict, .needsAttention, .offline].contains(state.kind)
         return Button { navigation.panel = .sync } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: GardenSpace.label) {
                 Image(systemName: state.icon)
                 if warning { Text(state.uiTitle).lineLimit(2) }
-            }.font(.caption).frame(minHeight: 28)
+            }.font(.gardenMeta).frame(minHeight: 28)
         }
         .buttonStyle(.plain).foregroundStyle(warning ? Color.terra : .muted)
         .accessibilityLabel(state.uiTitle).accessibilityIdentifier("save-status")
@@ -115,8 +115,8 @@ struct WorkspaceView: View {
             navigation.showingHistory = history
         } label: {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .padding(.horizontal, 17).frame(height: 31)
+                .font(.gardenBody.weight(.semibold))
+                .padding(.horizontal, GardenSpace.section).frame(height: 32)
                 .foregroundStyle(selected ? Color.white : Color.muted)
                 .background(selected ? Color.moss : Color.clear, in: Capsule())
                 .contentShape(Capsule())
@@ -184,10 +184,10 @@ struct WorkspaceView: View {
         let left = session.remaining(at: studio.now)
         let state = left == 0 ? tr("等待保存", "Waiting to save") :
             paused ? tr("已暂停", "Paused") : session.stopwatch ? tr("正计时", "Count up") : tr("专注中", "Focusing")
-        return VStack(spacing: 14) {
+        return VStack(spacing: GardenSpace.group) {
             FocusDigits(seconds: session.displaySeconds(at: studio.now))
             Text(session.task.isEmpty ? state : state + " · " + session.task)
-                .font(.body.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
+                .font(.gardenBody.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
                 .help(session.task)
             if !session.stopwatch {
                 ProgressView(value: Double(session.duration - left), total: Double(max(1, session.duration)))
@@ -199,7 +199,7 @@ struct WorkspaceView: View {
     }
 
     private var breakControls: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: GardenSpace.section) {
             FocusDigits(seconds: rest.remaining)
             Text(tr("休息中 · 不计入专注时间", "Break time is excluded from focus totals."))
                 .foregroundStyle(Color.muted)
@@ -212,7 +212,7 @@ struct WorkspaceView: View {
     private var footer: some View {
         let current = studio.active.flatMap { session in studio.projects.first { $0.id == session.projectID } }
             ?? studio.selected
-        return HStack(spacing: 14) {
+        return HStack(spacing: GardenSpace.group) {
             if let current {
                 if studio.active == nil {
                     Menu {
@@ -243,8 +243,8 @@ struct WorkspaceView: View {
                 .accessibilityIdentifier("focus.break")
             }
         }
-        .font(.callout).foregroundStyle(Color.muted)
-        .frame(height: 28).padding(.horizontal, 26).padding(.bottom, 16)
+        .font(.gardenDetail).foregroundStyle(Color.muted)
+        .frame(height: 28).padding(.horizontal, GardenSpace.page).padding(.bottom, GardenSpace.section)
     }
 }
 
@@ -252,7 +252,7 @@ private struct FocusDigits: View {
     let seconds: Int
     var body: some View {
         Text(verbatim: clockText(seconds))
-            .font(.system(size: 74, weight: .medium, design: .rounded))
+            .font(.studioClock)
             .monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
             .foregroundStyle(Color.ink)
             .accessibilityLabel(uiDuration(seconds))
@@ -294,19 +294,17 @@ private struct FocusComposer: View {
     }
 
     var body: some View {
-        VStack(spacing: 17) {
+        VStack(spacing: GardenSpace.section) {
             duration
-            HStack(spacing: 8) {
-                TextField(tr("这次想做什么？（选填）", "What will you work on? (optional)"),
+            HStack(spacing: GardenSpace.related) {
+                GardenTextField(tr("这次想做什么？（选填）", "What will you work on? (optional)"),
                           text: Binding(get: { task }, set: { draft.task = $0 }))
-                    .textFieldStyle(.plain).font(.body)
+                    .textFieldStyle(.plain).font(.gardenInput)
                     .accessibilityLabel(tr("任务（选填）", "Task (optional)"))
                     .accessibilityIdentifier("focus.task")
                 if project != nil { tags }
             }
-            .padding(.horizontal, 14).frame(width: 322, height: 40)
-            .background(Color.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.rule).allowsHitTesting(false))
+            .gardenField(compound: true).frame(width: 322)
             Button(action: start) {
                 Label(tr("开始专注", "Start focus"), systemImage: "play.fill")
             }
@@ -348,9 +346,9 @@ private struct FocusComposer: View {
             Button(tr("正计时", "Count up")) { draft.countUp = true }
             Button(tr("自定义时长…", "Custom duration…")) { customDuration = true }
         } label: {
-            HStack(spacing: 9) {
+            HStack(spacing: GardenSpace.related) {
                 if draft.countUp == true {
-                    Label(tr("正计时", "Count up"), systemImage: "stopwatch").font(.title.bold())
+                    Label(tr("正计时", "Count up"), systemImage: "stopwatch").font(.gardenTitle)
                 } else { FocusDigits(seconds: seconds) }
                 Image(systemName: "chevron.down").font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color.muted)
@@ -367,7 +365,7 @@ private struct FocusComposer: View {
         return Button { showTags.toggle() } label: {
             Image(systemName: hasTags ? "tag.fill" : "tag")
                 .foregroundStyle(hasTags ? Color.moss : Color.muted)
-                .frame(width: 24, height: 28).contentShape(Rectangle())
+                .frame(width: 28, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tr("标签", "Tags"))
@@ -375,7 +373,7 @@ private struct FocusComposer: View {
         .popover(isPresented: $showTags) {
             StudioField(label: tr("标签", "Tags"), prompt: tr("多个用逗号分开", "Separate tags with commas"),
                         value: Binding(get: { draft.tags ?? "" }, set: { draft.tags = $0 }))
-                .padding(16).frame(width: 260)
+                .padding(GardenSpace.section).frame(width: 260)
         }
     }
 
@@ -401,7 +399,7 @@ private struct FocusComposer: View {
     }
 }
 
-private struct ProjectRoom: View {
+struct ProjectRoom: View {
     @EnvironmentObject private var studio: Studio
     let project: Project
     @State private var detail: FocusSession?
@@ -411,7 +409,7 @@ private struct ProjectRoom: View {
             CompanionScene(project: project, closeUp: false, openPhoto: { id in
                 detail = studio.data.snapshot.sessions.first { $0.id == id }
             })
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: GardenRadius.control))
             if let pinned = studio.photos(for: project).first(where: { $0.id == project.pinnedSessionID })
                 ?? studio.photos(for: project).first {
                 Button(tr("打开相框里的记录", "Open the framed session")) { detail = pinned }

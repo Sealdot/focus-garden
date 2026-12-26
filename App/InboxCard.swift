@@ -5,14 +5,14 @@ struct InboxButton: View {
     @ObservedObject var inbox: LiveInbox
     var body: some View {
         Button { inbox.open() } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: GardenSpace.label) {
                 Image(systemName: inbox.badge > 0 ? "envelope.badge" : "bell")
                 Text(inbox.badge > 0 ? tr("消息 ", "Inbox ") + String(inbox.badge)
                      : !inbox.feed.running.isEmpty ? tr("正在看进度 ", "Watching ") + String(inbox.feed.running.count)
                      : inbox.any ? tr("提醒已开启", "Alerts on") : tr("任务提醒", "Task alerts"))
-            }.font(.callout.weight(.semibold)).fixedSize()
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(Color.moss.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            }.font(.gardenDetail.weight(.semibold)).fixedSize()
+                .padding(.horizontal, GardenSpace.group).padding(.vertical, GardenSpace.related)
+                .background(Color.moss.opacity(0.12), in: RoundedRectangle(cornerRadius: GardenRadius.control))
         }.accessibilityIdentifier("alerts.open")
     }
 }
@@ -28,8 +28,8 @@ struct InboxCard: View {
     @State private var previewBlocked = false
     @State private var showQuiet = false
     @Environment(\.colorScheme) private var scheme
-    private var accent: Color { scheme == .dark ? Color(hex: 0xB2DEC0) : .moss }
-    private var secondary: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
+    private var accent: Color { GardenPalette(scheme).accent }
+    private var secondary: Color { GardenPalette(scheme).muted }
     private var setup: Bool { settings || !inbox.any }
 
     private enum Detail { case delivery, allowance }
@@ -50,7 +50,7 @@ struct InboxCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             PawHeader(title: title, identifier: "alerts.back", back: back) {
                 if desk.muted && !setup {
                     Image(systemName: "bell.slash").accessibilityLabel(tr("已静音", "Muted"))
@@ -71,7 +71,7 @@ struct InboxCard: View {
     }
 
     private func action(_ label: String, _ f: @escaping () -> Void) -> some View {
-        Button(label, action: f).buttonStyle(PawAction())
+        Button(label, action: f).buttonStyle(ActionStyle())
     }
 
     private func link(_ label: String, _ value: String, _ target: Detail) -> some View {
@@ -79,39 +79,39 @@ struct InboxCard: View {
             HStack {
                 Text(label)
                 Spacer()
-                Text(value).font(.callout).foregroundStyle(secondary)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(secondary)
-            }.frame(minHeight: 27).contentShape(Rectangle())
+                Text(value).font(.gardenDetail).foregroundStyle(secondary)
+                Image(systemName: "chevron.right").font(.gardenMeta).foregroundStyle(secondary)
+            }.frame(minHeight: 28).contentShape(Rectangle())
         }.accessibilityIdentifier(target == .delivery ? "alerts.delivery" : "alerts.allowance")
     }
 
     @ViewBuilder private var controls: some View {
         if inbox.sources.isEmpty {
-            Text(tr("选择要关注的任务来源", "Which tasks should I watch?")).font(.title3.weight(.semibold))
+            Text(tr("选择要关注的任务来源", "Which tasks should I watch?")).font(.gardenQuestion)
             Text(tr("只查本机任务状态，不读对话，不调用模型。", "Only local task status. No chat text or model calls."))
-                .font(.callout).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.gardenDetail).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
         }
         ForEach(WatchSource.allCases) { source in
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: GardenSpace.related) {
                 Toggle(isOn: Binding(get: { inbox.sources.contains(source) }, set: {
                     settings = true
                     inbox.toggle(source, $0)
                 })) {
-                    Text(source == .codex ? "Codex" : "Devin Local").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(source == .codex ? "Codex" : "Devin Local").font(.gardenSection).frame(maxWidth: .infinity, alignment: .leading)
                 }.toggleStyle(.switch).disabled(inbox.changing.contains(source))
                 .accessibilityIdentifier("alerts." + source.rawValue)
                 if inbox.sources.contains(source) || inbox.permission.contains(source) {
                     let watching = inbox.permission.contains(source)
-                    Text(status(source.rawValue)).font(.caption).foregroundStyle(secondary)
+                    Text(status(source.rawValue)).font(.gardenMeta).foregroundStyle(secondary)
                     Button(watching ? tr("移除待确认提醒", "Remove approval alerts") : tr("开启待确认提醒…", "Add approval alerts…")) {
                         if watching { inbox.configure(source, false) } else { both = false; confirm = source }
                     }.disabled(inbox.changing.contains(source)).foregroundStyle(accent)
                         .accessibilityIdentifier("alerts.permission." + source.rawValue)
                     if watching { checkDetails(source) }
                 }
-            }.padding(10).background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+            }.padding(GardenSpace.group).background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: GardenRadius.control))
         }
-        if let error = inbox.permissionError { Text(error).font(.caption).foregroundStyle(Color.terra) }
+        if let error = inbox.permissionError { Text(error).font(.gardenMeta).foregroundStyle(GardenPalette(scheme).warning) }
         if inbox.sources.isEmpty {
             action(tr("两个都关注", "Watch both Codex and Devin")) {
                 for source in WatchSource.allCases { inbox.toggle(source, true) }
@@ -136,7 +136,7 @@ struct InboxCard: View {
     }
 
     @ViewBuilder private var delivery: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
             Toggle(isOn: Binding(get: { inbox.feed.notifyAll }, set: inbox.setNotifyAll)) {
                 Text(tr("每轮完成都提醒", "Notify on every completion"))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -144,7 +144,7 @@ struct InboxCard: View {
             Text(inbox.feed.notifyAll
                  ? tr("包括定时和自动化任务。关闭后，普通完成消息会移到静默记录。", "Includes scheduled and automated tasks. Turn off to move routine updates to quiet history.")
                  : tr("普通完成只留记录。指定任务、留过检查项的任务和异常会提醒。", "Routine results stay here. Get alerts for selected turns, checklists, failures and interruptions."))
-                .font(.caption).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.gardenMeta).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
         }
         Divider()
         Toggle(tr("只留爪印标记，不弹气泡", "Paw badge only"), isOn: $desk.muted).toggleStyle(.checkbox)
@@ -153,7 +153,7 @@ struct InboxCard: View {
         }.foregroundStyle(accent).accessibilityIdentifier("alerts.preview")
         if previewBlocked {
             Text(tr("会议、静音或桌宠不可见时无法测试。", "Unavailable during calls, while muted or when hidden."))
-                .font(.callout).foregroundStyle(secondary)
+                .font(.gardenDetail).foregroundStyle(secondary)
         }
     }
 
@@ -168,7 +168,7 @@ struct InboxCard: View {
             }.toggleStyle(.switch).accessibilityIdentifier(devin ? "alerts.devinQuota" : "alerts.quota")
         }
         Text(tr("Codex 每 3 分钟检查一次，Devin 每 10 分钟在独立空目录查询 /usage。剩余不超过 15%、用尽和确认恢复后提醒。", "Check Codex every 3 min and Devin /usage in a dedicated empty folder every 10 min. Alerts at 15%, zero and verified reset."))
-            .font(.caption).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+            .font(.gardenMeta).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
         if inbox.devinUsage && inbox.errors["devinUsage"] != nil { devinHelp }
         if inbox.usage || inbox.devinUsage {
             Button { inbox.recheck() } label: {
@@ -179,9 +179,9 @@ struct InboxCard: View {
 
     @ViewBuilder private func checkDetails(_ source: WatchSource) -> some View {
         let check = inbox.checks[source]
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
             if let error = inbox.errors["decision." + source.rawValue] {
-                Text(error).foregroundStyle(Color.terra)
+                Text(error).foregroundStyle(GardenPalette(scheme).warning)
             }
             if inbox.inspecting.contains(source) {
                 Text(tr("核对权限中…", "Checking approvals…"))
@@ -189,12 +189,12 @@ struct InboxCard: View {
                 switch check?.state {
                 case .trusted: Label(tr("需要你同意时可以提醒", "Approval hooks trusted"), systemImage: "checkmark.circle")
                 case .registered: Label(tr("已添加，请在新对话里检查提醒能否生效", "Added · verify alerts in a new chat"), systemImage: "checkmark.circle")
-                case .review: Text(tr("请在 Codex 打开 /hooks，审阅时景的 3 条命令。", "Review the 3 Focus Garden hooks in Codex /hooks.")).foregroundStyle(Color.terra)
+                case .review: Text(tr("请在 Codex 打开 /hooks，审阅时景的 3 条命令。", "Review the 3 Focus Garden hooks in Codex /hooks.")).foregroundStyle(GardenPalette(scheme).warning)
                 case .missing:
                     Button(tr("命令缺失或位置变更 · 重新登记…", "Missing or moved · Register again…")) {
                         both = false
                         confirm = source
-                    }.foregroundStyle(Color.terra)
+                    }.foregroundStyle(GardenPalette(scheme).warning)
                 default: Text(tr("未能核实 · 可重新检查连接", "Unverified · Check connections again"))
                 }
             }
@@ -204,28 +204,28 @@ struct InboxCard: View {
             if let time = inbox.received[source] {
                 Text(tr("最近请求 ", "Last request ") + time.formatted(date: .abbreviated, time: .shortened))
             }
-        }.font(.caption).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+        }.font(.gardenMeta).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var devinHelp: some View {
-        Text(inbox.errors["devinUsage"] ?? "").font(.caption).foregroundStyle(Color.terra)
+        Text(inbox.errors["devinUsage"] ?? "").font(.gardenMeta).foregroundStyle(GardenPalette(scheme).warning)
         if inbox.directoryReview {
             Text(tr("在终端进入下方空目录并运行 devin。核对目录后按提示操作，退出后点「检查连接」。", "Run devin from this empty folder, review the prompt, quit and check connections again."))
-                .font(.caption).fixedSize(horizontal: false, vertical: true)
+                .font(.gardenMeta).fixedSize(horizontal: false, vertical: true)
             Text("cd ~/Library/Application\\ Support/FocusGarden/Allowance && devin")
                 .font(.system(.caption, design: .monospaced)).textSelection(.enabled)
         }
         Link(tr("查看 Devin 套餐 ↗", "View Devin plan ↗"), destination: URL(string: "https://windsurf.com/subscription/manage-plan")!)
-            .font(.caption).foregroundStyle(accent)
+            .font(.gardenMeta).foregroundStyle(accent)
     }
 
     @ViewBuilder private func permissionPrompt(_ source: WatchSource) -> some View {
-        Text((both ? "Codex + Devin" : source.rawValue) + tr(" 请求确认时提醒我", " approval alerts")).font(.headline)
+        Text((both ? "Codex + Devin" : source.rawValue) + tr(" 请求确认时提醒我", " approval alerts")).font(.gardenSection)
         Text(both ? "~/.codex/hooks.json\n~/.config/devin/config.json" : source == .codex ? "~/.codex/hooks.json" : "~/.config/devin/config.json")
             .font(.system(.caption, design: .monospaced)).foregroundStyle(accent)
         Text(tr("在这个用户配置里添加时景的本地事件命令。适用于信任该配置的会话。原应用传入事件，时景只保存会话、轮次和请求时间，最长展示 10 分钟。不代为批准，也不记录工具参数。", "Add local event commands to this user config for trusted sessions. Only session ID, turn ID and time are retained for alerts shown up to 10 minutes. No approval or tool arguments saved."))
         Text(tr("时景会在本机备份原配置。退出后命令仍有效，移动或卸载前请先移除提醒。原应用可能要求重新打开会话或审阅 /hooks。", "Config is backed up locally. Hooks stay active after quit. Disable before moving or uninstalling. The host may require a new chat or /hooks review."))
-            .font(.callout).foregroundStyle(secondary)
+            .font(.gardenDetail).foregroundStyle(secondary)
         action(tr("允许修改并开启", "Allow and enable")) {
             for item in (both ? WatchSource.allCases : [source]) { inbox.configure(item, true) }
             confirm = nil
@@ -259,20 +259,20 @@ struct InboxCard: View {
             Text(tr("暂无新消息", "No new updates")).foregroundStyle(secondary)
         }
         ForEach(inbox.feed.updates) { note in
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: GardenSpace.related) {
                 HStack {
                     Text(note.source.rawValue).fontWeight(.semibold)
-                    if let id = note.session { Text(String(id.suffix(6))).font(.caption.monospaced()) }
+                    if let id = note.session { Text(String(id.suffix(6))).font(.gardenMeta.monospaced()) }
                     Spacer()
-                    Text(note.time, style: .time).font(.caption)
+                    Text(note.time, style: .time).font(.gardenMeta)
                 }
-                Text(note.message).font(.headline).fixedSize(horizontal: false, vertical: true)
+                Text(note.message).font(.gardenSection).fixedSize(horizontal: false, vertical: true)
                 if note.kind == .decision,
                    let task = inbox.feed.running.first(where: { inbox.feed.approval(for: $0)?.id == note.id }) {
-                    reminder(for: task).font(.callout).foregroundStyle(accent)
+                    reminder(for: task).font(.gardenDetail).foregroundStyle(accent)
                 }
                 if let check = guide.pins[note.id] {
-                    Label(check, systemImage: "checklist").font(.callout).textSelection(.enabled)
+                    Label(check, systemImage: "checklist").font(.gardenDetail).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let sourceID = TodoCheck.sourceID(for: note) {
@@ -283,14 +283,14 @@ struct InboxCard: View {
                     Spacer()
                     Button(tr("知道了", "Dismiss")) { inbox.dismiss(note) }.accessibilityIdentifier("alerts.dismiss." + note.id)
                 }.foregroundStyle(accent)
-            }.padding(10).background(accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+            }.padding(GardenSpace.group).background(accent.opacity(0.09), in: RoundedRectangle(cornerRadius: GardenRadius.control))
         }
-        if let issue = desk.issue { Text(issue).font(.caption).foregroundStyle(secondary) }
-        if cannotOpen { Text(tr("未找到原应用，请在原会话核对。", "Check the original app.")).font(.caption) }
+        if let issue = desk.issue { Text(issue).font(.gardenMeta).foregroundStyle(secondary) }
+        if cannotOpen { Text(tr("未找到原应用，请在原会话核对。", "Check the original app.")).font(.gardenMeta) }
         if !running.isEmpty {
-            Text(tr("正在关注", "Watching")).font(.headline)
+            Text(tr("正在关注", "Watching")).font(.gardenSection)
             ForEach(running) { task in
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: GardenSpace.related) {
                     HStack {
                         Text(task.source.rawValue + " · " + String(task.session.suffix(6)) +
                              " · " + task.started.formatted(date: .omitted, time: .shortened))
@@ -299,12 +299,12 @@ struct InboxCard: View {
                     }
                     HStack {
                         Text(task.state == .running ? tr("进行中", "Running") : tr("还没收到回复", "Awaiting update"))
-                            .font(.caption).foregroundStyle(secondary)
+                            .font(.gardenMeta).foregroundStyle(secondary)
                         Spacer()
                         reminder(for: task)
                     }
-                    .font(.callout).foregroundStyle(accent)
-                }.padding(10).background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                    .font(.gardenDetail).foregroundStyle(accent)
+                }.padding(GardenSpace.group).background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: GardenRadius.control))
             }
         }
         if !inbox.feed.quiet.isEmpty {
@@ -319,23 +319,23 @@ struct InboxCard: View {
             if showQuiet {
                 ForEach(inbox.feed.quietSessions) { group in
                     HStack {
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: GardenSpace.label) {
                             Text(group.source.rawValue + " · " + String(group.session.suffix(6)))
                             Text(tr("\(group.count) 轮 · 最近 ", "\(group.count) finished · Last ") +
                                  group.time.formatted(date: .omitted, time: .shortened))
-                                .font(.caption).foregroundStyle(secondary)
+                                .font(.gardenMeta).foregroundStyle(secondary)
                         }
                         Spacer()
                         target(group.source, group.session)
                     }.accessibilityIdentifier("alerts.history." + group.id)
                 }
                 Text(tr("只保留本次启动后最近 30 轮。", "Up to 30 turns since launch."))
-                    .font(.caption).foregroundStyle(secondary)
+                    .font(.gardenMeta).foregroundStyle(secondary)
             }
         }
         ForEach(WatchSource.allCases.filter { inbox.sources.contains($0) }) { source in
             if let issue = inbox.errors[source.rawValue] {
-                Text(source.rawValue + " · " + issue).font(.callout).foregroundStyle(secondary)
+                Text(source.rawValue + " · " + issue).font(.gardenDetail).foregroundStyle(secondary)
             }
         }
         if inbox.usage || inbox.devinUsage {
@@ -353,7 +353,7 @@ struct InboxCard: View {
     }
 
     @ViewBuilder private var balances: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             ForEach(WatchSource.allCases.filter { $0 == .codex ? inbox.usage : inbox.devinUsage }) { source in
                 let devin = source == .devin
                 let key = devin ? "devinUsage" : "usage"
@@ -361,25 +361,25 @@ struct InboxCard: View {
                 HStack {
                     Text(source.rawValue + tr(" 还能用多少", " remaining")).fontWeight(.semibold)
                     Spacer()
-                    Text(status(key)).font(.caption).foregroundStyle(secondary)
+                    Text(status(key)).font(.gardenMeta).foregroundStyle(secondary)
                 }
                 if devin && inbox.errors[key] != nil { devinHelp }
                 ForEach(Array(windows.enumerated()), id: \.offset) { _, window in
                     let percent = window.percentLeft
                     let label = devin ? (window.minutes == 1440 ? tr("日", "Daily") : tr("周", "Weekly")) :
                         (window.minutes.map { uiDuration($0 * 60) } ?? "Codex")
-                    HStack(spacing: 8) {
-                        Text(label).font(.callout).frame(minWidth: 38, alignment: .leading)
-                        ProgressView(value: Double(percent), total: 100).tint(percent <= 15 ? Color.terra : accent)
+                    HStack(spacing: GardenSpace.related) {
+                        Text(label).font(.gardenDetail).frame(minWidth: 38, alignment: .leading)
+                        ProgressView(value: Double(percent), total: 100).tint(percent <= 15 ? GardenPalette(scheme).warning : accent)
                         Text(String(percent) + "%").monospacedDigit().fontWeight(.medium)
                     }
                     if let time = window.resets {
                         Text(tr("预计重置 ", "Estimated reset ") + time.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption).foregroundStyle(secondary)
+                            .font(.gardenMeta).foregroundStyle(secondary)
                     }
                 }
             }
-        }.padding(10).background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+        }.padding(GardenSpace.group).background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: GardenRadius.control))
     }
 
     private func target(_ source: WatchSource, _ id: String) -> some View {

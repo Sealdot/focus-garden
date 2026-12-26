@@ -65,6 +65,7 @@ extension Studio {
 }
 
 struct OutcomeButtons: View {
+    @Environment(\.colorScheme) private var scheme
     @EnvironmentObject private var studio: Studio
     let record: FocusSession
     var inDetail = false
@@ -83,8 +84,8 @@ struct OutcomeButtons: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
+        VStack(alignment: .leading, spacing: GardenSpace.related) {
+            HStack(spacing: GardenSpace.label) {
                 Text(inDetail ? tr("进展", "Result") : tr("上轮", "Last")).foregroundStyle(.secondary)
                     .help(record.task.isEmpty ? uiDuration(record.invested) : record.task)
                 ForEach(FocusOutcome.allCases, id: \.self) { value in
@@ -95,7 +96,7 @@ struct OutcomeButtons: View {
                             return true
                         }
                     } label: {
-                        Text(linked != nil && value == .done ? tr("本轮完成", "Round done") : value.title).lineLimit(1).padding(.horizontal, 6).padding(.vertical, 4)
+                        Text(linked != nil && value == .done ? tr("本轮完成", "Round done") : value.title).lineLimit(1).padding(.horizontal, GardenSpace.related).padding(.vertical, GardenSpace.label)
                             .foregroundStyle(record.outcome == value ? Color.white : Color.primary)
                             .background(record.outcome == value ? Color.moss : Color.secondary.opacity(0.1), in: Capsule())
                     }
@@ -107,12 +108,12 @@ struct OutcomeButtons: View {
                     if editor == nil { edit(.journal) } else { editor = nil }
                 } label: {
                     Label(tr("下一步", "Next"), systemImage: "pencil").labelStyle(.iconOnly)
-                        .frame(width: 22, height: 22)
+                        .frame(width: 28, height: 28).contentShape(Rectangle())
                 }.help(tr("记下下一步", "Write the next step")).accessibilityIdentifier("outcome.next")
-            }.font(.caption).buttonStyle(.plain)
+            }.font(.gardenMeta).buttonStyle(.plain)
             if let editor {
-                TextField(tr("下次从哪里继续？", "Next step"), text: $next)
-                    .textFieldStyle(.roundedBorder).focused($writing)
+                GardenTextField(tr("下次从哪里继续？", "Next step"), text: $next)
+                    .gardenField().focused($writing)
                     .onSubmit { save(editor) }.accessibilityIdentifier("outcome.text")
                 HStack {
                     Button(tr("取消", "Cancel")) { self.editor = nil; error = false }
@@ -128,9 +129,9 @@ struct OutcomeButtons: View {
                         }.disabled(linked == nil && record.task.trimmed.isEmpty && next.trimmed.isEmpty)
                             .accessibilityIdentifier("outcome.keep")
                     }
-                }.font(.caption).buttonStyle(.bordered)
+                }.font(.gardenMeta).buttonStyle(ActionStyle(secondary: true, compact: true))
             } else {
-                HStack(spacing: 6) {
+                HStack(spacing: GardenSpace.related) {
                     if let linked {
                         let done = linked.completedAt != nil
                         Label(linked.title, systemImage: done ? "checkmark.circle.fill" : "checklist")
@@ -148,9 +149,9 @@ struct OutcomeButtons: View {
                             Label(tr("留到下次", "Keep for later"), systemImage: "checklist")
                         }.accessibilityIdentifier("outcome.step")
                     }
-                }.font(.caption).buttonStyle(.bordered).controlSize(.small)
+                }.font(.gardenMeta).buttonStyle(ActionStyle(secondary: true, compact: true)).controlSize(.small)
             }
-            if error { Text(tr("未能保存，请重试", "Couldn't save. Try again.")).font(.caption).foregroundStyle(Color.terra) }
+            if error { Text(tr("未能保存，请重试", "Couldn't save. Try again.")).font(.gardenMeta).foregroundStyle(GardenPalette(scheme).warning) }
         }
     }
 
@@ -170,6 +171,7 @@ struct OutcomeButtons: View {
 }
 
 struct RunningTask: View {
+    @Environment(\.colorScheme) private var scheme
     @EnvironmentObject private var studio: Studio
     let session: FocusSession
     @Binding var capture: String
@@ -183,11 +185,11 @@ struct RunningTask: View {
         if adding || editing {
             HStack {
                 if adding {
-                    TextField(tr("顺手记一件", "Quick to-do"), text: $capture)
-                        .focused($writing).onSubmit(save).accessibilityIdentifier("menu.captureText")
+                    GardenTextField(tr("顺手记一件", "Quick to-do"), text: $capture)
+                        .gardenField().focused($writing).onSubmit(save).accessibilityIdentifier("menu.captureText")
                 } else {
-                    TextField(tr("本轮任务", "Task"), text: $text)
-                        .focused($writing).onSubmit(save)
+                    GardenTextField(tr("本轮任务", "Task"), text: $text)
+                        .gardenField().focused($writing).onSubmit(save)
                 }
                 Button(tr("保存", "Save"), action: save)
                     .disabled(adding && capture.trimmed.isEmpty).accessibilityIdentifier("menu.captureSave")
@@ -197,24 +199,24 @@ struct RunningTask: View {
                     adding = false
                     error = false
                 }
-            }.textFieldStyle(.roundedBorder)
-            if error { Text(tr("未能保存，请重试", "Couldn't save. Try again.")).font(.caption).foregroundStyle(Color.terra) }
+            }
+            if error { Text(tr("未能保存，请重试", "Couldn't save. Try again.")).font(.gardenMeta).foregroundStyle(GardenPalette(scheme).warning) }
         } else {
             HStack {
                 let item = studio.todo(forSession: session.id)
                 let label = session.task.isEmpty ? item?.title ?? tr("补写本轮任务", "Add a task") : session.task
                 Button { text = session.task; editing = true; writing = true } label: {
                     Label(label, systemImage: "pencil")
-                        .font(.callout.weight(.medium)).lineLimit(2)
+                        .font(.gardenDetail.weight(.medium)).lineLimit(2)
                 }.help(tr("编辑本轮标题", "Edit session title")).accessibilityIdentifier("menu.editTask")
                 Spacer(minLength: 0)
                 Button { adding = true; writing = true } label: {
                     Label(tr("顺手记一件", "Quick to-do"), systemImage: "plus.circle")
-                        .labelStyle(.iconOnly).frame(width: 24, height: 24)
+                        .labelStyle(.iconOnly).frame(width: 28, height: 28).contentShape(Rectangle())
                 }.help(tr("顺手记一件", "Quick to-do")).accessibilityIdentifier("menu.capture")
             }
             if let step = studio.todo(forSession: session.id)?.nextStep, !step.isEmpty {
-                Text(step).lineLimit(2).font(.caption).foregroundStyle(.secondary).help(step)
+                Text(step).lineLimit(2).font(.gardenMeta).foregroundStyle(.secondary).help(step)
             }
         }
     }
@@ -266,6 +268,7 @@ struct FocusDraft {
 }
 
 struct QuickFocus: View {
+    @Environment(\.colorScheme) private var scheme
     @EnvironmentObject private var studio: Studio
     @Binding var draft: FocusDraft
     let scope: String
@@ -279,14 +282,14 @@ struct QuickFocus: View {
 
     var body: some View {
         let normal = draft.seconds ?? studio.defaultTime
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             if let id = draft.todoID {
                 if let item = studio.openTodos.first(where: { $0.id == id }) {
                     HStack {
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: GardenSpace.label) {
                             Label(item.title, systemImage: "checklist").lineLimit(1).help(item.title)
                             if !item.nextStep.isEmpty {
-                                Text(item.nextStep).font(.caption).lineLimit(2).help(item.nextStep)
+                                Text(item.nextStep).font(.gardenMeta).lineLimit(2).help(item.nextStep)
                             }
                         }
                         Spacer(minLength: 0)
@@ -294,10 +297,10 @@ struct QuickFocus: View {
                     }
                     Toggle(studio.sharesFocusRecords ? tr("标题也写入同步记录", "Include title in synced record")
                            : tr("标题也写入专注记录", "Use title in focus record"), isOn: $draft.includeTitle)
-                        .font(.caption).toggleStyle(.checkbox).accessibilityIdentifier("menu.includeTitle")
+                        .font(.gardenMeta).toggleStyle(.checkbox).accessibilityIdentifier("menu.includeTitle")
                 } else {
                     HStack {
-                        Text(tr("这件待办已完成或移除", "To-do completed or removed")).font(.caption)
+                        Text(tr("这件待办已完成或移除", "To-do completed or removed")).font(.gardenMeta)
                         Spacer()
                         clear
                     }
@@ -308,7 +311,7 @@ struct QuickFocus: View {
                     suggestions
                 } else if !draft.task.isEmpty && studio.sharesFocusRecords {
                     Text(tr("开始后，标题会随专注记录同步。", "The title syncs when you start."))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.gardenMeta).foregroundStyle(.secondary)
                 }
             }
             if !draft.capture.isEmpty {
@@ -320,21 +323,19 @@ struct QuickFocus: View {
                         else { error = tr("未能保存，请重试", "Couldn't save. Try again.") }
                     }
                     Button(tr("取消", "Cancel")) { draft.capture = "" }
-                }.font(.caption)
+                }.font(.gardenMeta)
             }
-            HStack(spacing: 9) {
+            HStack(spacing: GardenSpace.related) {
                 Button(action: start) {
                     Text(draft.countUp ? tr("开始计时，手动结束", "Start stopwatch") :
                          tr("开始专注 ", "Focus for ") + FocusDraft.label(normal))
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                }.buttonStyle(BrewAction(secondary: secondary)).accessibilityIdentifier("menu.start")
+                        .lineLimit(2)
+                }.buttonStyle(ActionStyle(secondary: secondary)).accessibilityIdentifier("menu.start")
                 Button(action: duration) {
-                    Text(tr("改时长", "Duration")).fontWeight(.medium).padding(.horizontal, 12)
-                        .frame(minHeight: 36).overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.secondary.opacity(0.4)))
-                        .contentShape(Rectangle())
-                }.fixedSize().accessibilityIdentifier("menu.duration")
+                    Text(tr("改时长", "Duration"))
+                }.buttonStyle(ActionStyle(secondary: true)).fixedSize().accessibilityIdentifier("menu.duration")
             }
-            if !error.isEmpty { Text(error).font(.caption).foregroundStyle(Color.terra) }
+            if !error.isEmpty { Text(error).font(.gardenMeta).foregroundStyle(GardenPalette(scheme).warning) }
         }
     }
 
@@ -343,14 +344,14 @@ struct QuickFocus: View {
             draft.pick(nil)
             error = ""
             saved = false
-        } label: { Image(systemName: "xmark.circle.fill").frame(width: 20, height: 22) }
+        } label: { Image(systemName: "xmark.circle.fill").frame(width: 28, height: 28) }
             .accessibilityLabel(tr("清空任务", "Clear task")).foregroundStyle(.secondary)
             .accessibilityIdentifier("menu.clearTask")
     }
 
     private var input: some View {
-        HStack(spacing: 6) {
-            TextField(saved ? tr("已记入我的待办", "Saved to My to-dos") :
+        HStack(spacing: GardenSpace.related) {
+            GardenTextField(saved ? tr("已记入我的待办", "Saved to My to-dos") :
                         tr("这一轮做什么？（选填）", "What will you focus on? (optional)"), text: $draft.task)
                 .textFieldStyle(.plain).focused($editing)
                 .accessibilityIdentifier("menu.task").onSubmit(start)
@@ -369,24 +370,23 @@ struct QuickFocus: View {
                         error = ""
                         saved = true
                     } else { error = tr("未能保存，请重试", "Couldn't save. Try again.") }
-                }.font(.caption.weight(.medium)).fixedSize().disabled(draft.task.trimmed.isEmpty)
+                }.font(.gardenMeta.weight(.medium)).fixedSize().disabled(draft.task.trimmed.isEmpty)
                     .accessibilityIdentifier("menu.saveTodo")
                 clear
             } else {
                 Button { recent.toggle(); editing = false; saved = false } label: {
-                    Image(systemName: "checklist").frame(width: 20, height: 22)
+                    Image(systemName: "checklist").frame(width: 28, height: 28)
                 }.foregroundStyle(.secondary).help(tr("待办与最近任务", "To-dos & recent tasks"))
                     .accessibilityLabel(tr("待办与最近任务", "To-dos & recent tasks"))
                     .accessibilityIdentifier("menu.recent")
             }
         }
         .onDisappear { recent = false }
-        .padding(.horizontal, 10).frame(height: 36)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+        .gardenField(compound: true)
     }
 
     private var suggestions: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: GardenSpace.related) {
             ForEach(Array(studio.focusChoices.enumerated()), id: \.offset) { index, choice in
                 Button {
                     draft.pick(choice.item, text: choice.value)
@@ -395,16 +395,16 @@ struct QuickFocus: View {
                     recent = false
                 } label: {
                     HStack {
-                        Text(choice.label).font(.caption).foregroundStyle(.secondary).fixedSize()
+                        Text(choice.label).font(.gardenMeta).foregroundStyle(.secondary).fixedSize()
                         Text(choice.value).lineLimit(1).truncationMode(.middle)
                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.help(choice.value).accessibilityIdentifier(index == 0 ? "menu.continue" : "menu.recent.\(index)")
             }
             Button(action: todos) {
                 Label(tr("我的待办", "My to-dos"), systemImage: "chevron.right")
-                    .font(.caption.weight(.medium))
+                    .font(.gardenMeta.weight(.medium))
             }.accessibilityIdentifier("menu.allTodos")
-        }.padding(.horizontal, 8)
+        }.padding(.horizontal, GardenSpace.related)
     }
 
     private func start() {
@@ -433,6 +433,7 @@ extension Studio {
 }
 
 struct FocusDuration: View {
+    @Environment(\.colorScheme) private var scheme
     @EnvironmentObject private var studio: Studio
     @Binding var draft: FocusDraft
     var close: () -> Void
@@ -445,27 +446,31 @@ struct FocusDuration: View {
         let common = Array(Set([300, 1500, 3000, current])).sorted()
         let all = Set(FocusSession.presets + [60, current, studio.defaultTime])
         let other = all.subtracting(common).sorted()
-        HStack(spacing: 7) {
+        let extraColumns = other.contains { $0 >= 6000 } ? 2 : 4
+        // A four-digit custom duration must fit without squeezing its neighbours.
+        let columns = current >= 6000 ? 2 : common.count
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: GardenSpace.related), count: columns),
+                  spacing: GardenSpace.related) {
             ForEach(common, id: \.self) { value in preset(value) }
         }
         if expanded {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 7) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: GardenSpace.related), count: extraColumns), spacing: GardenSpace.related) {
                 ForEach(other, id: \.self) { value in preset(value) }
             }
         }
         Button { expanded.toggle() } label: {
             Label(expanded ? tr("收起", "Show less") : tr("其他时长", "Other durations"),
-                  systemImage: expanded ? "chevron.up" : "chevron.down").frame(minHeight: 24)
-        }.font(.callout).accessibilityIdentifier("menu.otherTimes")
+                  systemImage: expanded ? "chevron.up" : "chevron.down").frame(minHeight: 28)
+        }.font(.gardenDetail).accessibilityIdentifier("menu.otherTimes")
         HStack {
-            TextField(tr("自定分钟数（1–1440）", "Minutes (1–1440)"), text: $minutes).textFieldStyle(.roundedBorder)
+            GardenTextField(tr("自定分钟数（1–1440）", "Minutes (1–1440)"), text: $minutes).gardenField()
                 .accessibilityIdentifier("menu.minutes").onSubmit(apply)
-            Button(tr("确定", "Apply"), action: apply).buttonStyle(.bordered)
+            Button(tr("确定", "Apply"), action: apply).buttonStyle(ActionStyle(secondary: true, compact: true))
                 .accessibilityIdentifier("menu.customStart")
         }
         if invalid {
             Text(tr("请填 1 到 1440 的整数。", "Enter a whole number from 1 to 1440."))
-                .font(.caption).foregroundStyle(Color.terra)
+                .font(.gardenMeta).foregroundStyle(GardenPalette(scheme).warning)
         }
         if let last = studio.repeatTime, last != studio.defaultTime, !common.contains(last), !expanded || !other.contains(last) {
             Button(tr("和上次一样 · ", "Repeat · ") + FocusDraft.label(last)) { choose(last) }
@@ -482,8 +487,8 @@ struct FocusDuration: View {
     private func preset(_ value: Int) -> some View {
         let selected = !draft.countUp && value == (draft.seconds ?? studio.defaultTime)
         return Button { choose(value) } label: {
-            Text(FocusDraft.label(value)).lineLimit(1).minimumScaleFactor(0.8)
-        }.buttonStyle(BrewAction(secondary: !selected))
+            Text(FocusDraft.label(value)).lineLimit(2)
+        }.buttonStyle(ActionStyle(secondary: !selected))
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier("menu.time.\(value)")
     }

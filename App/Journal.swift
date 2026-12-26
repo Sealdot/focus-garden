@@ -19,23 +19,23 @@ struct DurationForm: View {
     }
 
     private var phonePicker: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
             let columns = typeSize.isAccessibilitySize ? [GridItem(.adaptive(minimum: 125))] :
                 Array(repeating: GridItem(.flexible()), count: 3)
-            LazyVGrid(columns: columns, spacing: 8) {
+            LazyVGrid(columns: columns, spacing: GardenSpace.related) {
                 ForEach([5, 10, 15, 20, 25, 30, 45, 50, 60], id: \.self) { minutes in
                     let chosen = parsed == minutes * 60
                     Button {
                         value = String(minutes)
                         editing = false
                     } label: {
-                        HStack(spacing: 3) {
-                            if chosen { Image(systemName: "checkmark").font(.caption.bold()) }
-                            Text("\(minutes) 分").font(.body.weight(.medium))
+                        HStack(spacing: GardenSpace.label) {
+                            if chosen { Image(systemName: "checkmark").font(.gardenMeta.weight(.semibold)) }
+                            Text("\(minutes) 分").font(.gardenBody.weight(.medium))
                         }
                         .foregroundStyle(chosen ? Color.white : Color.ink)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(chosen ? Color.moss : Color(hex: 0xE8EADF), in: Capsule())
+                        .background(chosen ? Color.moss : Color.gardenSoft, in: Capsule())
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel("\(minutes) 分钟")
                         .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -45,16 +45,16 @@ struct DurationForm: View {
             StudioField(label: "自定义时长", prompt: "分钟或分:秒", value: $value)
                 .focused($editing).keyboardType(.numbersAndPunctuation)
                 .submitLabel(.done).onSubmit { editing = false }
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: GardenSpace.label) {
                 Text(parsed.map { "本次 " + durationLabel($0) } ?? "请输入 1 秒至 1440 分钟的时长")
-                    .font(.callout.bold()).foregroundStyle(parsed == nil ? Color.terra : Color.moss)
+                    .font(.gardenDetail.weight(.semibold)).foregroundStyle(parsed == nil ? Color.terra : Color.moss)
                     .accessibilityIdentifier("duration.preview")
                 Text("数字按分钟计算，例如 3 是 3 分钟，0:03 是 3 秒。")
-                    .font(.footnote).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.gardenDetail).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             }
             if saveDefault != nil {
                 Toggle("同时设为项目默认时长", isOn: $makeDefault)
-                    .font(.callout).tint(Color.moss).frame(minHeight: 44)
+                    .font(.gardenDetail).tint(Color.moss).frame(minHeight: 44)
                     .accessibilityIdentifier("duration.default")
             }
             if failed { Text("未能更改项目默认时长，请重试。").foregroundStyle(Color.terra) }
@@ -63,7 +63,7 @@ struct DurationForm: View {
                 if makeDefault && saveDefault?(n) != true { failed = true; return }
                 seconds = n
                 dismiss()
-            }.buttonStyle(ActionStyle()).disabled(parsed == nil).opacity(parsed == nil ? 0.5 : 1)
+            }.buttonStyle(ActionStyle()).disabled(parsed == nil)
                 .accessibilityIdentifier("duration.apply")
         }.onChange(of: value) { _, _ in failed = false }
     }
@@ -76,13 +76,12 @@ struct DurationForm: View {
             #if os(iOS)
             phonePicker
             #else
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], spacing: GardenSpace.related) {
                 ForEach(FocusSession.presets, id: \.self) { n in
                     Button { value = String(n / 60); editing = false } label: {
                         Text(uiDuration(n)).frame(maxWidth: .infinity, minHeight: 32)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(parsed == n ? Color.moss : Color.muted)
+                    .buttonStyle(ActionStyle(secondary: parsed != n, compact: true))
                     .accessibilityAddTraits(parsed == n ? .isSelected : [])
                 }
             }
@@ -92,14 +91,14 @@ struct DurationForm: View {
             Text(parsed == nil
                  ? tr("请输入 1 秒至 1440 分钟，可填 17 或 1:30。", "Enter 1 second to 1,440 minutes, such as 17 or 1:30.")
                  : tr("输入 40 表示 40 分钟，1:30 表示 1 分 30 秒。", "40 means 40 minutes. 1:30 means 1 minute 30 seconds."))
-                .font(.caption).foregroundStyle(parsed == nil ? Color.terra : Color.muted)
+                .font(.gardenMeta).foregroundStyle(parsed == nil ? Color.terra : Color.muted)
             Button(tr("使用这个时长", "Use this duration")) {
                 if let n = parsed { seconds = n; dismiss() }
             }.buttonStyle(ActionStyle()).disabled(parsed == nil).accessibilityIdentifier("duration.apply")
             if let saveDefault {
                 Button(tr("设为项目默认并用于本次", "Use and set as project default")) {
                     if let n = parsed, saveDefault(n) { seconds = n; dismiss() }
-                }.buttonStyle(.bordered).disabled(parsed == nil)
+                }.buttonStyle(ActionStyle(secondary: true, compact: true)).disabled(parsed == nil)
             }
             #endif
         }.onAppear { value = PreferenceDraft.durationText(for: seconds) }
@@ -112,55 +111,55 @@ struct RecordRow: View {
     let record: FocusSession
     let project: String?
     var body: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .top, spacing: 13))
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: GardenSpace.related)) : AnyLayout(HStackLayout(alignment: .top, spacing: GardenSpace.group))
         layout {
             #if os(macOS)
             Image(systemName: record.stopwatch ? "stopwatch" : record.phase == .completed ? "checkmark" : "stop.fill")
                 .font(.system(size: 12, weight: .semibold))
                 .frame(width: 30, height: 30)
                 .foregroundStyle(record.stopwatch || record.phase == .completed ? Color.moss : Color.terra)
-                .background(record.stopwatch || record.phase == .completed ? Color(hex: 0xE5ECD9) : Color(hex: 0xF4E5D9), in: Circle())
+                .background(record.stopwatch || record.phase == .completed ? Color.gardenDone : Color.gardenEarly, in: Circle())
             #else
             if record.scenePhoto == nil {
                 Image(systemName: record.stopwatch ? "stopwatch" : record.phase == .completed ? "checkmark" : "bookmark")
                     .frame(width: 64, height: 39)
                     .foregroundStyle(record.stopwatch || record.phase == .completed ? Color.moss : Color.terra)
-                    .background(Color(hex: 0xE8EADD), in: RoundedRectangle(cornerRadius: 6))
+                    .background(Color.gardenSoft, in: RoundedRectangle(cornerRadius: GardenRadius.small))
             }
             #endif
-            VStack(alignment: .leading, spacing: 6) {
-                Text(record.task.isEmpty ? tr("自由专注", "Free focus") : record.task).font(.headline)
+            VStack(alignment: .leading, spacing: GardenSpace.related) {
+                Text(record.task.isEmpty ? tr("自由专注", "Free focus") : record.task).font(.gardenSection)
                     .lineLimit(2)
                 if !record.note.isEmpty {
-                    Text(record.note).font(.body)
+                    Text(record.note).font(.gardenBody)
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let next = record.nextStep, !next.trimmed.isEmpty {
-                    Text(tr("下一步  ", "Next  ") + next).font(.callout).foregroundStyle(Color.muted).lineLimit(2)
+                    Text(tr("下一步  ", "Next  ") + next).font(.gardenDetail).foregroundStyle(Color.muted).lineLimit(2)
                 }
                 HStack {
                     Text(Date(timeIntervalSince1970: record.ended ?? record.started), format: .dateTime.month().day().hour().minute())
                         .fixedSize()
                     if let project { Text(project).lineLimit(1) }
-                }.font(.caption).foregroundStyle(Color.muted)
+                }.font(.gardenMeta).foregroundStyle(Color.muted)
                 if !record.tags.isEmpty {
-                    Text(record.tags.map { "#" + $0 }.joined(separator: "  ")).font(.caption).foregroundStyle(Color.moss)
+                    Text(record.tags.map { "#" + $0 }.joined(separator: "  ")).font(.gardenMeta).foregroundStyle(Color.moss)
                         #if os(macOS)
                         .lineLimit(1)
                         #endif
                 }
             }
             if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
-            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 5) {
-                Text(uiDuration(record.invested)).font(.callout.monospacedDigit())
+            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: GardenSpace.label) {
+                Text(uiDuration(record.invested)).font(.gardenDetail.monospacedDigit())
                 Text(record.stopwatch ? tr("正计时", "Count up") : record.phase == .completed ? tr("已完成", "Completed") : tr("提前结束", "Ended early"))
-                    .font(.caption).foregroundStyle(Color.muted)
+                    .font(.gardenMeta).foregroundStyle(Color.muted)
             }.fixedSize()
             #if os(macOS)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Color.muted).padding(.top, 10)
+            Image(systemName: "chevron.right").font(.gardenMeta).foregroundStyle(Color.muted).padding(.top, GardenSpace.group)
             #endif
-        }.padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }.padding(.vertical, GardenSpace.label).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }
 }
 
@@ -199,16 +198,16 @@ struct Journal: View {
     var body: some View {
         let results = filtered
         let total = uiDuration(results.reduce(0) { $0 + $1.invested })
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: GardenSpace.section) {
             #if os(macOS)
             if studio.records.isEmpty {
-                VStack(spacing: 14) {
+                VStack(spacing: GardenSpace.group) {
                     Image(systemName: "clock.arrow.circlepath").font(.system(size: 32))
                         .foregroundStyle(Color.moss)
-                    Text(tr("还没有专注记录", "No sessions yet")).font(.title2.weight(.medium))
+                    Text(tr("还没有专注记录", "No sessions yet")).font(.gardenTitle)
                     explanation
                     Button(tr("去专注", "Go to Focus"), action: focus)
-                        .buttonStyle(ActionStyle()).frame(width: 180).padding(.top, 6)
+                        .buttonStyle(ActionStyle()).frame(width: 180).padding(.top, GardenSpace.related)
                         .accessibilityIdentifier("history.focus")
                 }
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity)
@@ -218,7 +217,7 @@ struct Journal: View {
                     let count = results.count
                     let description = count == 1 ? "1 session" : "\(count) sessions"
                     Text(tr("\(count) 场专注 · \(total)", "\(description) · \(total)"))
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
+                        .font(.gardenTitle)
                         .lineLimit(1).minimumScaleFactor(0.75)
                     Spacer()
                     if filter != JournalFilter() {
@@ -250,19 +249,19 @@ struct Journal: View {
                 filterControls
                 Separator()
                 Text("\(results.count) 场专注  ·  共 \(total)")
-                    .font(.caption).foregroundStyle(Color.muted)
+                    .font(.gardenMeta).foregroundStyle(Color.muted)
             }
             #endif
-            LazyVStack(alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: .leading, spacing: GardenSpace.group) {
                 ForEach(results) { record in
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: GardenSpace.related) {
                         #if os(iOS)
                         if let hash = record.scenePhoto {
-                            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .top, spacing: 13))
+                            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: GardenSpace.related)) : AnyLayout(HStackLayout(alignment: .top, spacing: GardenSpace.group))
                             layout {
                                 Button { openPhoto(record) } label: {
                                     PhoneSceneThumbnail(hash: hash).frame(width: 64, height: 39)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .clipShape(RoundedRectangle(cornerRadius: GardenRadius.small))
                                         .frame(minHeight: 44).contentShape(Rectangle())
                                 }.buttonStyle(.plain)
                                     .accessibilityLabel("查看房间相片，" + (record.task.isEmpty ? "自由专注" : record.task) + "，" + uiDuration(record.invested))
@@ -280,9 +279,9 @@ struct Journal: View {
                             let fresh = record.id == completedID
                             Button { addNote(record.id) } label: {
                                 Label(fresh ? "写一句进展" : "补写进展", systemImage: "pencil")
-                                    .font(.callout.weight(.medium)).foregroundStyle(Color.moss)
-                                    .frame(minHeight: 44).padding(.horizontal, 14)
-                                    .background(Color(hex: 0xE7EDE2), in: RoundedRectangle(cornerRadius: 10))
+                                    .font(.gardenDetail.weight(.medium)).foregroundStyle(Color.moss)
+                                    .frame(minHeight: 44).padding(.horizontal, GardenSpace.group)
+                                    .background(Color.gardenSoft, in: RoundedRectangle(cornerRadius: GardenRadius.control))
                             }.buttonStyle(.plain)
                                 .accessibilityIdentifier(fresh ? "history.addNote" : "history.editNote")
                                 .background {
@@ -318,14 +317,14 @@ struct Journal: View {
     private var explanation: some View {
         Text(tr("结束专注后，实际用时会自动保存在这里。",
                 "Your focus time is saved here after each session."))
-            .foregroundStyle(Color.muted).font(.callout).lineSpacing(3)
+            .foregroundStyle(Color.muted).font(.gardenDetail).lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
     }
     #endif
 
     @ViewBuilder private var filterControls: some View {
-        TextField(tr("搜索任务、标签或进展", "Search tasks, tags or notes"), text: $filter.query)
-            .textFieldStyle(.roundedBorder)
+        GardenTextField(tr("搜索任务、标签或进展", "Search tasks, tags or notes"), text: $filter.query)
+            .gardenField()
             .accessibilityLabel(tr("搜索记录", "Search history"))
         ViewThatFits(in: .horizontal) {
             HStack { filters }
