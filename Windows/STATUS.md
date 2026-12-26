@@ -1,13 +1,13 @@
 # Windows 接续记录
 
-**Windows 1.5.0 本机候选 · 2026-12-26**　从清理历史后的 `windows/mvp` 基线 `027a034` 建立本地分支 `windows/quiet-reminders`。本轮只涉及 `Windows/`，未推送或发布。
+**Windows 1.5.0 · 2026-12-26**　[下载与版本说明](https://github.com/Sealdot/focus-garden/releases/tag/v3.10.1) · [公开包 SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/SHA256SUMS.txt)
 
 **下一步**　在专用 Windows 桌面做实体键鼠、读屏、真实托盘、睡眠和多屏复核。若要验证真实 Codex 来源，请另行取得用户授权，在专用测试资料库中操作。不要把个人会话、状态库或日志放入仓库和分发包。
 
 ## 试用与复核
 
 - [试用指南](TRIAL.txt) 含新来源的启停方式和 PowerShell 示例。解压后启动 `FocusGarden-Windows-1.5.0/FocusGarden.Windows.exe`。程序自带 .NET 10 桌面运行时，未签名。
-- `FocusGarden-Windows-1.5.0-win-x64.zip` 共 70,485,938 字节。原包 SHA-256 为 `CB461069E0E8401B449AE49F93F99CD1D62AB5CEC7DEE099BC65D0E83E66F68D`。
+- 原机验收包 `FocusGarden-Windows-1.5.0-win-x64.zip` 共 70,485,938 字节，SHA-256 为 `CB461069E0E8401B449AE49F93F99CD1D62AB5CEC7DEE099BC65D0E83E66F68D`。GitHub 下载包在独立的 Windows 环境中从同一份源码构建。ZIP 时间戳会影响校验值，下载后请使用发布页的 **SHA256SUMS.txt**。
 - 270 个条目逐个比对未压缩内容，均与发布目录一致。去除顶层目录，按原大小写和斜杠路径、制表符、小写 SHA-256 生成清单。行按 Ordinal 排序，UTF-8 无 BOM，LF 分隔且无结尾换行。清单 SHA-256 为 `86644381592a734c8d335cfd7fe38d8e9bd6a48edadb9d755935a95c0a3fabbb`。
 - 本机复核目录 `review/` 提供原 ZIP、同名校验文件及隔离样例图。截图 `quiet-12.png`、`one-turn.png`、`mixed-zh.png`、`sources-zh.png`、`alerts-en.png` 均来自发布程序集的离屏渲染。
 
@@ -48,7 +48,9 @@ Windows 11 x64、单屏 1920 × 1080、96 DPI。.NET SDK 10.0.405、Desktop Runt
 
 ## 复跑命令
 
-准备 .NET 10 SDK，在 `Windows/` 内使用新输出目录。不要与用户正在使用的试用进程并行执行。仅 `codex` 与 `alert-package` 两项需要本机安装兼容的 Codex。两者均自行生成空白资料库和样例，不需要个人登录或选择真实会话。
+如需逐文件复核发布包，请使用 .NET SDK 10.0.405 和保留仓库原始 LF 换行的源码副本。可用 `git -c core.autocrlf=false clone --branch v3.10.1 https://github.com/Sealdot/focus-garden.git` 新建副本。本次对照构建中，自动转为 CRLF 后，`README.txt`、`FocusGarden.Windows.dll` 和 `FocusGarden.Windows.exe` 的校验值发生了变化。
+
+在 `Windows/` 内使用新输出目录。不要与用户正在使用的试用进程并行执行。仅 `codex` 与 `alert-package` 两项需要本机安装兼容的 Codex。两者均自行生成空白资料库和样例，不需要个人登录或选择真实会话。
 
 ```powershell
 $ErrorActionPreference = "Stop"

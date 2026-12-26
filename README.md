@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.10.0/FocusGarden-3.10.0-Mac.zip">Mac 3.10.0 · 下载</a></strong>
-  · <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.10.0/FocusGarden-Windows-1.4.0-win-x64.zip">Windows 1.4.0 x64 · 下载</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.10.0">Release notes · 版本说明</a><br>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/FocusGarden-3.10.1-Mac.zip">Mac 3.10.1 · 下载</a></strong>
+  · <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/FocusGarden-Windows-1.5.0-win-x64.zip">Windows 1.5.0 x64 · 下载</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.10.1">Release notes · 版本说明</a><br>
   <a href="docs/focus-companion.md">Mac 使用指南</a>
   · <a href="Windows/README.md">Windows 使用与构建</a>
   · <a href="#install-on-mac">Install on Mac</a>
@@ -29,18 +29,41 @@
   <img src="docs/screenshots/paw/windows-home.png" width="318" alt="Windows 托盘首屏，开始专注、改时长和更多">
 </p>
 
-**Mac · macOS 14+, Apple silicon and Intel** · **Windows · x64 preview**
+**Mac · macOS 14+, Apple silicon and Intel** · **Windows 11 · x64 preview**
 
 Both apps work offline in English and Simplified Chinese. Choose **Duration** to change the next session, then press the focus button. Close the card to keep working. Select **More** for records, desktop controls and settings.
 
-**Windows** · 解压整个 ZIP，保留所有文件，运行 **FocusGarden.Windows.exe**。本版支持本机专注、记录和桌宠。首次运行可能遇到系统对未签名应用的提示。Windows 暂未接入 AI、电脑提醒或手机连接。查看 [Windows 测试与已知限制](Windows/STATUS.md)。
+**Windows** · 解压整个 ZIP，保留所有文件，运行 **FocusGarden.Windows.exe**。首次运行可能遇到系统对未签名应用的提示。电脑提醒和手机连接目前仅在 Mac 上提供。查看 [Windows 测试与已知限制](Windows/STATUS.md)。
 
-Windows 用户更新前请先退出旧版，备份并复制 **Data** 到新程序旁。下方两张图使用隔离样例数据，展示「更多」和计时中可填写的手记。
+Windows 用户更新前请先退出旧版，备份并复制 **Data** 到新程序旁。
+
+<details>
+<summary>查看 Windows「更多」菜单和计时中的手记示例</summary>
 
 <p align="center">
-  <img src="docs/screenshots/paw/windows-more.png" width="295" alt="Windows 上依次进入我的记录、栗子和桌面、设置">
+  <img src="docs/screenshots/paw/windows-more.png" width="295" alt="Windows 更多菜单中的我的记录、任务提醒、栗子和桌面、设置">
   <img src="docs/screenshots/paw/windows-focus.png" width="295" alt="Windows 专注中，可以暂停、结束或写手记">
 </p>
+</details>
+
+## Task alerts · 只提醒你关心的事
+
+普通任务、定时任务和自动化任务正常结束，默认只留记录。即使接连完成 12 轮，也不会弹气泡或增加未读。有明确的失败、中断或待确认信号时，栗子会优先提醒。
+
+| 平台 | 在爪印里开启 | 只等某一轮 | 回看普通结果 |
+| --- | --- | --- | --- |
+| [Mac](docs/mac-ai-wait.md#哪些事会打扰我) | 更多 → 栗子能帮你的事 → 任务提醒 | 在「正在关注」中点「完成时提醒」 | 静默完成 |
+| [Windows](Windows/TRIAL.txt) | 更多 → 任务提醒 → 选择来源 | 本轮设置 → 完成时提醒 → 保存本轮设置 | 最近记录 |
+
+Mac 可以关注 Codex 和 Devin Local，待确认提醒需另行授权。Windows 支持本机 Codex 和本机脚本，两个来源默认关闭，只有脚本可以报告待确认。
+
+<p align="center">
+  <img src="docs/screenshots/paw/mac-alerts.png" width="274" alt="Mac 示例，只有一条待确认消息，12 轮普通完成已折叠">
+  <img src="docs/screenshots/paw/windows-alerts.png" width="350" alt="Windows 示例，最近记录按会话合并显示 12 轮普通完成"><br>
+  <sub>两端使用示例任务。12 轮普通完成都能回看，只有 Mac 示例中的待确认事项计入未读。</sub>
+</p>
+
+Choose **Notify when done** for one running turn. Routine results stay in **Quiet completions** on Mac and **Recent turns** on Windows. On Mac, enable Codex or Devin Local in **More → How Chestnut can help → Task alerts**. On Windows, open **More → Task alerts** to select local Codex or scripts. Choose **This turn** to set and save a reminder.
 
 ## While AI works on Mac · 在 Mac 上等 AI
 
@@ -55,7 +78,7 @@ Windows 用户更新前请先退出旧版，备份并复制 **Data** 到新程�
 
 **Try it offline.** Open the paw menu and choose **Wait for AI**. Write down one thing you want to check when the result arrives. For example, “Can I still find a pending request after closing the bubble?” You can return to that note when you review the work.
 
-**想让栗子主动提醒你？** 点 **爪印 → 更多 → 栗子能帮你的事 → 任务提醒**，选择本机的 Codex 或 Devin Local。之后照常交代任务，不必逐条选择。点气泡就能查看更新和留给自己的检查项。待确认提醒、额度提醒和登录启动可以分别开启。
+**手动绑定或留了验收项的任务** 在完成时仍会提醒，不必再点铃铛。待确认提醒、额度提醒和登录启动可以分别开启。[如何调整完成提醒](docs/mac-ai-wait.md#哪些事会打扰我)
 
 <p align="center">
   <img src="docs/screenshots/waiting/project.png" width="310" alt="栗子根据示例任务提出一个可以留到验收的问题">
@@ -64,7 +87,7 @@ Windows 用户更新前请先退出旧版，备份并复制 **Data** 到新程�
 
 | What you want · 想做什么 | Where to start · 从哪里开始 |
 | --- | --- |
-| Watch a task · 任务提醒 | **More → How Chestnut can help → Task alerts**. Follow recent local Codex or Devin tasks. Approval alerts require a separate opt-in to install hooks. |
+| Watch a task · 任务提醒 | Choose **Notify when done** for a single turn. Approval alerts require a separate opt-in to install hooks. |
 | Take a short break · 换换脑子 | **和栗子聊聊 → 偏好**。写下一个兴趣，或允许栗子在等待时主动问一句。同一批任务只邀请一次，忽略后不追问。 |
 | Review a result · 留到验收 | **Talk to Chestnut → Project**. Save a check for this task or remember it for the next time you work on this project. |
 | Ask a question · 追问一句 | **问 Codex · 先预览**。编辑发送内容，逐次确认后使用本机 Codex 的 ChatGPT 订阅。回答直接回到小卡。也可复制问题，自行发给 Devin。 |
@@ -73,7 +96,7 @@ Windows 用户更新前请先退出旧版，备份并复制 **Data** 到新程�
 
 **Devin usage** can time out after a macOS launch. Check the last refresh time and use **Task alerts → Settings → Check connections** or `/usage` in Devin. Task alerts work independently.
 
-[等候小聊、权限与用量说明](docs/mac-ai-wait.md) · [Release notes · 3.10.0 更新记录](docs/releases/v3.10.0.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.10.0/SHA256SUMS.txt)
+[等候小聊、权限与用量说明](docs/mac-ai-wait.md) · [Release notes · 3.10.1 更新记录](docs/releases/v3.10.1.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/SHA256SUMS.txt)
 
 ## Continue on iPhone · 在手机上接着专注
 
@@ -81,7 +104,7 @@ Start on Mac and pause on iPhone. On a trusted Wi-Fi network, choose **Paw menu 
 
 Mac 端打开 **爪印 → 更多 → 连接手机**，在 iPhone 的 **连接 Mac** 中输入匹配码。连上后可以接着计时、查看相片和补写进展。手机原有资料单独保留。[配对与断开连接](docs/nearby-sync.md) · [iPhone 使用指南](docs/phone-focus.md)
 
-The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.10.0/FocusGarden-3.10.0-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
+The [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/FocusGarden-3.10.1-Mac.zip) includes the desktop app. To build iPhone 3.2.0 (10) from source, open the Xcode project, choose **GardenPhone** and set up signing for both **GardenPhone** and **GardenWidget**. Use iOS 17 or later. The widget needs the same App Group on both targets to read progress.
 
 ## Morning coffee · 来杯咖啡
 
@@ -167,11 +190,11 @@ You've spent 15 minutes writing a summary. Mark **Progress** and leave yourself 
 
 ## Install on Mac
 
-1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.10.0/FocusGarden-3.10.0-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
+1. Download the [Mac ZIP](https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/FocusGarden-3.10.1-Mac.zip), unzip it and move **FocusGarden.app** to **Applications**. If upgrading, quit the previous version first.
 2. Open **Focus Garden**. Look for the paw in the menu bar. The app runs without a Dock icon or a startup window.
 3. Choose **Focus for 25 min** or **Duration** for another length. You can work offline without an account or project setup.
 
-This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.10.0/SHA256SUMS.txt).
+This build is locally signed and has no Apple notarization. macOS may block the download from opening. You can [build the app locally](#build-locally) with Xcode. The release includes a [SHA-256 checksum](https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/SHA256SUMS.txt).
 
 ## Daily paw prints
 
@@ -271,7 +294,7 @@ The client saves sessions, notes, queued changes and original images locally. Pa
 
 [iPhone 使用指南](docs/phone-focus.md) · 本地开发版可直接开始 25 分钟专注、接续正计时和补写进展。
 
-**Mac 3.10.0 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → More → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
+**Mac 3.10.1 and the iPhone 3.2.0 development build** support direct pairing on the same trusted network. Choose **Paw menu → More → Connect iPhone**, then enter the six digits in **连接 Mac** on iPhone. You can choose your own code on the Mac. The phone keeps its previous local library separate. See [局域网配对与数据安全](docs/nearby-sync.md) for access, reconnection and data handling. Run `Tests/check_nearby.sh` to check this path using two isolated stores on a Mac.
 
 **Optional development server.** For a separate Python and SQLite experiment, use this checkout's mock profile and a new named client library.
 
