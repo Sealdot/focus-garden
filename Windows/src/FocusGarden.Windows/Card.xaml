@@ -104,6 +104,7 @@
         </StackPanel>
         <StackPanel x:Name="Hub" Visibility="Collapsed">
           <Button x:Name="Records" Tag="M 10,1 A9,9 0 1 0 10.01,1 M 10,5 L10,10 14,12" Style="{StaticResource Row}"/>
+          <Button x:Name="ReminderLink" Tag="M 3,16 L5,13 V8 A6,6 0 0 1 17,8 V13 L19,16 Z M9,19 Q11,22 13,19 M11,0 V2" Style="{StaticResource Row}"/>
           <Button x:Name="Desktop" Tag="M 1,2 H21 V16 H1 Z M 11,16 V20 M 6,20 H16" Style="{StaticResource Row}"/>
           <Button x:Name="Settings" Tag="M 1,5 H5 M 11,5 H21 M 1,16 H12 M 18,16 H21 M8,2 A3,3 0 1 0 8.01,2 M15,13 A3,3 0 1 0 15.01,13" Style="{StaticResource Row}"/>
         </StackPanel>
@@ -125,6 +126,56 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+        </StackPanel>
+        <StackPanel x:Name="ReminderWarnings" Visibility="Collapsed">
+          <TextBlock x:Name="ReminderWarning" Foreground="{StaticResource Clay}" TextWrapping="Wrap"
+                     AutomationProperties.LiveSetting="Polite" Margin="0,0,0,6"/>
+          <Button x:Name="RetryReminders" Style="{StaticResource Sub}" Margin="0,0,0,10"/>
+        </StackPanel>
+        <StackPanel x:Name="ReminderPage" Visibility="Collapsed">
+          <Border Background="#E9EDE1" Padding="13,11" CornerRadius="12">
+            <StackPanel>
+              <TextBlock x:Name="ModeTitle" FontWeight="SemiBold" FontSize="15"/>
+              <TextBlock x:Name="ModeHint" Style="{StaticResource SmallText}" Margin="0,4,0,0"/>
+              <CheckBox x:Name="EveryRound" Margin="0,11,0,1"/>
+            </StackPanel>
+          </Border>
+          <DockPanel Margin="1,9,0,4">
+            <Button x:Name="Sources" Style="{StaticResource Small}" DockPanel.Dock="Right"/>
+            <TextBlock x:Name="SourceSummary" VerticalAlignment="Center" Style="{StaticResource SmallText}"/>
+          </DockPanel>
+          <TextBlock x:Name="SignalWarning" TextWrapping="Wrap" Foreground="{StaticResource Clay}" Margin="0,3,0,5"/>
+          <StackPanel x:Name="InboxBlock">
+            <DockPanel Margin="0,6,0,1">
+              <Button x:Name="ReadAll" DockPanel.Dock="Right" Style="{StaticResource Small}"/>
+              <TextBlock x:Name="InboxTitle" VerticalAlignment="Center" FontWeight="SemiBold"/>
+            </DockPanel>
+            <StackPanel x:Name="InboxList"/>
+          </StackPanel>
+          <TextBlock x:Name="OpenTitle" TextWrapping="Wrap" Margin="0,10,0,5" FontWeight="SemiBold"/>
+          <StackPanel x:Name="OpenList"/>
+          <Separator/>
+          <Expander x:Name="RecentRounds" IsExpanded="False" Foreground="{StaticResource Moss}" Padding="1,5">
+            <StackPanel x:Name="RoundList" Margin="0,6,0,0"/>
+          </Expander>
+        </StackPanel>
+        <StackPanel x:Name="SourcePage" Visibility="Collapsed">
+          <TextBlock x:Name="SourcePolicy" Style="{StaticResource SmallText}" Margin="1,0,0,8"/>
+          <CheckBox x:Name="CodexEnabled" FontWeight="SemiBold"/>
+          <TextBlock x:Name="CodexHint" Style="{StaticResource SmallText}" Margin="22,0,0,5"/>
+          <Separator/>
+          <CheckBox x:Name="ScriptEnabled" FontWeight="SemiBold"/>
+          <TextBlock x:Name="ScriptHint" Style="{StaticResource SmallText}" Margin="22,0,0,9"/>
+          <TextBlock x:Name="SourceHealth" TextWrapping="Wrap" Foreground="{StaticResource Clay}" Margin="1,6,0,1"/>
+        </StackPanel>
+        <StackPanel x:Name="WatchPage" Visibility="Collapsed">
+          <TextBlock x:Name="WatchName" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <CheckBox x:Name="NotifyOnce" Margin="0,13,0,14"/>
+          <TextBlock x:Name="CheckTitle" Style="{StaticResource SmallText}" Margin="0,0,0,6"/>
+          <TextBox x:Name="CheckItem" MaxLength="160" Height="62" TextWrapping="Wrap"
+                   VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+          <TextBlock x:Name="CheckHint" Style="{StaticResource SmallText}" Margin="1,8,0,14"/>
+          <Button x:Name="SaveWatch" Style="{StaticResource Main}"/>
         </StackPanel>
         <StackPanel x:Name="PetOptions" Visibility="Collapsed">
           <CheckBox x:Name="ShowPet"/>

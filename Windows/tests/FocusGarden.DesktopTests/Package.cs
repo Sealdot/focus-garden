@@ -145,12 +145,15 @@ internal static partial class Isolated
             try
             {
                 nint card = Open(old);
+                bool hasHub = FileVersionInfo.GetVersionInfo(oldExe).FileMajorPart >= 1;
+                if (hasHub) { Press(card,"More"); Press(card,"Settings"); }
                 Press(card,"SwitchLanguage");
+                if (hasHub) { Press(card,"Back"); Press(card,"Back"); }
                 Field(card,"TaskName").SetValue("整理插画");
                 Press(card,"Start");
                 Field(card,"Note").SetValue("检查配色");
                 Press(card,"Pause");
-                Press(card,"Quit");
+                if (hasHub) QuitFromHome(card); else Press(card,"Quit");
                 Check(old.WaitForExit(5000),"legacy trial exited");
             }
             finally { if (!old.HasExited) old.Kill(); }
@@ -166,6 +169,8 @@ internal static partial class Isolated
             nint card = Open(current);
             Check(FindControl(card,"Pause").Current.Name == "Resume" &&
                 Field(card,"Note").Current.Value == "检查配色","paused state, language and note restored");
+            Check(!File.Exists(Path.Combine(target,"reminders.json")) &&
+                !Directory.Exists(Path.Combine(target,"TaskSignals")),"legacy data never enables new sources");
             Press(card,"End");
             Press(card,"ConfirmEnd");
             QuitFromHome(card);
