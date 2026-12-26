@@ -123,94 +123,155 @@ struct RunningTask: View {
     }
 }
 
-struct QuickFocus: View {
-    @EnvironmentObject private var studio: Studio
-    @ObservedObject private var rest = CoffeeBreak.shared
-    @State private var task = ""
-    @State private var custom = false
-    @State private var minutes = ""
-    @State private var failed = false
-    let projectID: String?
-    let scope: String
+/// One draft per popover. Navigating to another page must never submit it.
+/// Changing the library/project invalidates the draft before it can be reused.
+struct FocusDraft {
+    var task = ""
+    var seconds: Int?
+    var countUp = false
 
-    private var customValue: Int? {
-        guard let value = Int(minutes.trimmed), (1...1440).contains(value) else { return nil }
+    mutating func select(_ duration: Int?, up: Bool = false) {
+        seconds = duration
+        countUp = up
+    }
+
+    static func duration(_ input: String) -> Int? {
+        guard let value = Int(input.trimmed), (1...1440).contains(value) else { return nil }
         return value * 60
     }
 
+    static func label(_ seconds: Int) -> String {
+        seconds % 60 == 0 ? "\(seconds / 60)" + tr(" 分钟", " min") : uiDuration(seconds)
+    }
+}
+
+struct QuickFocus: View {
+    @EnvironmentObject private var studio: Studio
+    @Binding var draft: FocusDraft
+    let scope: String
+    var secondary: Bool
+    let duration: () -> Void
+    @State private var failed = false
+    @FocusState private var editing: Bool
+    @State private var recent = false
+
     var body: some View {
-        let choices = studio.taskChoices
-        let normal = studio.defaultTime
-        VStack(alignment: .leading, spacing: 8) {
+        let choices = studio.taskChoices.prefix(3)
+        let normal = draft.seconds ?? studio.defaultTime
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                TextField(tr("这次想做什么？（选填）", "Task (optional)"), text: $task)
-                    .textFieldStyle(.plain).accessibilityIdentifier("menu.task")
-                    .onSubmit { start(custom ? customValue : normal) }
-                if !task.isEmpty {
-                    Button { task = "" } label: { Image(systemName: "xmark.circle.fill") }
+                TextField(tr("这一轮做什么？（选填）", "What will you focus on? (optional)"), text: $draft.task)
+                    .textFieldStyle(.plain).focused($editing)
+                    .accessibilityIdentifier("menu.task").onSubmit(start)
+                if !draft.task.isEmpty {
+                    Button { draft.task = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .accessibilityLabel(tr("清空任务", "Clear task")).foregroundStyle(.secondary)
-                }
-                if let first = choices.first {
-                    Button(tr("接着做", "Continue")) { task = first }.fixedSize()
-                        .help(first).accessibilityIdentifier("menu.continue")
-                    Menu {
-                        ForEach(choices, id: \.self) { value in
-                            Button(String(value.prefix(50))) { task = value }
-                        }
-                    } label: { Image(systemName: "chevron.down") }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .accessibilityLabel(tr("最近任务", "Recent tasks"))
+                } else if !choices.isEmpty {
+                    Button { recent.toggle(); editing = false } label: {
+                        Image(systemName: "clock.arrow.circlepath").frame(width: 20, height: 22)
+                    }.foregroundStyle(.secondary).help(tr("最近任务", "Recent tasks"))
+                        .accessibilityIdentifier("menu.recent")
                 }
             }
-            .padding(.horizontal, 10).frame(height: 32)
-            .background(Color.secondary.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
-            if custom {
-                HStack {
-                    TextField("1–1440", text: $minutes).textFieldStyle(.roundedBorder)
-                        .accessibilityIdentifier("menu.minutes").onSubmit { start(customValue) }
-                    Text(tr("分钟", "min"))
-                    Button(tr("开始", "Start")) { start(customValue) }.buttonStyle(BrewAction()).disabled(customValue == nil)
-                        .accessibilityIdentifier("menu.customStart")
-                    Button(tr("取消", "Cancel")) { custom = false }
-                }
-            } else {
-                HStack(spacing: 8) {
-                    Button { start(normal) } label: {
-                        Label(tr("开始专注 · ", "Start · ") + uiDuration(normal), systemImage: "play.fill")
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                    }.buttonStyle(BrewAction()).accessibilityIdentifier("menu.start")
-                    Menu(tr("其他时长", "Duration")) {
-                        ForEach(FocusSession.presets.filter { $0 != normal }, id: \.self) { n in
-                            Button(uiDuration(n)) { start(n) }
-                        }
-                        Divider()
-                        Button(tr("自定义…", "Custom…")) { custom = true }
-                        Button(tr("正计时 · 最长 24 小时", "Count up · 24 h max")) { start(normal, up: true) }
-                    }.fixedSize().help(tr("选择后立即开始专注", "Select a duration to start"))
-                }
-            }
-            if failed { Text(tr("启动失败，任务已保留", "Could not start. Your task was kept.")).foregroundStyle(Color.terra) }
-            if !custom {
-                HStack {
-                    Button { start(normal, up: true) } label: {
-                        Label(tr("正计时", "Count up"), systemImage: "stopwatch")
-                    }.help(tr("从零开始，最长 24 小时", "Start from zero, up to 24 hours"))
-                        .accessibilityIdentifier("menu.countUp")
-                    Spacer()
-                    if let last = studio.repeatTime, last != normal {
-                        Button(tr("上次 · ", "Last · ") + uiDuration(last)) { start(last) }
-                            .accessibilityIdentifier("menu.repeat")
+            .padding(.horizontal, 10).frame(height: 36)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)).allowsHitTesting(false))
+            if (editing || recent) && draft.task.isEmpty && !choices.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(tr("接着做", "Recent tasks")).font(.caption).foregroundStyle(.secondary)
+                    ForEach(Array(choices.enumerated()), id: \.element) { index, value in
+                        Button {
+                            draft.task = value
+                            editing = false
+                            recent = false
+                        } label: {
+                            Text(value).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }.help(value).accessibilityIdentifier(index == 0 ? "menu.continue" : "menu.recent.\(index)")
                     }
-                }.font(.callout.weight(.medium))
+                }.padding(.horizontal, 8)
             }
-        }.onReceive(NotificationCenter.default.publisher(for: .customFocus)) { _ in custom = true }
+            HStack(spacing: 9) {
+                Button(action: start) {
+                    Text(draft.countUp ? tr("开始计时，手动结束", "Start stopwatch") :
+                         tr("开始专注 ", "Focus for ") + FocusDraft.label(normal))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }.buttonStyle(BrewAction(secondary: secondary)).accessibilityIdentifier("menu.start")
+                Button(action: duration) {
+                    Text(tr("改时长", "Duration")).fontWeight(.medium).padding(.horizontal, 12)
+                        .frame(minHeight: 36).overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.secondary.opacity(0.4)))
+                        .contentShape(Rectangle())
+                }.fixedSize().accessibilityIdentifier("menu.duration")
+            }
+            if failed { Text(tr("没有开始，任务已保留。请再试一次。", "Couldn't start. Your task was kept. Try again.")).foregroundStyle(Color.terra) }
+        }
     }
 
-    private func start(_ seconds: Int?, up: Bool = false) {
-        guard let seconds, projectID == studio.selected?.id,
-              scope == (studio.data.spaceID ?? studio.systemLibraryID) else { return }
-        failed = !studio.quickStart(seconds: seconds, task: task, countUp: up)
-        if !failed && rest.isRunning { rest.skip() }
+    private func start() {
+        guard studio.active == nil, scope == studio.focusDraftScope else { return }
+        failed = !studio.quickStart(seconds: draft.seconds ?? studio.defaultTime, task: draft.task, countUp: draft.countUp)
+        if !failed {
+            draft = FocusDraft()
+            if CoffeeBreak.shared.isRunning { CoffeeBreak.shared.skip() }
+        }
+    }
+}
+
+extension Studio {
+    var focusDraftScope: String {
+        [systemLibraryID, data.identity?.key ?? "", data.spaceID ?? "", selected?.id ?? ""].joined(separator: "/")
+    }
+}
+
+struct FocusDuration: View {
+    @EnvironmentObject private var studio: Studio
+    @Binding var draft: FocusDraft
+    var close: () -> Void
+    @State private var minutes = ""
+    @State private var invalid = false
+
+    var body: some View {
+        Text(tr("只改这一轮，选好后再点开始。", "Choose a duration, then start when ready."))
+            .font(.callout)
+        let options = Array(Set(FocusSession.presets + [60, studio.defaultTime])).sorted()
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 7) {
+            ForEach(options, id: \.self) { value in
+                Button { choose(value) } label: {
+                    Text(FocusDraft.label(value)).lineLimit(1).minimumScaleFactor(0.72)
+                }
+                    .buttonStyle(BrewAction(secondary: draft.countUp || value != (draft.seconds ?? studio.defaultTime)))
+                    .accessibilityIdentifier("menu.time.\(value)")
+            }
+        }
+        HStack {
+            TextField(tr("自定时长（1–1440 分钟）", "Minutes (1–1440)"), text: $minutes).textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("menu.minutes").onSubmit(apply)
+            Button(tr("只用于本轮", "Use once"), action: apply).buttonStyle(.bordered)
+                .accessibilityIdentifier("menu.customStart")
+        }
+        if invalid {
+            Text(tr("请填 1 到 1440 的整数。", "Enter a whole number from 1 to 1440."))
+                .font(.caption).foregroundStyle(Color.terra)
+        }
+        if let last = studio.repeatTime, last != studio.defaultTime {
+            Button(tr("和上次一样 · ", "Repeat · ") + FocusDraft.label(last)) { choose(last) }
+                .accessibilityIdentifier("menu.repeat")
+        }
+        Button {
+            draft.select(nil, up: true)
+            close()
+        } label: {
+            Label(tr("计到我点结束，最长 24 小时", "Count up until I stop · 24 h max"), systemImage: "stopwatch")
+        }.accessibilityIdentifier("menu.countUp")
+    }
+
+    private func apply() {
+        guard let seconds = FocusDraft.duration(minutes) else { invalid = true; return }
+        choose(seconds)
+    }
+
+    private func choose(_ seconds: Int) {
+        draft.select(seconds)
+        close()
     }
 }
 

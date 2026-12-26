@@ -29,8 +29,8 @@ import Network
         }
 
         var frames = Set<Data>()
-        func render(_ state: String, dressing: Bool = false, dark: Bool = false) throws {
-            let menu = dressing ? MenuContent(dressing: true) : MenuContent()
+        func render(_ state: String, dressing: Bool = false, dark: Bool = false, page: PawPage = .home) throws {
+            let menu = MenuContent(dressing: dressing, page: page)
             let content = menu.environmentObject(studio)
                 .environment(\.locale, Locale(identifier: "zh_CN"))
                 .environment(\.colorScheme, dark ? .dark : .light)
@@ -102,7 +102,8 @@ import Network
         cupMenu.performActionForItem(at: 1)
         guard coffee.hasCoffee, !builder.cupMenu(caption: caption).items[1].isEnabled,
               try Data(contentsOf: studio.file) == receipt else { throw Failure("Menu pour must preserve focus") }
-        try render("pour")
+        // The home page no longer duplicates the desktop preview.
+        try render("pour", page: .desktop)
         print("PASS native cup menu: clock, explicit brew, unchanged focus, no manual sip or refill")
         let pet = DesktopCompanion.shared
         let evidence = try Data(contentsOf: studio.file)
@@ -131,7 +132,7 @@ import Network
         pet.peek()
         pet.peek()
         guard pet.peeking, pet.window == nil else { throw Failure("Expected an in-place time peek") }
-        try render("peek")
+        try render("peek", page: .desktop)
         let limit = Date(timeIntervalSinceNow: 5)
         while pet.peeking && Date() < limit {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
@@ -165,9 +166,9 @@ import Network
         try render("break")
         let original = AppLanguage.shared.choice
         AppLanguage.shared.choice = .zhHans
-        if original.usesEnglish { try render("coffee-zh") }
+        if original.usesEnglish { try render("coffee-zh", page: .desktop) }
         AppLanguage.shared.choice = .english
-        try render("coffee-en", dark: true)
+        try render("coffee-en", dark: true, page: .desktop)
         AppLanguage.shared.choice = original
         rest.skip()
         style.charm = .flower

@@ -50,8 +50,8 @@ extension CodexTurn {
     var caption: String {
         switch state {
         case .running: return tr("进行中", "Running")
-        case .unconfirmed: return tr("等待回执", "Awaiting update")
-        case .done: return tr("结果回来了", "Result ready")
+        case .unconfirmed: return tr("还没收到回复", "Awaiting update")
+        case .done: return tr("这轮已结束，请看结果", "Result ready")
         case .stopped: return tr("任务已中断", "Interrupted")
         case .failed: return tr("任务失败", "Task failed")
         }
@@ -116,10 +116,6 @@ extension CodexTurn {
 
     func begin(_ studio: Studio) {
         if round == nil {
-            if let session = studio.active, session.phase != .paused, !studio.pause(session.id) {
-                issue = tr("暂停失败，请先检查计时。", "Check the focus timer before waiting.")
-                return
-            }
             round = Round(scope: scope(studio), session: studio.active?.id,
                           project: studio.selected?.name ?? tr("日常", "Everyday"))
         }
@@ -133,6 +129,15 @@ extension CodexTurn {
         usage = nil
         issue = nil
         page = target
+    }
+
+    // The paw opens the summary. A specific bubble still goes straight to
+    // its own message. Neither path resets notes or changes a running timer.
+    func openHome() {
+        bubbles.dismiss()
+        WaitingGuide.shared.visible = false
+        LiveInbox.shared.visible = false
+        if page != .home { go(.home) }
     }
 
     func openMenu() {
@@ -181,7 +186,7 @@ extension CodexTurn {
                 self.rows = tasks
                 if tasks.isEmpty { self.issue = tr("没找到近期任务，可以粘贴对话链接。", "No recent tasks. Paste a local chat link.") }
             case .usage(let windows): self.usage = windows
-            case .missingCLI: self.issue = tr("未找到 Codex 客户端或命令行工具。仍可手动等待。", "Codex not found. Manual waiting still works.")
+            case .missingCLI: self.issue = tr("未找到 Codex 客户端或命令行工具。仍可以只计时。", "Codex not found. Manual waiting still works.")
             case .notFound: self.issue = tr("找不到这轮任务，请检查本机对话。", "Turn not found. Check the local chat.")
             case .noChatGPT: self.issue = tr("未确认 ChatGPT 登录。请在 Codex 中检查账号。", "Check your ChatGPT sign-in in Codex.")
             case .activity, .signals, .configured, .sample, .unavailable, .inspection, .needsDirectoryReview, .offer, .answer, .context, .expired, .unsupported, .exhausted: self.issue = tr("暂时连不上 Codex。可稍后重试或手动等。", "Codex unavailable. Retry later or wait manually.")
@@ -324,6 +329,11 @@ extension CodexTurn {
     func invite(personal: Bool, question: String?) -> Bool {
         guard !muted, !pending else { return false }
         return bubbles.present(personal ? .interest : .invitation, desk: self, question: question)
+    }
+
+    func computerNotice(_ text: String) {
+        guard !muted, !pending, LiveInbox.shared.badge == 0, MenuPresentation.shared.popover?.isShown != true else { return }
+        bubbles.present(.computer, desk: self, question: text)
     }
 
     func dismissBubble() { bubbles.dismiss() }

@@ -8,7 +8,7 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
 /// A transient, non-key panel. Only explicit clicks open the existing popover.
 /// No dismissal path acknowledges or alters the underlying turn.
 @MainActor final class DeskBubble {
-    enum Kind { case hello, cup, report, automatic, preview, invitation, interest, chat }
+    enum Kind { case hello, cup, report, automatic, preview, invitation, interest, chat, computer }
     private var panel: CompanionWindow?
     private var expiry: Task<Void, Never>?
 
@@ -21,7 +21,10 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
 
     @discardableResult
     func present(_ kind: Kind, desk: TaskDesk, alert: TaskAlert? = nil, question: String? = nil) -> Bool {
-        if (kind == .invitation || kind == .interest) && panel != nil { return false }
+        if kind == .report || kind == .automatic || kind == .invitation || kind == .interest || kind == .computer {
+            guard DesktopCompanion.shared.studio?.active?.phase != .running else { return false }
+        }
+        if (kind == .invitation || kind == .interest || kind == .computer) && panel != nil { return false }
         dismiss()
         let pet = DesktopCompanion.shared
         guard let studio = pet.studio, pet.environment != .meeting else { return false }
@@ -45,11 +48,13 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
         if !menu { parent.addChildWindow(window, ordered: .above) }
         window.orderFrontRegardless()
         panel = window
+        let wasBusy = kind == .computer && ComputerCare.shared.hasNotice
         expiry = Task { [weak self, weak window] in
             var remaining = kind == .report || kind == .automatic ? 12 : 8
             while remaining > 0 {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled, let window else { return }
+                if kind == .computer && (!ComputerCare.shared.enabled || ComputerCare.shared.hasNotice != wasBusy) { break }
                 if let alert, !LiveInbox.shared.feed.updates.contains(where: { $0.id == alert.id }) { break }
                 if !window.frame.contains(NSEvent.mouseLocation) { remaining -= 1 }
             }
@@ -87,10 +92,13 @@ struct BubbleLabel: View {
                 if kind == .invitation || kind == .interest { WaitingGuide.shared.open(studio, invited: true) }
                 if alert != nil { WaitingGuide.shared.visible = false; LiveInbox.shared.open() }
                 if kind == .report { WaitingGuide.shared.visible = false }
-                MenuPresentation.shared.showTask?()
+                if kind == .computer { MenuPresentation.shared.showPage?(.care) }
+                else { MenuPresentation.shared.showTask?() }
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    if kind == .chat {
+                    if kind == .computer {
+                        Text(question ?? tr("电脑有点忙，点这里看看。", "Your Mac is busy. Check details."))
+                    } else if kind == .chat {
                         Text(tr("还在等，我陪你聊一句？", "Still waiting. Want to talk?"))
                     } else if kind == .invitation {
                         Text(question ?? tr("趁还在等，想想结果回来先验哪一点？", "While we wait, what should we check first?"))

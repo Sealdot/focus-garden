@@ -204,7 +204,7 @@ struct FocusActions: View {
                                   systemImage: paused ? "play.fill" : "pause.fill")
                         }.buttonStyle(ActionStyle()).accessibilityIdentifier(scope + ".pause")
                     }
-                    Button(early ? tr("提前结束", "End early") : tr("保存记录", "Save session")) {
+                    Button(early ? (scope == "menu" ? tr("结束", "End") : tr("提前结束", "End early")) : tr("保存记录", "Save session")) {
                         if early { confirming = true } else { finish() }
                     }.buttonStyle(ActionStyle(secondary: remaining > 0))
                         .accessibilityIdentifier(scope + ".finish")

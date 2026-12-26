@@ -1,42 +1,79 @@
 #if os(macOS)
 import SwiftUI
 
-struct TaskEntry: View {
-    @EnvironmentObject private var studio: Studio
+/// Prioritize decisions, without sending the user away from an unfinished draft.
+struct TaskSummary: View {
     @ObservedObject var desk: TaskDesk
-    @ObservedObject private var inbox = LiveInbox.shared
+    @ObservedObject var inbox: LiveInbox
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if let next = desk.nextStep(studio) {
+        let message = inbox.top
+        let fromInbox = message?.kind == .decision || !desk.pending
+        let total = inbox.badge + (desk.pending ? 1 : 0)
+        Button {
+            if fromInbox { inbox.open() } else { desk.go(.review) }
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(message?.kind == .decision ? tr("要你决定", "Needs your decision") :
+                        tr("新消息", "New update")).font(.headline)
+                    if fromInbox, let message {
+                        Text(message.source.rawValue + " · " + message.message)
+                    } else if let turn = desk.round?.turn {
+                        Text("Codex · " + turn.caption)
+                    }
+                    if total > 1 {
+                        Text(tr("还有 \(total - 1) 条消息", "\(total - 1) more")).font(.caption)
+                    }
+                }
+                Spacer()
+                Label(tr("查看", "View"), systemImage: "chevron.right").labelStyle(.iconOnly)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                .background(Color.terra.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
+                .contentShape(Rectangle())
+        }.accessibilityIdentifier("menu.message")
+    }
+}
+
+struct WaitProgress: View {
+    @ObservedObject var desk: TaskDesk
+    @State private var confirm = false
+
+    var body: some View {
+        if let round = desk.round {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(desk.disconnected ? tr("暂时连不上 Codex", "Codex unavailable") :
+                            round.turn.map { "Codex · " + $0.caption } ?? tr("等 AI 回复", "Waiting for AI"))
+                        .fontWeight(.medium).lineLimit(2)
+                    TimelineView(.periodic(from: .now, by: 1)) { tick in
+                        let elapsed = max(0, Int(tick.date.timeIntervalSince(round.started)))
+                        Text(tr("已等 ", "Waited ") + clockText(elapsed) + (round.turn == nil ? tr(" · 只计时", " · timer only") : ""))
+                            .font(.caption).monospacedDigit()
+                    }
+                }
+                Spacer(minLength: 1)
+                Button(tr("详情", "Details")) { desk.go(desk.pending ? .review : .waiting) }
+                    .buttonStyle(.bordered).accessibilityIdentifier("menu.waitDetails")
+                Button(tr("不等了", "Stop waiting")) {
+                    if desk.pending || round.turn != nil || !round.draft.isEmpty || !round.check.isEmpty || !round.next.isEmpty {
+                        confirm = true
+                    } else { desk.finish() }
+                }.accessibilityIdentifier("menu.stopWait")
+            }.padding(10).background(Color.moss.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+            if confirm {
+                Text(tr("结束等待会清除本轮纸条和草稿。专注和 AI 任务照常继续。", "Ending the wait clears its note and draft. Focus and AI tasks continue."))
+                    .fixedSize(horizontal: false, vertical: true).font(.callout)
                 HStack {
-                    Text(tr("下一步 · ", "Next · ") + next).lineLimit(1).help(next)
+                    Button(tr("继续等", "Keep waiting")) { confirm = false }
                     Spacer()
-                    Button { desk.clearNext(studio) } label: { Image(systemName: "checkmark.circle") }
-                        .accessibilityLabel(tr("完成这一步", "Complete this step"))
-                }.font(.caption)
+                    Button(tr("结束等待", "End wait")) { desk.finish() }.accessibilityIdentifier("menu.endWait")
+                }
             }
-            HStack(spacing: 6) {
-            Button { desk.begin(studio) } label: {
-                HStack {
-                    Image(systemName: desk.pending ? "envelope.badge" : "hourglass")
-                    Text(desk.pending ? tr("有回执，去核对", "Review update") : desk.isWaiting
-                         ? tr("回到等待", "Back to waiting") : studio.active == nil
-                         ? tr("陪我等 AI", "Wait for AI") : tr("暂停专注，等 AI", "Pause and wait"))
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption)
-                }.padding(.horizontal, 11).padding(.vertical, 8)
-                    .background(Color.moss.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                    .contentShape(Rectangle())
-            }
-            .font(.callout.weight(.semibold)).accessibilityIdentifier("menu.wait")
-            InboxButton(inbox: inbox)
-            }
-            WaitingButton()
-            if let issue = desk.issue { Text(issue).font(.caption).foregroundStyle(.secondary) }
         }
     }
 }
+
 
 struct TaskCard: View {
     @EnvironmentObject private var studio: Studio
@@ -53,11 +90,11 @@ struct TaskCard: View {
             HStack {
                 Button { desk.go(desk.page == .waiting ? .home : .waiting) } label: {
                     Image(systemName: "chevron.left").frame(width: 20, height: 24)
-                }.accessibilityLabel(tr("返回", "Back"))
+                }.accessibilityLabel(tr("返回", "Back")).accessibilityIdentifier("task.back")
                 Text(pet.catName).lineLimit(1).font(.headline)
                 Spacer()
                 if desk.page != .usage {
-                    Button(tr("用量", "Usage")) { desk.go(.usage) }.foregroundStyle(accent)
+                    Button(tr("还能用多少", "Limits")) { desk.go(.usage) }.foregroundStyle(accent)
                 }
                 Button(tr("收起", "Hide")) { MenuPresentation.shared.popover?.close() }
                     .buttonStyle(.bordered)
@@ -65,7 +102,7 @@ struct TaskCard: View {
             HStack { InboxButton(inbox: LiveInbox.shared); Spacer(); WaitingButton() }
             if desk.pending && desk.page != .review {
                 Button { desk.go(.review) } label: {
-                    Label(tr("Codex 回执已收好 · 现在看", "Codex update · Review now"), systemImage: "envelope.badge")
+                    Label(tr("Codex 有新消息 · 现在看", "Codex update · Review now"), systemImage: "envelope.badge")
                         .foregroundStyle(accent).fontWeight(.semibold)
                 }
             }
@@ -125,15 +162,15 @@ struct TaskCard: View {
                 HStack {
                     if desk.disconnected { Button(tr("重连", "Reconnect")) { desk.retry() } }
                     if !turn.state.terminal {
-                        Toggle(tr("静音", "Mute"), isOn: $desk.muted).toggleStyle(.checkbox)
+                        Toggle(tr("暂停提醒", "Mute"), isOn: $desk.muted).toggleStyle(.checkbox)
                     }
                     Spacer()
-                    Button(tr("停止报信", "Stop watching")) { desk.detach() }
+                    Button(tr("关闭任务提醒", "Stop watching")) { desk.detach() }
                 }.foregroundStyle(accent)
             }
         } else {
-            Text(tr("手动陪等 · 可以另外指定一轮 Codex。", "Manual wait · Optionally pin one Codex turn.")).font(.callout)
-            primary(tr("让", "Let ") + pet.catName + tr("报信 · Codex", " watch Codex")) { desk.go(.choose) }
+            Text(tr("现在只计时。选一个 Codex 任务后，有结果会提醒你。", "Manual wait · Optionally pin one Codex turn.")).font(.callout)
+            primary(tr("选择要提醒的 Codex 任务", "Choose a Codex task")) { desk.go(.choose) }
                 .accessibilityIdentifier("task.connect")
         }
         Divider()
@@ -174,7 +211,7 @@ struct TaskCard: View {
                 }
             }
         }
-        Button(tr("继续手动等", "Wait manually")) { desk.go(.waiting) }.accessibilityIdentifier("task.manual")
+        Button(tr("只计时", "Wait manually")) { desk.go(.waiting) }.accessibilityIdentifier("task.manual")
     }
 
     @ViewBuilder private func review(_ round: TaskDesk.Round) -> some View {
@@ -187,7 +224,7 @@ struct TaskCard: View {
                 desk.openCodex(URL(string: "codex://threads/" + turn.thread.uuidString.lowercased()))
             }.foregroundStyle(accent)
             if !turn.state.terminal {
-                Text(tr("结束陪等会停止报信。Codex 里的任务不受影响。", "Ending this wait stops alerts, not the Codex task."))
+                Text(tr("结束等待后不再提醒这项任务。Codex 里的任务不受影响。", "Ending this wait stops alerts, not the Codex task."))
                     .font(.caption)
             }
         }
@@ -198,13 +235,13 @@ struct TaskCard: View {
         }
         Text(tr("下次的第一步", "First step next time")).font(.headline)
         field(tr("选填，保存在这台 Mac", "Optional · Saved on this Mac"), \.next)
-        if let id = round.session, studio.active?.id == id {
+        if let id = round.session, studio.active?.id == id, studio.active?.phase == .paused {
             primary(tr("确认并继续专注", "Save & resume")) { desk.returnToFocus(studio, resume: true) }
         }
         HStack {
             Button(tr("稍后", "Later")) { desk.go(.waiting) }.accessibilityIdentifier("task.later")
             Spacer()
-            Button(round.session == nil ? tr("确认并结束陪等", "Save & finish waiting") : tr("结束陪等，保留计时", "End wait, keep timer")) {
+            Button(tr("保存并结束等待", "Save & end wait")) {
                 desk.returnToFocus(studio, resume: false)
             }.foregroundStyle(accent).fontWeight(.semibold)
         }
@@ -234,25 +271,25 @@ struct TaskCard: View {
     }
 
     @ViewBuilder private var usage: some View {
-        Text(tr("Codex 用量", "Codex usage")).font(.headline)
-        Text(tr("通过本机 Codex 查询当前 ChatGPT 账号的额度窗口。不会发起推理。重置时间为预计值。", "Check the local Codex ChatGPT account limits without inference. Reset times are estimates."))
+        Text(tr("Codex 还能用多少", "Codex usage")).font(.headline)
+        Text(tr("查看当前 ChatGPT 账号还剩多少，不会向 AI 提问。恢复时间仅供参考。", "Check the local Codex ChatGPT account limits without inference. Reset times are estimates."))
             .font(.callout).fixedSize(horizontal: false, vertical: true)
         if let usage = desk.usage {
             Text(tr("已连接 ChatGPT", "Signed in with ChatGPT")).fontWeight(.medium)
-            if usage.isEmpty { Text(tr("没有可用的用量数据", "Limits unavailable")) }
+            if usage.isEmpty { Text(tr("暂时查不到", "Limits unavailable")) }
             ForEach(Array(usage.enumerated()), id: \.offset) { _, window in
                 VStack(alignment: .leading) {
                     Text((window.minutes.map { uiDuration($0 * 60) } ?? "Codex") + tr(" · 剩余 ", " · Left ") + String(window.percentLeft) + "%")
                     if let date = window.resets {
-                        Text(tr("预计重置 ", "Expected reset ") + date.formatted(date: .abbreviated, time: .shortened))
+                        Text(tr("预计恢复 ", "Expected reset ") + date.formatted(date: .abbreviated, time: .shortened))
                             .font(.caption).foregroundStyle(secondary)
                     }
                 }
             }
         }
-        primary(desk.busy ? tr("查询中…", "Checking…") : tr("查询本次用量", "Check usage now")) { desk.inspect(.usage) }
+        primary(desk.busy ? tr("查询中…", "Checking…") : tr("现在查一下", "Check usage now")) { desk.inspect(.usage) }
             .disabled(desk.busy)
-        Button(tr("回到陪等", "Back to waiting")) { desk.go(.waiting) }
+        Button(tr("回到等待", "Back to waiting")) { desk.go(.waiting) }
     }
 }
 #endif

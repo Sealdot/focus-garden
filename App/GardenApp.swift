@@ -109,6 +109,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             FocusGuide.shared.attach(studio)
             TaskDesk.shared.attach(studio)
             statusMenu = StatusMenu(studio: studio)
+            ComputerCare.shared.start(studio)
             LiveInbox.shared.start()
             WaitingGuide.shared.start(studio)
         }
@@ -137,6 +138,11 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             TaskDesk.shared.openMenu()
             if !self.popover.isShown { self.show(button) }
         }
+        MenuPresentation.shared.showPage = { [weak self] page in
+            guard let self, let button = self.item.button else { return }
+            if !self.popover.isShown { self.show(button) }
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .pawPage, object: page) }
+        }
         TaskDesk.shared.onReport = { TaskDesk.shared.report() }
         button.target = self
         button.action = #selector(toggle(_:))
@@ -157,14 +163,14 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         if let event = NSApp.currentEvent,
            event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
             popover.close()
-            NSMenu.popUpContextMenu(DesktopCompanion.shared.buildMenu(), with: event, for: button)
+            NSMenu.popUpContextMenu(DesktopCompanion.shared.pawMenu(for: studio), with: event, for: button)
             return
         }
         if popover.isShown {
             popover.close()
             return
         }
-        TaskDesk.shared.openMenu()
+        TaskDesk.shared.openHome()
         show(button)
     }
 

@@ -70,7 +70,13 @@ import SwiftUI
     static func press(_ id: String, in panel: Host) throws {
         let control = try button(id, in: panel)
         guard control.accessibilityPerformPress?() == true else { throw Failure("Can't press \(id)") }
-        if let root = panel.contentView { tick(root) }
+        if let root = panel.contentView {
+            tick(root)
+            if root.bounds.width == 348 {
+                panel.setContentSize(NSSize(width: 348, height: ceil(root.fittingSize.height)))
+                root.layoutSubtreeIfNeeded()
+            }
+        }
     }
 
     // Exercise the same commands as the menubar while keeping all sources
@@ -163,6 +169,31 @@ import SwiftUI
         let entry = menu()
         do {
             WaitingGuide.shared.start(studio)
+            try shot(entry, "paw-home-zh")
+            try check(entry.contentView!.fittingSize.height <= 300, "First screen must fit a compact card")
+            for hidden in ["waiting.open", "alerts.open", "menu.nearby", "menu.brew", "menu.openStudio", "menu.countUp"] {
+                try check((try? button(hidden, in: entry)) == nil, "Secondary control leaked: " + hidden)
+            }
+            try press("menu.mute", in: entry)
+            try check(taskDesk.muted && !DesktopCompanion.shared.petHidden, "Quiet must not hide the pet")
+            try press("menu.mute", in: entry)
+            try press("menu.more", in: entry)
+            try shot(entry, "paw-more-zh")
+            try press("menu.settings", in: entry)
+            try press("menu.quit", in: entry)
+            try press("quit.cancel", in: entry)
+            try press("menu.back", in: entry)
+            try press("menu.help", in: entry)
+            try shot(entry, "paw-help-zh")
+            try press("menu.care", in: entry)
+            try check(!ComputerCare.shared.enabled, "Opening care must not start sampling")
+            try shot(entry, "paw-care-zh")
+            try press("care.enable", in: entry)
+            try check(ComputerCare.shared.enabled && ComputerCare.shared.readings.heat != nil, "No thermal reading")
+            try press("care.enable", in: entry)
+            try check(!ComputerCare.shared.enabled && ComputerCare.shared.readings.heat == nil &&
+                      !ComputerCare.shared.hasNotice && ComputerCare.shared.history.isEmpty, "Care did not stop")
+            try press("menu.back", in: entry)
             try press("waiting.open", in: entry)
             try check(WaitingGuide.shared.visible && !WaitingGuide.shared.prefs.enabled, "Silent install")
             try press("waiting.settings", in: entry)
@@ -175,6 +206,21 @@ import SwiftUI
             try check(WaitingGuide.shared.visible && !bubble.isKeyWindow, "Invitation routes to card")
             WaitingGuide.shared.visible = false
             bubble.close()
+            let adviceClient = OfflineGuide()
+            let advice = WaitingGuide(client: { adviceClient })
+            let summary = ComputerCare.questionText([.memory, .cpu])
+            advice.prepareOnce(summary)
+            try check(advice.canSend && advice.preview == summary && adviceClient.sent.isEmpty &&
+                      !summary.contains("/") && !summary.contains(studio.systemLibraryID), "Only generic symptoms in preview")
+            advice.cancel()
+            advice.send()
+            try check(adviceClient.sent.isEmpty, "Cancel must not send computer symptoms")
+            advice.prepareOnce(summary)
+            advice.preview = "only my edited question"
+            advice.send()
+            advice.send()
+            try check(adviceClient.sent == ["only my edited question"], "Send edited preview exactly once")
+            print("PASS local care advice: no hidden context, cancel, single edited send with offline fixture")
             let mock = OfflineGuide()
             let guide = WaitingGuide(client: { mock })
             guide.load("first")
@@ -288,6 +334,8 @@ import SwiftUI
         try check(fixture.badge == 0 && !fixture.any && !relaunched.any, "Stop watchers and remove hooks")
         inboxPanel.close()
         print("PASS native inbox: opt-in, permission review, cancel, approve, alert routing, dismiss, relaunch and revoke")
+        try press("menu.back", in: entry)
+        try press("menu.back", in: entry)
         try press("menu.wait", in: entry)
         try check(taskDesk.page == .waiting, "Wait entry")
         try press("task.connect", in: entry)
@@ -325,6 +373,7 @@ import SwiftUI
         try shot(popup, "menu-zh")
         try check(MenuPresentation.shared.window === popup && DesktopCompanion.shared.studio == nil,
                   "Menu did not bind to its own host or a companion was unexpectedly attached")
+        try press("menu.today", in: popup)
         try press("menu.openStudio", in: popup)
         try check(popup.didDismiss, "Opening studio didn't dismiss the menu")
         let second = menu()
@@ -372,6 +421,7 @@ import SwiftUI
         try shot(enMenu, "confirm-finish-en")
         try press("menu.cancelFinish", in: enMenu)
         try check(studio.active?.phase == .paused, "Cancel in menu changed session state")
+        try press("menu.today", in: enMenu)
         try press("menu.openStudio", in: enMenu)
         try check(enMenu.didDismiss && !panel.didDismiss, "Reopening the menu dismissed the wrong panel")
         enMenu.close()
@@ -529,7 +579,9 @@ import SwiftUI
         try check(status.title == "27m", "Rest must restore the saved total")
         let menu27 = mounted(MenuContent().frame(width: 348).fixedSize(horizontal: false, vertical: true), studio: shelf, width: 348)
         try shot(menu27, "paws-27-zh")
+        try press("menu.today", in: menu27)
         _ = try button("menu.paws", in: menu27)
+        try press("menu.back", in: menu27)
         lang.choice = .english
         try shot(menu27, "paws-27-en")
         menu27.close()
@@ -606,11 +658,21 @@ import SwiftUI
         try check(studio.changeSession(prev.id) { $0.nextStep = "补上渠道分析"; return true }, "Add next step")
         let plan = menu()
         try shot(plan, "34-menu")
+        try press("menu.today", in: plan)
         try press("outcome.progress", in: plan)
         try check(studio.records.first?.outcome == .progress, "Missing optional progress")
+        try press("menu.back", in: plan)
+        try press("menu.recent", in: plan)
         try press("menu.continue", in: plan)
         try shot(plan, "34-continue")
+        try press("menu.duration", in: plan)
+        try shot(plan, "paw-duration")
+        try press("menu.time.60", in: plan)
+        try check(studio.active == nil && studio.defaultTime == 1200, "Duration chooser started or rewrote default")
+        try press("menu.duration", in: plan)
         try press("menu.countUp", in: plan)
+        try check(studio.active == nil, "Stopwatch started before confirmation")
+        try press("menu.start", in: plan)
         guard let up = studio.active, up.stopwatch, up.task == "补上渠道分析", up.duration == 86400 else {
             throw Failure("Explicit continuation/count up")
         }
@@ -623,6 +685,19 @@ import SwiftUI
         advance(33)
         let timerView = menu()
         try shot(timerView, "34-timer")
+        try press("menu.wait", in: timerView)
+        try check(studio.active?.phase == .running && taskDesk.isWaiting, "Waiting paused focus")
+        try check(!taskDesk.showsCard, "Concurrent wait must leave focus controls visible")
+        try press("menu.waitDetails", in: timerView)
+        try check(taskDesk.page == .waiting, "Wait details")
+        try press("task.back", in: timerView)
+        tick(timerView.contentView!)
+        timerView.setContentSize(timerView.contentView!.fittingSize)
+        let shortcuts = DesktopCompanion.shared.pawMenu(for: studio).items.filter { $0.action != nil }
+        try check(shortcuts.count == 5 && shortcuts.first?.title == "暂停", "Shortcuts for a running timer")
+        try shot(timerView, "paw-concurrent-zh")
+        try press("menu.stopWait", in: timerView)
+        try check(!taskDesk.isWaiting && studio.active?.phase == .running, "Stopping wait ended focus")
         timerView.close()
         plan.close()
         try check(studio.finish(up.id) && studio.records.first?.invested == 453 && studio.repeatTime == nil,
@@ -635,6 +710,8 @@ import SwiftUI
         advance(15)
         try check(studio.finish(studio.active!.id), "Finish untitled")
         let prefs = menu()
+        try press("menu.more", in: prefs)
+        try press("menu.settings", in: prefs)
         try press("menu.preferences", in: prefs)
         if let root = prefs.contentView { prefs.setContentSize(root.fittingSize) }
         try shot(prefs, "34-settings")

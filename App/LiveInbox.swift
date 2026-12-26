@@ -74,7 +74,7 @@ struct ActivityFeed {
                UUID(uuidString: row.session) == manual.thread { continue }
             let label: String
             switch row.state {
-            case .done: label = tr("任务完成", "Task finished")
+            case .done: label = tr("这轮已结束，请看结果", "Turn ended · review the result")
             case .stopped: label = tr("任务中断", "Task interrupted")
             case .failed: label = tr("任务失败", "Task failed")
             default: continue

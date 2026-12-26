@@ -20,7 +20,6 @@ struct WaitingCard: View {
     @Environment(\.colorScheme) private var scheme
     @State private var settings = false
     @State private var topic = ""
-    @State private var copied = false
     private var accent: Color { scheme == .dark ? Color(hex: 0xB2DEC0) : .moss }
     private var secondary: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
 
@@ -48,7 +47,7 @@ struct WaitingCard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if settings { preferences }
-                else if guide.preview != nil { confirm }
+                else if guide.preview != nil { SendPreview(guide: guide) }
                 else { conversation }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 4)
         }.frame(height: 406)
@@ -67,7 +66,7 @@ struct WaitingCard: View {
     }
 
     private func title(_ task: WaitingWork) -> String {
-        (task.source?.rawValue ?? (task.manual ? tr("手动等待", "Manual wait") : tr("当前项目", "Current project"))) +
+        (task.source?.rawValue ?? (task.manual ? tr("只计时", "Manual wait") : tr("当前项目", "Current project"))) +
             (task.session.map { " · " + String($0.suffix(6)) } ?? "") +
             (task.project.isEmpty ? "" : "  " + task.project)
     }
@@ -152,7 +151,7 @@ struct WaitingCard: View {
             TextField(tr("说说你的想法…", "Your thoughts…"), text: $guide.reply, axis: .vertical)
                 .lineLimit(1...4).textFieldStyle(.roundedBorder).accessibilityIdentifier("waiting.reply")
             mainButton(guide.answer.isEmpty ? tr("问 Codex · 先预览", "Ask Codex · Preview first") :
-                tr("追问 Codex · 先预览", "Follow up · Preview first")) { copied = false; guide.prepare() }
+                tr("追问 Codex · 先预览", "Follow up · Preview first")) { guide.prepare() }
                 .accessibilityIdentifier("waiting.prepare")
             caption(personal ? tr("私人话题不带入任务或项目。", "Personal chats omit task and project.") :
                     tr("目前只在本机。发送前可删改项目和标题。", "Local so far. Edit project and title before sending."))
@@ -188,41 +187,11 @@ struct WaitingCard: View {
         }
     }
 
-    @ViewBuilder private var confirm: some View {
-        Text(tr("只发下面这段", "Only this text will be sent")).font(.headline)
-        TextField(tr("发送内容", "Message"), text: Binding(get: { guide.preview ?? "" }, set: {
-            guide.preview = $0; copied = false
-        }), axis: .vertical).lineLimit(4...12).textFieldStyle(.roundedBorder).disabled(guide.busy)
-        if let offer = guide.offer {
-            caption("Codex · ChatGPT · " + offer.model)
-            caption(tr("这一次会使用现有订阅额度。临时对话，不执行工具，不回写原任务。", "Uses your current subscription. Temporary conversation, no tools or changes to the task."))
-            if (guide.preview?.utf8.count ?? 0) > 3200 { caption(tr("请缩短到 3200 字节内。", "Shorten to 3200 bytes.")) }
-            mainButton(tr("这次发送给 Codex", "Send once to Codex")) { guide.send() }
-                .disabled(!guide.canSend).opacity(guide.canSend ? 1 : 0.5).accessibilityIdentifier("waiting.send")
-        } else if guide.busy {
-            HStack {
-                ProgressView().controlSize(.small)
-                caption(tr("正在联系本机 Codex…", "Connecting to local Codex…"))
-            }
-        } else {
-            caption(guide.issue)
-            Button(tr("重新检查 Codex", "Check Codex again")) { guide.prepare() }.foregroundStyle(accent)
-        }
-        HStack {
-            Button(tr("返回", "Back")) { guide.cancel() }.accessibilityIdentifier("waiting.cancel")
-            Spacer()
-            Button(copied ? tr("已复制", "Copied") : tr("复制给 Devin 或其他 AI", "Copy for Devin or another AI")) {
-                NSPasteboard.general.clearContents()
-                copied = NSPasteboard.general.setString(guide.preview ?? "", forType: .string)
-            }
-        }.font(.callout.weight(.medium)).foregroundStyle(accent)
-    }
-
     @ViewBuilder private var preferences: some View {
         Toggle(isOn: $guide.prefs.enabled) {
             Text(tr("等 AI 时主动搭话", "Invite me while waiting")).frame(maxWidth: .infinity, alignment: .leading)
         }.toggleStyle(.switch).accessibilityIdentifier("waiting.enabled")
-        caption(tr("等满 5 分钟，短暂空闲时才问。同一批只问一次。关闭后照常报信。", "Once per batch, after five minutes and a short idle spell. Task alerts stay on."))
+        caption(tr("等满 5 分钟，短暂空闲时才问。同一批只问一次。关闭后照常提醒。", "Once per batch, after five minutes and a short idle spell. Task alerts stay on."))
         if guide.prefs.enabled {
             let quiet = (guide.prefs.quietUntil ?? .distantPast) > Date()
             HStack {
@@ -288,6 +257,54 @@ struct WaitingCard: View {
         topic = ""
         guide.personal(name)
         settings = false
+    }
+}
+struct SendPreview: View {
+    @ObservedObject var guide: WaitingGuide
+    @State private var copied = false
+    @Environment(\.colorScheme) private var scheme
+    private var accent: Color { scheme == .dark ? Color(hex: 0xB2DEC0) : .moss }
+    private var secondary: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
+
+    private func caption(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func mainButton(_ text: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text).fontWeight(.semibold).frame(maxWidth: .infinity)
+                .padding(.vertical, 9).background(Color.moss, in: RoundedRectangle(cornerRadius: 10)).foregroundStyle(.white)
+        }
+    }
+
+    var body: some View {
+        Text(tr("只发下面这段", "Only this text will be sent")).font(.headline)
+        TextField(tr("发送内容", "Message"), text: Binding(get: { guide.preview ?? "" }, set: {
+            guide.preview = $0; copied = false
+        }), axis: .vertical).lineLimit(4...12).textFieldStyle(.roundedBorder).disabled(guide.busy)
+        if let offer = guide.offer {
+            caption("Codex · ChatGPT · " + offer.model)
+            caption(tr("使用这台 Mac 上 Codex 当前登录的 ChatGPT 账号，计入订阅额度。只回答这一次，不执行操作。", "Uses your current subscription. Temporary conversation, no tools or changes to the task."))
+            if (guide.preview?.utf8.count ?? 0) > 3200 { caption(tr("请缩短到 3200 字节内。", "Shorten to 3200 bytes.")) }
+            mainButton(tr("这次发送给 Codex", "Send once to Codex")) { guide.send() }
+                .disabled(!guide.canSend).opacity(guide.canSend ? 1 : 0.5).accessibilityIdentifier("waiting.send")
+        } else if guide.busy {
+            HStack {
+                ProgressView().controlSize(.small)
+                caption(tr("正在联系本机 Codex…", "Connecting to local Codex…"))
+            }
+        } else {
+            caption(guide.issue)
+            Button(tr("重新检查 Codex", "Check Codex again")) { if let draft = guide.preview { guide.prepareOnce(draft) } }.foregroundStyle(accent)
+        }
+        HStack {
+            Button(tr("返回", "Back")) { guide.cancel() }.accessibilityIdentifier("waiting.cancel")
+            Spacer()
+            Button(copied ? tr("已复制", "Copied") : tr("复制给 Devin 或其他 AI", "Copy for Devin or another AI")) {
+                NSPasteboard.general.clearContents()
+                copied = NSPasteboard.general.setString(guide.preview ?? "", forType: .string)
+            }
+        }.font(.callout.weight(.medium)).foregroundStyle(accent)
     }
 }
 #endif

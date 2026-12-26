@@ -17,7 +17,9 @@ import Combine
         .combineLatest(TaskDesk.shared.$pending, TaskDesk.shared.$round.map { $0 != nil }.removeDuplicates(),
                        TaskDesk.shared.$disconnected)
         .combineLatest(LiveInbox.shared.$badge.removeDuplicates())
-        .sink { [weak button] deskState, count in
+        .combineLatest(ComputerCare.shared.$hasNotice.removeDuplicates())
+        .sink { [weak button] taskState, careNotice in
+            let (deskState, count) = taskState
             let (clocksAndStyle, pending, waiting, disconnected) = deskState
             let (values, book, iconOnly, prompt) = clocksAndStyle
             let (caption, remaining, choice) = values
@@ -39,10 +41,18 @@ import Combine
                 button.setAccessibilityLabel(name + " · " + updates)
                 return
             }
+            if careNotice && !pending {
+                button.title = "• " + clock
+                button.image = paw
+                button.imagePosition = .imageLeading
+                button.toolTip = english ? "Check your Mac" : "看看电脑的情况"
+                button.setAccessibilityLabel(name + " · " + (button.toolTip ?? ""))
+                return
+            }
             if waiting {
-                let state = disconnected ? (english ? "• Offline" : "• 已断开")
-                    : pending ? (english ? "• Codex" : "• 有回执") : (english ? "Waiting" : "陪等中")
-                button.title = state
+                let state = disconnected ? (english ? "• Offline" : "• 暂时连不上")
+                    : pending ? (english ? "• Codex" : "• 有新消息") : (english ? "Waiting" : "等 AI")
+                button.title = clock.isEmpty ? state : clock + " · " + state
                 button.image = paw
                 button.imagePosition = .imageLeading
                 button.toolTip = clock.isEmpty ? state : state + " · " + clock
@@ -64,6 +74,7 @@ import Combine
     static let shared = MenuPresentation()
     weak var paw: NSStatusBarButton?
     var showTask: (() -> Void)?
+    var showPage: ((PawPage) -> Void)?
     var showGuide: (() -> Void)?
     var customTime: (() -> Void)?
     weak var popover: NSPopover?
@@ -93,6 +104,88 @@ private struct MenuWindowProbe: NSViewRepresentable {
     func updateNSView(_ view: Probe, context: Context) {}
 }
 
+enum PawPage: String {
+    case home, more, duration, records, desktop, help, settings, preferences, care, quit
+
+    var parent: Self {
+        switch self {
+        case .home, .duration, .more: return .home
+        case .preferences, .quit: return .settings
+        case .care: return .help
+        case .records, .desktop, .help, .settings: return .more
+        }
+    }
+
+    func title(pet: String) -> String {
+        switch self {
+        case .home: return pet
+        case .more: return tr("更多", "More")
+        case .duration: return tr("改时长", "Duration")
+        case .records: return tr("我的记录", "My sessions")
+        case .desktop: return tr("\(pet)和桌面", "\(pet) & desktop")
+        case .help: return tr("\(pet)能帮你的事", "How \(pet) can help")
+        case .settings: return tr("设置", "Settings")
+        case .preferences: return tr("专注与陪伴设置", "Focus preferences")
+        case .care: return tr("照看电脑", "Computer care")
+        case .quit: return tr("退出时景", "Quit Focus Garden")
+        }
+    }
+}
+
+extension Notification.Name {
+    static let pawPage = Notification.Name("studio.shijing.pawPage")
+}
+
+private struct PawPortrait: View {
+    @EnvironmentObject var studio: Studio
+    @Environment(\.displayScale) private var scale
+    // Same pixel mask as the Windows card. Keep each cell on the pixel grid.
+    private static let rows = [
+        "...##..............##...",
+        "...#f#............#f#...",
+        "...#ff#..........#ff#...",
+        "...#fpp##########ppf#...",
+        "...#fppffstfftsffppf#...",
+        "...#fffffstfftsfffff#...",
+        "..#ffffffftfftfffffff#..",
+        "..#sffffffffffffffffs#..",
+        ".#fssffffffffffffffssf#.",
+        ".#fffff##ffffff##fffff#.",
+        ".#fffff##ffffff##fffff#.",
+        ".#fffff##fccccf##fffff#.",
+        ".#ffppffccccccccffppff#.",
+        "###ffffccccnnccccffff###",
+        "..#ffffcccc##ccccffff#..",
+        "###sffffcc#cc#ccffffs###",
+        "...##sfffccccccfffs##...",
+        ".....###ssssssss###.....",
+        "........########........"
+    ]
+
+    var body: some View {
+        let coat = BrewStyle.shared.coat ?? studio.personalProject?.coat ?? .honey
+        let fur = Color(hex: coat == .honey ? 0xDEAA69 : coat == .smoke ? 0x9AA9AA : 0xEDDFC1)
+        let palette: [Character: Color] = [
+            "#": Color(hex: 0x66563F), "f": fur, "t": Color(hex: coat == .smoke ? 0x788B8E : 0xBC844E),
+            "s": Color(hex: coat == .smoke ? 0x717E80 : 0xA77449), "p": Color(hex: 0xD78F71),
+            "n": Color(hex: 0xA36C5B), "c": Color(hex: 0xF1DDB5)
+        ]
+        Canvas { context, size in
+            let unit = max(1, floor(size.width * scale / 24))
+            let left = floor((size.width * scale - 24 * unit) / 2)
+            let top = floor((size.height * scale - 19 * unit) / 2)
+            for (y, row) in Self.rows.enumerated() {
+                for (x, pixel) in row.enumerated() {
+                    guard let color = palette[pixel] else { continue }
+                    let rect = CGRect(x: (left + CGFloat(x) * unit) / scale, y: (top + CGFloat(y) * unit) / scale,
+                                      width: unit / scale, height: unit / scale)
+                    context.fill(Path(rect), with: .color(color))
+                }
+            }
+        }.accessibilityHidden(true)
+    }
+}
+
 /// The menu observes the same clock, pet and local break as the desktop panel.
 /// Neither timing nor settlement depends on the menu remaining open.
 struct MenuContent: View {
@@ -108,51 +201,47 @@ struct MenuContent: View {
     @ObservedObject private var inbox = LiveInbox.shared
     @ObservedObject private var waiting = WaitingGuide.shared
     @ObservedObject private var startup = MacStartup.shared
-    @State private var settings = false
+    @ObservedObject private var care = ComputerCare.shared
+    @State private var route = PawPage.home
+    @State private var returnPage = PawPage.home
+    @State private var draft = FocusDraft()
     @State private var dressing: Bool
 
-    init(dressing: Bool = false) {
+    init(dressing: Bool = false, page: PawPage = .home) {
+        _route = State(initialValue: page)
         _dressing = State(initialValue: dressing)
     }
 
     private var ink: Color { scheme == .dark ? Color(hex: 0xEEF2E7) : .ink }
     private var muted: Color { scheme == .dark ? Color(hex: 0xBDCCBF) : .muted }
-    private var paper: Color { scheme == .dark ? Color(hex: 0x202E29) : .paper }
+    private var paper: Color { scheme == .dark ? Color(hex: 0x202E29) : Color(hex: 0xFBF3E3) }
     private var tint: Color { scheme == .dark ? Color(hex: 0xB2DEC0) : .moss }
     private var warning: Color { scheme == .dark ? Color(hex: 0xFFBD98) : .terra }
 
     var body: some View {
-        let growth = studio.growth
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 11) {
             if startup.otherPet {
-                Label(tr("另一版时景正在运行。退出它后，桌宠会自动回来。", "Another edition is running. The pet returns when it quits."),
-                      systemImage: "pawprint").font(.caption).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                Text(tr("另一版时景正在运行。退出它后，桌宠会自动回来。", "Another edition is running. The pet returns when it quits."))
+                    .font(.caption).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
             }
             if waiting.visible {
                 WaitingCard(guide: waiting)
             } else if inbox.visible {
                 InboxCard(inbox: inbox, desk: desk)
-            } else if settings {
-                CompanionPreferences { settings = false }
             } else if desk.showsCard {
                 TaskCard(desk: desk)
             } else if dressing {
-                wardrobe(invested: growth.investedSeconds)
+                wardrobe(invested: studio.growth.investedSeconds)
+            } else if route == .preferences {
+                CompanionPreferences { route = .settings }
+            } else if route == .home {
+                home
             } else {
-                header(growth)
-                GuidePrompt()
-                if let session = studio.active {
-                    focus(session)
-                } else {
-                    ready
-                }
-                TaskEntry(desk: desk)
-                Divider()
-                interactions(invested: growth.investedSeconds)
-                footer
+                navigation
+                pages
             }
         }
-        .padding(16)
+        .padding(15)
         .frame(width: 348)
         .background(paper)
         .background(MenuWindowProbe().allowsHitTesting(false))
@@ -161,38 +250,339 @@ struct MenuContent: View {
         .tint(tint)
         .buttonStyle(.plain)
         .onAppear { rest.refresh(); coffee.refresh() }
-        .onDisappear { dressing = false; settings = false; inbox.visible = false; waiting.visible = false }
-        .onExitCommand { MenuPresentation.shared.popover?.close() }
-        .onReceive(NotificationCenter.default.publisher(for: .customFocus)) { _ in
+        .onDisappear {
             dressing = false
-            settings = false
+            route = .home
+            inbox.visible = false
+            waiting.visible = false
+        }
+        .onChange(of: studio.focusDraftScope) { _, _ in draft = FocusDraft() }
+        .onChange(of: studio.active?.id) { _, id in
+            if id != nil && route == .duration { route = .home }
+        }
+        .onExitCommand(perform: back)
+        .onReceive(NotificationCenter.default.publisher(for: .customFocus)) { _ in
+            if studio.active == nil { jump(.duration) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .pawPage)) { note in
+            if let page = note.object as? PawPage { jump(page) }
         }
     }
 
-    private func header(_ growth: Studio.GrowthStats) -> some View {
-        HStack(spacing: 7) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(companion.catName)
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
-                    .lineLimit(1).help(companion.catName)
-                Text(studio.active != nil || rest.isRunning
-                     ? tr("今日专注 ", "Today ") + studio.paws.current.duration
-                     : tr("累计 ", "Total ") + uiDuration(growth.investedSeconds))
-                    .font(.caption).foregroundStyle(muted).lineLimit(1)
+    private func jump(_ page: PawPage) {
+        waiting.visible = false
+        inbox.visible = false
+        if desk.showsCard { desk.go(.home) }
+        dressing = false
+        returnPage = .home
+        route = page
+    }
+
+    private func back() {
+        if waiting.visible { waiting.visible = false }
+        else if inbox.visible { inbox.visible = false }
+        else if desk.showsCard { desk.go(desk.page == .waiting ? .home : .waiting) }
+        else if dressing { dressing = false }
+        else if route == .home { MenuPresentation.shared.popover?.close() }
+        else if route == .care && care.question.preview != nil { care.question.cancel() }
+        else if route == .care && !care.question.answer.isEmpty { care.question.discard() }
+        else if route == .records || route == .care { route = returnPage }
+        else { route = route.parent }
+    }
+
+    private var collapse: some View {
+        Button { MenuPresentation.shared.popover?.close() } label: {
+            Image(systemName: "chevron.down").font(.callout.weight(.semibold)).frame(width: 27, height: 27)
+        }.accessibilityLabel(tr("收起", "Close card")).accessibilityIdentifier("menu.close")
+            .help(tr("收起小卡，计时照常", "Close card without changing the timer"))
+    }
+
+    private var navigation: some View {
+        HStack(spacing: 10) {
+            Button(action: back) {
+                Label(tr("返回", "Back"), systemImage: "chevron.left")
+            }.foregroundStyle(tint).accessibilityIdentifier("menu.back")
+            Text(route.title(pet: companion.catName)).font(.headline).lineLimit(1)
+            Spacer(minLength: 0)
+            collapse
+        }
+        .frame(minHeight: 26)
+    }
+
+    private var headline: String {
+        if desk.muted { return tr("提醒已暂停，有事留个点", "Bubbles paused · check the paw for updates") }
+        if companion.meetingHidden { return tr("开会中，有事留个点", "In a call · updates stay on the paw") }
+        if companion.petHidden { return tr("我在窝里，随时可以回来", "I'm tucked away. Call me back anytime.") }
+        if companion.mouseThrough { return tr("现在可以点到我后面的窗口", "Clicks go to the window behind me") }
+        if studio.active?.phase == .paused { return tr("已暂停", "Paused") }
+        if studio.active != nil { return desk.isWaiting ? tr("专注和等待都在计时", "Focusing while you wait") : tr("专注中", "Focusing") }
+        if rest.isRunning { return tr("歇一会儿吧", "Take a breather") }
+        return desk.isWaiting ? tr("慢慢等，我陪你", "I'll keep you company") : tr("我在桌角，随时陪你", "Here whenever you need me.")
+    }
+
+    private var hasMessage: Bool { inbox.badge > 0 || desk.pending }
+
+    private var todayText: String {
+        let day = studio.paws.current
+        return tr("今天已专注 \(day.seconds / 60) 分钟", "\(day.seconds / 60) min focused today")
+    }
+
+    @ViewBuilder private var home: some View {
+        HStack(spacing: 10) {
+            PawPortrait().frame(width: 48, height: 39)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(companion.catName).font(.system(size: 16, weight: .semibold, design: .rounded)).lineLimit(1)
+                Text(headline).font(.callout).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Button { settings = true } label: {
-                Image(systemName: "gearshape").frame(width: 25, height: 25)
-            }.help(tr("专注陪伴设置", "Focus settings")).accessibilityIdentifier("menu.preferences")
-            LanguagePicker()
-            Button { dressing = true } label: {
-                Label(tr("装扮", "Style"), systemImage: "tshirt")
-                    .font(.callout.weight(.medium))
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(tint.opacity(0.10), in: Capsule())
-            }.fixedSize().foregroundStyle(tint)
+            collapse
+        }
+        if hasMessage {
+            TaskSummary(desk: desk, inbox: inbox)
+        }
+        if care.hasNotice {
+            Button { returnPage = .home; route = .care } label: {
+                HStack {
+                    Image(systemName: "desktopcomputer")
+                    Text(care.headline).lineLimit(2)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                    .background(warning.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
+                    .contentShape(Rectangle())
+            }.accessibilityIdentifier("menu.careNotice")
+        }
+        GuidePrompt()
+        if let session = studio.active {
+            focus(session)
+        } else {
+            if rest.isRunning {
+                HStack {
+                    Text(tr("休息还剩 ", "Break · ") + clockText(rest.remaining)).monospacedDigit()
+                    Spacer()
+                    Button(tr("结束休息", "End break")) { rest.skip() }.foregroundStyle(tint)
+                }
+            }
+            if let next = desk.nextStep(studio) {
+                HStack {
+                    Text(tr("下一步 · ", "Next · ") + next).lineLimit(1).help(next)
+                    Spacer()
+                    Button { desk.clearNext(studio) } label: { Image(systemName: "checkmark.circle") }
+                        .accessibilityLabel(tr("完成这一步", "Complete this step"))
+                }.font(.caption)
+            }
+            QuickFocus(draft: $draft, scope: studio.focusDraftScope, secondary: hasMessage) { route = .duration }
+                .id(studio.focusDraftScope)
+        }
+        if desk.isWaiting {
+            WaitProgress(desk: desk)
+        }
+        HStack(spacing: 5) {
+            if !desk.isWaiting {
+                Button(tr("等 AI 时陪我", "Wait for AI")) {
+                    desk.begin(studio)
+                    if studio.active != nil { desk.go(.home) }
+                }
+                    .accessibilityIdentifier("menu.wait")
+            }
+            Spacer(minLength: 2)
+            Button(desk.muted ? tr("恢复提醒", "Resume alerts") : tr("暂停提醒", "Mute alerts")) { desk.muted.toggle() }
+                .accessibilityIdentifier("menu.mute")
+                .help(tr("只暂停气泡，爪印保留新消息", "Silence bubbles but keep updates in the paw"))
+            Spacer(minLength: 2)
+            petAction
+        }.font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
+            .padding(.horizontal, 4).frame(minHeight: 25)
+        saveNotice
+        Divider()
+        HStack {
+            Button { returnPage = .home; route = .records } label: {
+                Label(todayText, systemImage: "clock")
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }.foregroundStyle(muted).accessibilityIdentifier("menu.today")
+            Spacer()
+            Button { route = .more } label: {
+                HStack(spacing: 4) {
+                    Text(tr("更多", "More")).fontWeight(.semibold)
+                    Image(systemName: "chevron.right").font(.caption)
+                }.frame(minHeight: 21).contentShape(Rectangle())
+            }.accessibilityIdentifier("menu.more")
+        }.font(.callout)
+    }
+
+    private var petAction: some View {
+        Button {
+            if companion.meetingHidden { companion.setShowDuringMeeting(true) }
+            else if companion.petHidden { companion.setPetHidden(false) }
+            else if companion.mouseThrough { companion.setMouseThrough(false) }
+            else { companion.setPetHidden(true) }
+        } label: {
+            if companion.meetingHidden { Text(companion.meetingOverrideTitle) }
+            else if companion.petHidden { Text(tr("叫\(companion.catName)出来", "Bring \(companion.catName) back")) }
+            else if companion.mouseThrough { Text(tr("恢复点击\(companion.catName)", "Enable clicks")) }
+            else { Text(tr("让\(companion.catName)回窝", "Hide \(companion.catName)")) }
+        }.accessibilityIdentifier("menu.pet").help(tr("不改变计时或提醒", "Keeps timers and alerts running"))
+    }
+
+    private func entry(_ page: PawPage, _ icon: String, _ hint: String? = nil) -> some View {
+        row(page.title(pet: companion.catName), icon, hint, id: "menu." + page.rawValue) {
+            returnPage = route
+            route = page
         }
     }
+
+    private func row(_ title: String, _ icon: String, _ hint: String?, id: String,
+                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).frame(width: 20).foregroundStyle(tint)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).fontWeight(.medium).lineLimit(1)
+                    if let hint { Text(hint).foregroundStyle(muted).font(.caption).lineLimit(2) }
+                }
+                Spacer(minLength: 1)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(muted)
+            }.frame(minHeight: 35).padding(.horizontal, 10).padding(.vertical, 6)
+                .background(tint.opacity(0.065), in: RoundedRectangle(cornerRadius: 9)).contentShape(Rectangle())
+        }.accessibilityIdentifier(id)
+    }
+
+    @ViewBuilder private var pages: some View {
+        switch route {
+        case .more:
+            entry(.records, "clock", tr("今日进度、项目和上次专注", "Today, projects and previous focus"))
+            entry(.desktop, "pawprint", tr("换个样子、杯子和鼠标", "Appearance, cup and mouse"))
+            entry(.help, "bell", tr("任务提醒、问 AI、照看电脑", "Task alerts, AI and computer care"))
+            if studio.data.identity == nil {
+                row(studio.data.nearby == nil ? tr("连接手机", "Connect iPhone") : tr("我的手机", "My iPhone"),
+                    "iphone", tr("用 iPhone 接着专注", "Continue focusing on your iPhone"), id: "menu.nearby") {
+                    companion.openNearby()
+                }
+            }
+            entry(.settings, "gearshape", tr("语言、专注偏好和退出", "Language, preferences and quit"))
+        case .records:
+            records
+        case .duration:
+            FocusDuration(draft: $draft) { route = .home }
+        case .desktop:
+            BrewPreview(studio: studio).frame(width: 145, height: 84).frame(maxWidth: .infinity)
+            Button { dressing = true } label: {
+                Label(tr("换个样子", "Change appearance"), systemImage: "tshirt")
+            }.accessibilityIdentifier("menu.style")
+            Divider()
+            interactions(invested: studio.growth.investedSeconds)
+        case .help:
+            Text(tr("每一项由你单独选择，随时能关。", "Choose each separately. Turn them off anytime."))
+                .foregroundStyle(muted).font(.callout)
+            row(tr("任务提醒", "Task alerts"), inbox.badge > 0 ? "envelope.badge" : "bell",
+                inbox.any ? tr("已开启，查看进度或关闭", "On · check progress or turn off")
+                          : tr("只看已允许的任务进度，不读聊天", "Check permitted task status only"),
+                id: "alerts.open") { inbox.open() }
+            row(tr("和\(companion.catName)聊聊", "Talk to \(companion.catName)"), "bubble.left.and.bubble.right",
+                tr("问 AI 前，可以先看和修改要发的内容", "Review and edit before asking AI"),
+                id: "waiting.open") { waiting.open(studio) }
+            entry(.care, "desktopcomputer", care.enabled ? care.headline : tr("电脑忙时提醒我", "Tell me when my Mac is busy"))
+        case .care:
+            CarePanel(care: care)
+        case .settings:
+            HStack { Text(tr("语言", "Language")); Spacer(); LanguagePicker() }
+            entry(.preferences, "slider.horizontal.3")
+            Text(tr("点爪印收起或打开小卡。计时会继续。移动桌宠时按住拖动，点杯子看时间。", "Click the paw to show or hide this card. Timers continue. Drag the pet to move it. Click the cup for time."))
+                .font(.callout).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+            Divider()
+            Button(tr("退出时景", "Quit Focus Garden")) { route = .quit }
+                .accessibilityIdentifier("menu.quit")
+        case .quit:
+            if studio.storageError != nil {
+                Text(tr("有更改还没保存，退出后可能会丢失。", "Unsaved changes may be lost if you quit."))
+                    .foregroundStyle(warning).fixedSize(horizontal: false, vertical: true)
+            }
+            if let current = studio.active, current.phase == .running {
+                Text(tr("这轮专注还在计时。退出后时间照算，想停表可以先暂停。",
+                        "This session keeps counting after you quit. Pause first to stop the clock."))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(tr("先暂停再退出", "Pause and quit")) {
+                    if studio.pause(current.id) { NSApp.terminate(nil) }
+                }.buttonStyle(.bordered).accessibilityIdentifier("quit.pause")
+            }
+            if desk.isWaiting || !draft.task.isEmpty || waiting.preview != nil || !waiting.reply.isEmpty ||
+               care.question.preview != nil || !waiting.check.isEmpty {
+                Text(tr("本轮等待、临时纸条和没发出的草稿会清除。AI 任务仍会继续。",
+                        "Unsaved notes, drafts and this wait will be cleared. AI tasks keep running."))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(tr("退出后桌宠和提醒会关闭。只想隐藏桌宠，可以在首页让它回窝。",
+                    "Quitting turns off the pet and alerts. You can also hide the pet from the home page."))
+                .foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button(tr("取消", "Cancel"), action: back).accessibilityIdentifier("quit.cancel")
+                Spacer()
+                Button(tr("退出时景", "Quit Focus Garden")) { NSApp.terminate(nil) }
+                    .foregroundStyle(warning).accessibilityIdentifier("quit.confirm")
+            }
+        case .preferences, .home:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder private var records: some View {
+        let today = studio.paws.current
+        HStack {
+            Text(tr("今天已专注 ", "Today · ") + (today.seconds == 0 ? FocusDraft.label(0) : today.duration)).font(.headline)
+            Spacer()
+            PawMarks(day: today, tint: tint)
+        }
+        Text(today.nextText).font(.caption).foregroundStyle(muted)
+        Text(tr("累计 ", "Total · ") + uiDuration(studio.growth.investedSeconds))
+        if let project = studio.selected { Text(project.name).font(.headline).lineLimit(1) }
+        if let previous = studio.records.first, previous.projectID == studio.selected?.id {
+            Text((previous.task.isEmpty ? tr("上次专注", "Last focus") : previous.task) + " · " + uiDuration(previous.invested))
+                .lineLimit(2).font(.callout)
+            OutcomeButtons(record: previous).id(previous.id)
+        }
+        Divider()
+        Button { companion.openPaws() } label: {
+            Label(tr("爪印日历", "Paw calendar"), systemImage: "calendar")
+        }.accessibilityIdentifier("menu.paws")
+        Button(tr("打开工作室", "Open Studio")) { companion.openStudio() }
+            .accessibilityIdentifier("menu.openStudio")
+        if studio.active == nil && !rest.isRunning {
+            Menu(tr("休息一下", "Take a break")) {
+                ForEach([1, 5, 15], id: \.self) { minutes in
+                    Button(FocusDraft.label(minutes * 60)) { rest.start(minutes: minutes, studio: studio); route = .home }
+                }
+            }.fixedSize()
+        }
+    }
+
+    @ViewBuilder private var saveNotice: some View {
+        let save = studio.saveStatus
+        let alert = save.kind == .writeFailed || save.kind == .conflict || save.kind == .needsAttention
+        if alert || save.kind == .offline || save.kind == .pending {
+            Label(save.uiTitle, systemImage: save.icon)
+                .foregroundStyle(alert ? warning : muted).font(.caption).lineLimit(2)
+                .help(save.uiDetail).accessibilityHint(save.uiDetail)
+        }
+    }
+
+    @ViewBuilder private func focus(_ session: FocusSession) -> some View {
+        let remaining = session.remaining(at: studio.now)
+        HStack {
+            Text(remaining == 0 ? tr("时间到了，正在保存", "Saving…")
+                 : session.phase == .paused ? tr("已暂停", "Paused")
+                 : session.stopwatch ? tr("已专注", "Elapsed") : tr("还剩", "Remaining"))
+                .fontWeight(.medium).foregroundStyle(tint)
+            Spacer()
+            Text(verbatim: clockText(session.displaySeconds(at: studio.now)))
+                .font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit()
+        }.padding(10).background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+        RunningTask(session: session).id(session.id)
+        FocusActions(session: session, scope: "menu").id(session.id)
+        if remaining == 0, let message = studio.presentedNotice {
+            Text(uiMessage(message)).lineLimit(2).font(.caption).foregroundStyle(warning).help(uiMessage(message))
+        }
+    }
+
 
     private func scene<Details: View>(@ViewBuilder details: () -> Details) -> some View {
         HStack(spacing: 4) {
@@ -202,100 +592,6 @@ struct MenuContent: View {
         }
         .padding(.leading, 14).padding(.trailing, 5).padding(.vertical, 8)
         .background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    private func timeLeft(_ seconds: Int, up: Bool = false) -> some View {
-        Text(verbatim: clockText(seconds))
-            .font(.system(size: 32, weight: .medium, design: .rounded))
-            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
-            .accessibilityLabel((up ? tr("已专注 ", "Elapsed ") : tr("剩余 ", "Remaining ")) + uiDuration(seconds))
-    }
-
-    @ViewBuilder private func focus(_ session: FocusSession) -> some View {
-        let remaining = session.remaining(at: studio.now)
-        let paused = session.phase == .paused
-        let progress = BrewProgress.read(studio, breakLeft: rest.remaining, at: Date()).level
-        let caption = remaining == 0 ? tr("到时，等待保存", "Saving…")
-            : paused ? tr("已暂停", "Paused") : session.stopwatch ? tr("正计时 ↑", "Count up ↑") : tr("专注中 · 杯碟 \(progress)/4", "Focus · \(progress)/4")
-        scene {
-            Text(caption)
-                .font(.callout.weight(.semibold)).foregroundStyle(tint)
-            timeLeft(session.displaySeconds(at: studio.now), up: session.stopwatch)
-        }
-        RunningTask(session: session).id(session.id)
-        FocusActions(session: session, scope: "menu").id(session.id)
-        if remaining == 0, let message = studio.presentedNotice {
-            Text(uiMessage(message)).lineLimit(2).font(.caption).foregroundStyle(warning).help(uiMessage(message))
-        }
-    }
-
-    @ViewBuilder private var ready: some View {
-        let previous = studio.records.first
-        let project = studio.selected?.name ?? tr("日常", "Everyday")
-        scene {
-            if rest.isRunning {
-                Text(tr("休息中", "Break")).font(.callout.weight(.semibold)).foregroundStyle(tint)
-                timeLeft(rest.remaining)
-                Text(tr("休息后手动开始专注", "Start when ready")).font(.caption).foregroundStyle(muted)
-            } else {
-                let today = studio.paws.current
-                if today.seconds > 0 {
-                    Text(tr("今日专注", "Today")).font(.callout.weight(.medium)).foregroundStyle(tint)
-                    Text(today.duration).font(.system(size: 24, weight: .bold, design: .rounded))
-                        .lineLimit(1).minimumScaleFactor(0.75).monospacedDigit()
-                    PawMarks(day: today, tint: tint)
-                    Text(today.nextText).font(.caption).foregroundStyle(muted).lineLimit(1).minimumScaleFactor(0.82)
-                } else {
-                    Text(tr("一起开工吧", "Ready to focus")).font(.system(size: 18, weight: .semibold, design: .serif))
-                    PawMarks(day: today, tint: tint)
-                    Text(today.nextText).font(.caption).foregroundStyle(muted)
-                }
-            }
-        }
-        HStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(project).font(.callout.weight(.medium))
-                    .accessibilityLabel(tr("专注项目 · ", "Project · ") + project)
-                    .lineLimit(1).truncationMode(.middle).help(project)
-                if let previous, previous.projectID == studio.selected?.id, previous.invested > 0 {
-                    let time = PawDay(seconds: previous.invested).duration
-                    let label = previous.task.isEmpty ? tr("上次专注", "Last focus") : previous.task
-                    Text(label + " · " + time)
-                        .font(.caption).foregroundStyle(muted).lineLimit(1)
-                }
-            }
-            Spacer(minLength: 4)
-            Button { companion.openPaws() } label: {
-                Label(tr("爪印日历", "Paw calendar"), systemImage: "calendar")
-                    .font(.callout.weight(.medium)).foregroundStyle(tint)
-            }.fixedSize().accessibilityIdentifier("menu.paws")
-        }
-        let scope = studio.data.spaceID ?? studio.systemLibraryID
-        QuickFocus(projectID: studio.selected?.id, scope: scope)
-            .id(scope + "/" + (studio.selected?.id ?? ""))
-        HStack(spacing: 8) {
-            if rest.isRunning {
-                Button(tr("结束休息", "End break")) { rest.skip() }
-                    .help(tr("停止休息计时，回到空闲", "Stop the break timer"))
-            } else {
-                Button { rest.start(minutes: 5, studio: studio) } label: {
-                    Label(tr("休息 5 分钟", "5 min break"), systemImage: "cup.and.saucer")
-                }
-                Menu {
-                    ForEach([1, 5, 15], id: \.self) { minutes in
-                        Button(uiDuration(minutes * 60)) { rest.start(minutes: minutes, studio: studio) }
-                    }
-                } label: {
-                    Image(systemName: "chevron.down")
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden)
-                .fixedSize().accessibilityLabel(tr("选择休息时长", "Break duration")).help(tr("选择休息时长", "Break duration"))
-            }
-            Spacer(minLength: 0)
-        }.foregroundStyle(tint).font(.callout.weight(.medium)).frame(minHeight: 22)
-        if !rest.isRunning, let previous, previous.projectID == studio.selected?.id {
-            OutcomeButtons(record: previous).id(previous.id)
-        }
     }
 
     // Offer the highest threshold crossed by this save. Old history alone
@@ -382,7 +678,7 @@ struct MenuContent: View {
 
     private var desktopMenu: some View {
         Menu {
-            Toggle(tr("空闲时仅显示爪印", "Icon only when idle"), isOn: $style.iconOnly)
+            Toggle(tr("没在计时时只显示爪印", "Icon only when idle"), isOn: $style.iconOnly)
             Divider()
             if companion.environment == .meeting {
                 Button(companion.meetingOverrideTitle) {
@@ -392,7 +688,7 @@ struct MenuContent: View {
             Button(companion.visibilityTitle) {
                 companion.setPetHidden(!companion.petHidden)
             }
-            Button(companion.mouseThrough ? tr("关闭鼠标穿透", "Disable click-through") : tr("整宠鼠标穿透", "Enable click-through")) {
+            Button(companion.mouseThrough ? tr("恢复点击栗子", "Disable click-through") : tr("让鼠标点到后面的窗口", "Enable click-through")) {
                 companion.setMouseThrough(!companion.mouseThrough)
             }
             Menu(tr("显示范围", "Display scope")) {
@@ -418,34 +714,9 @@ struct MenuContent: View {
                 }
             }
         } label: {
-            Text(companion.meetingHidden ? tr("会议中", "In a call") : companion.petHidden ? tr("已隐藏", "Hidden") : companion.mouseThrough ? tr("穿透中", "Click-through") : tr("桌面", "Desktop"))
+            Text(companion.meetingHidden ? tr("会议中", "In a call") : companion.petHidden ? tr("已隐藏", "Hidden") : companion.mouseThrough ? tr("不挡鼠标", "Click-through") : tr("桌面", "Desktop"))
         }
-        .fixedSize().help(tr("显示范围、鼠标穿透与伙伴大小", "Display scope, click-through and size"))
-    }
-
-    private var footer: some View {
-        let save = studio.saveStatus
-        let alert = save.kind == .writeFailed || save.kind == .conflict || save.kind == .needsAttention
-        return VStack(alignment: .leading, spacing: 10) {
-            Divider()
-            HStack {
-                Button(tr("打开工作室", "Open Studio")) { companion.openStudio() }
-                    .accessibilityIdentifier("menu.openStudio")
-                Spacer()
-                if studio.data.identity == nil {
-                    Button(studio.data.nearby == nil ? tr("连接手机", "Connect iPhone") : tr("我的手机", "My iPhone")) {
-                        companion.openNearby()
-                    }.accessibilityIdentifier("menu.nearby")
-                    Spacer()
-                }
-                Button(tr("退出时景", "Quit Focus Garden")) { NSApp.terminate(nil) }.foregroundStyle(muted)
-            }
-            if alert || save.kind == .offline || save.kind == .pending {
-                Label(save.uiTitle, systemImage: save.icon)
-                    .foregroundStyle(alert ? warning : muted).font(.caption).lineLimit(2)
-                    .help(save.uiDetail).accessibilityHint(save.uiDetail)
-            }
-        }
+        .fixedSize().help(tr("显示范围、鼠标设置与伙伴大小", "Display scope, click-through and size"))
     }
 
     @ViewBuilder private var skyControls: some View {
@@ -631,7 +902,7 @@ struct BrewAction: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let dark = scheme == .dark
-        let fill: Color = secondary ? (dark ? Color(hex: 0x384B42) : Color(hex: 0xE4E9DE)) : .moss
+        let fill: Color = secondary ? (dark ? Color(hex: 0x384B42) : Color(hex: 0xE4E9DE)) : Color(hex: 0xA94A26)
         configuration.label
             .font(.system(size: 14, weight: .semibold))
             .frame(maxWidth: .infinity, minHeight: 36)

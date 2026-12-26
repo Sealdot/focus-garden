@@ -30,7 +30,7 @@ import SwiftUI
         precondition(studio.quickStart(seconds: 1500))
         let initial = studio.active!.id
         desk.begin(studio)
-        precondition(studio.active?.phase == .paused && desk.page == .waiting && source.replies.isEmpty)
+        precondition(studio.active?.phase == .running && desk.page == .waiting && source.replies.isEmpty)
         desk.update(\.check, "contrast")
         desk.go(.ask)
         desk.update(\.draft, "hello + & #中文?")
@@ -67,6 +67,8 @@ import SwiftUI
         desk.openMenu()
         precondition(desk.page == .review && desk.pending)
         desk.update(\.next, "check text")
+        precondition(studio.active?.phase == .running)
+        precondition(studio.pause(initial))
         desk.returnToFocus(studio, resume: true)
         precondition(!desk.isWaiting && !desk.pending && studio.active?.id == initial &&
                      studio.active?.phase != .paused && desk.nextStep(studio) == "check text")
@@ -83,6 +85,14 @@ import SwiftUI
             precondition(desk.pending && desk.round?.turn?.state == state)
             desk.finish()
         }
+        precondition(studio.pause(initial))
+        desk.begin(studio)
+        desk.go(.home)
+        desk.finish()
+        precondition(studio.active?.id == initial && studio.active?.phase == .paused)
+        precondition(studio.resume(initial))
+        for invalid in ["0", "1441", "2.5", ""] { precondition(FocusDraft.duration(invalid) == nil) }
+        precondition(FocusDraft.duration(" 37 ") == 2220 && FocusDraft.duration("1440") == 86400)
         let screen = CGRect(x: -1200, y: 80, width: 1200, height: 680)
         let size = CGSize(width: 222, height: 85)
         for x in [-1200, -180] {

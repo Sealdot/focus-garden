@@ -52,8 +52,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: GardenStatus
-        MARKETING_VERSION: "3.9.0"
-        CURRENT_PROJECT_VERSION: 22
+        MARKETING_VERSION: "3.10.0"
+        CURRENT_PROJECT_VERSION: 23
         PRODUCT_BUNDLE_IDENTIFIER: "$(GARDEN_CLIENT_ID).status"
         INFOPLIST_FILE: MacStatus/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
@@ -76,8 +76,8 @@ targets:
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: GardenMac
-        MARKETING_VERSION: "3.9.0"
-        CURRENT_PROJECT_VERSION: 22
+        MARKETING_VERSION: "3.10.0"
+        CURRENT_PROJECT_VERSION: 23
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_ENTITLEMENTS: System/GardenMac.entitlements
         ENABLE_HARDENED_RUNTIME: YES

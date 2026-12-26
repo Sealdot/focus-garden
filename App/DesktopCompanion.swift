@@ -178,6 +178,7 @@ struct DesktopPetView: View {
     @ObservedObject private var companion = DesktopCompanion.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = true
+    @ObservedObject private var computer = ComputerCare.shared
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     static func pose(studio: Studio, petAt: Date, inputIdle: TimeInterval, at date: Date) -> CatPose {
@@ -200,7 +201,7 @@ struct DesktopPetView: View {
     var body: some View {
         let growth = studio.growth
         let animated = StudioArt.isAnimated(motion: studio.personalPreset.motion ?? true,
-                                             reduceMotion: reduceMotion, visible: visible)
+                                             reduceMotion: reduceMotion || computer.reduceActivity, visible: visible)
         let day = studio.paws.current
         let greeting = studio.firstFocus.flatMap { $0.id == studio.active?.id ? $0.date : nil }
         let flash = studio.active == nil ? studio.response?.date : greeting
@@ -260,7 +261,7 @@ struct DesktopPetView: View {
                 let peek = DesktopCompanion.peekLabel(progress, studio: studio)
                 let greeting = coffee.picture.reaction == .morning && !isPreview
                     ? tr("早呀，今天也一起开工吧", "Morning! Let's get started") : nil
-                if let label = companion.peeking ? peek : (isPreview ? message : (guide.bubble ?? message ?? greeting)) {
+                if let label = companion.peeking ? peek : (isPreview ? message : ((desk.muted ? nil : guide.bubble) ?? message ?? greeting)) {
                     Text(label)
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
@@ -802,6 +803,38 @@ final class DesktopCompanion: NSObject, ObservableObject {
         return item
     }
 
+    /// The paw is for shortcuts. The full set of desk controls belongs to the pet.
+    func pawMenu(for studio: Studio) -> NSMenu {
+        let menu = NSMenu()
+        if let current = studio.active {
+            if current.remaining(at: studio.now) > 0 {
+                menu.addItem(pauseItem(current))
+            }
+        } else {
+            let seconds = studio.defaultTime
+            menu.addItem(item(tr("开始专注 ", "Focus for ") + FocusDraft.label(seconds),
+                              #selector(menuStart), tag: seconds))
+        }
+        let muted = TaskDesk.shared.muted
+        menu.addItem(item(muted ? tr("恢复提醒", "Resume alerts") : tr("暂停提醒", "Mute alerts"), #selector(toggleQuiet)))
+        if meetingHidden {
+            menu.addItem(item(meetingOverrideTitle, #selector(menuMeeting)))
+        } else if mouseThrough && !petHidden {
+            menu.addItem(item(tr("恢复点击\(catName)", "Enable clicks"), #selector(menuThrough)))
+        } else {
+            menu.addItem(item(visibilityTitle, #selector(menuHide)))
+        }
+        menu.addItem(.separator())
+        menu.addItem(item(tr("设置", "Settings"), #selector(pawSettings)))
+        menu.addItem(item(tr("退出时景", "Quit Focus Garden"), #selector(menuQuit)))
+        return menu
+    }
+
+    @objc private func toggleQuiet() { TaskDesk.shared.muted.toggle() }
+    @objc private func pawSettings() {
+        DispatchQueue.main.async { MenuPresentation.shared.showPage?(.settings) }
+    }
+
     func buildMenu() -> NSMenu {
         let menu = NSMenu()
         guard let studio else { return menu }
@@ -817,7 +850,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
             state.isEnabled = false
             menu.addItem(state)
             if remaining > 0 {
-                menu.addItem(item(session.phase == .paused ? tr("继续", "Resume") : tr("暂停", "Pause"), #selector(menuTogglePause)))
+                menu.addItem(pauseItem(session))
             }
             let early = remaining > 0 && !session.stopwatch
             let finish = item(early ? tr("确认结束，不生成相片", "End without a photo") : tr("保存记录", "Save session"), #selector(menuFinish))
@@ -834,7 +867,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
             }
         } else {
             let defaultTime = studio.defaultTime
-            menu.addItem(item(tr("开始专注 · ", "Start focus · ") + uiDuration(defaultTime), #selector(menuStart), tag: defaultTime))
+            menu.addItem(item(tr("开始专注 ", "Focus for ") + FocusDraft.label(defaultTime), #selector(menuStart), tag: defaultTime))
             let more = NSMenuItem(title: tr("专注 · 其他时长", "Other durations"), action: nil, keyEquivalent: "")
             let sub = NSMenu()
             for (title, seconds) in Self.durations where seconds != defaultTime {
@@ -844,7 +877,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
             if let last = studio.repeatTime, last != defaultTime {
                 sub.addItem(item(tr("上次 · ", "Last · ") + uiDuration(last), #selector(menuStart), tag: last))
             }
-            sub.addItem(item(tr("正计时", "Count up"), #selector(menuStart), tag: 0))
+            sub.addItem(item(tr("计到我点结束", "Until I stop"), #selector(menuStart), tag: 0))
             sub.addItem(item(tr("自定义…", "Custom…"), #selector(customTime)))
             more.submenu = sub
             menu.addItem(more)
@@ -868,7 +901,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
         }
         menu.addItem(item(tr("查看杯子", "Check cup"), #selector(menuPeek)))
         menu.addItem(item(tr("抚摸 ", "Pet ") + catName, #selector(menuPet)))
-        menu.addItem(item(mouseThrough ? tr("关闭鼠标穿透", "Disable click-through") : tr("整宠鼠标穿透", "Enable click-through"), #selector(menuThrough), checked: mouseThrough))
+        menu.addItem(item(mouseThrough ? tr("恢复点击\(catName)", "Enable clicks") : tr("让鼠标点到后面的窗口", "Enable click-through"), #selector(menuThrough), checked: mouseThrough))
         menu.addItem(item(visibilityTitle, #selector(menuHide)))
         if environment == .meeting {
             menu.addItem(item(meetingOverrideTitle, #selector(menuMeeting)))
@@ -902,9 +935,9 @@ final class DesktopCompanion: NSObject, ObservableObject {
     }
 
     var visibilityTitle: String {
-        if petHidden { return tr("显示桌面伙伴", "Show companion") }
+        if petHidden { return tr("叫\(catName)出来", "Show companion") }
         if meetingHidden { return tr("会后也保持隐藏", "Keep hidden after call") }
-        return tr("隐藏桌面伙伴", "Hide companion")
+        return tr("让\(catName)回窝", "Hide companion")
     }
 
     var meetingOverrideTitle: String {
@@ -921,9 +954,18 @@ final class DesktopCompanion: NSObject, ObservableObject {
     @objc private func menuStart(_ item: NSMenuItem) {
         _ = studio?.quickStart(seconds: item.tag == 0 ? 1500 : item.tag, countUp: item.tag == 0)
     }
+    private func pauseItem(_ session: FocusSession) -> NSMenuItem {
+        let paused = session.phase == .paused
+        let command = item(paused ? tr("继续", "Resume") : tr("暂停", "Pause"),
+                           #selector(menuTogglePause), tag: paused ? 1 : 0)
+        command.representedObject = session.id
+        return command
+    }
+
     @objc private func menuTogglePause(_ item: NSMenuItem) {
-        guard let id = studio?.active?.id else { return }
-        if studio?.active?.phase == .paused { _ = studio?.resume(id) } else { _ = studio?.pause(id) }
+        guard let studio, let session = studio.active, session.id == item.representedObject as? String,
+              (session.phase == .paused) == (item.tag == 1), session.remaining(at: studio.now) > 0 else { return }
+        if session.phase == .paused { _ = studio.resume(session.id) } else { _ = studio.pause(session.id) }
     }
     @objc private func menuFinish(_ item: NSMenuItem) {
         guard let id = item.representedObject as? String, id == studio?.active?.id else { return }
@@ -941,7 +983,9 @@ final class DesktopCompanion: NSObject, ObservableObject {
     @objc private func menuHide(_ item: NSMenuItem) { setPetHidden(!petHidden) }
     @objc private func menuScale(_ item: NSMenuItem) { setScale(Double(item.tag) / 100) }
     @objc private func menuStudio(_ item: NSMenuItem) { openStudio() }
-    @objc private func menuQuit(_ item: NSMenuItem) { NSApp.terminate(nil) }
+    @objc private func menuQuit(_ item: NSMenuItem) {
+        DispatchQueue.main.async { MenuPresentation.shared.showPage?(.quit) }
+    }
 }
 
 private extension CGSize {

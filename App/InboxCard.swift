@@ -8,8 +8,8 @@ struct InboxButton: View {
             HStack(spacing: 4) {
                 Image(systemName: inbox.badge > 0 ? "envelope.badge" : "bell")
                 Text(inbox.badge > 0 ? tr("消息 ", "Inbox ") + String(inbox.badge)
-                     : !inbox.feed.running.isEmpty ? tr("关注中 ", "Watching ") + String(inbox.feed.running.count)
-                     : inbox.any ? tr("报信中", "Alerts on") : tr("自动报信", "Auto alerts"))
+                     : !inbox.feed.running.isEmpty ? tr("正在看进度 ", "Watching ") + String(inbox.feed.running.count)
+                     : inbox.any ? tr("提醒已开启", "Alerts on") : tr("任务提醒", "Task alerts"))
             }.font(.callout.weight(.semibold)).fixedSize()
                 .padding(.horizontal, 10).padding(.vertical, 8)
                 .background(Color.moss.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
@@ -35,7 +35,7 @@ struct InboxCard: View {
         HStack {
             Button { inbox.visible = false } label: { Image(systemName: "chevron.left").frame(width: 20, height: 24) }
                 .accessibilityLabel(tr("返回", "Back")).accessibilityIdentifier("alerts.back")
-            Text(tr("自动报信", "Auto alerts")).font(.headline)
+            Text(tr("任务提醒", "Task alerts")).font(.headline)
             Spacer()
             if inbox.any {
                 Button(setup ? tr("消息", "Inbox") : tr("设置", "Settings")) { settings = !setup; confirm = nil }
@@ -120,10 +120,10 @@ struct InboxCard: View {
                 settings = true
                 inbox.toggleUsage($0, source: source)
             })) {
-                Text(source.rawValue + tr(" 额度提醒", " allowance")).frame(maxWidth: .infinity, alignment: .leading)
+                Text(source.rawValue + tr(" 快用完时提醒", " allowance")).frame(maxWidth: .infinity, alignment: .leading)
             }.toggleStyle(.switch).accessibilityIdentifier(devin ? "alerts.devinQuota" : "alerts.quota")
         }
-        Text(tr("Codex 每 3 分钟检查一次，Devin 每 10 分钟在独立空目录查询 /usage。剩余不超过 15%、用尽和核实重置时提醒。", "Check Codex every 3 min and Devin /usage in a dedicated empty folder every 10 min. Alerts at 15%, zero and verified reset."))
+        Text(tr("Codex 每 3 分钟检查一次，Devin 每 10 分钟在独立空目录查询 /usage。剩余不超过 15%、用尽和确认恢复后提醒。", "Check Codex every 3 min and Devin /usage in a dedicated empty folder every 10 min. Alerts at 15%, zero and verified reset."))
             .font(.caption).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
         if inbox.devinUsage && inbox.errors["devinUsage"] != nil { devinHelp }
         Divider()
@@ -141,8 +141,8 @@ struct InboxCard: View {
                 Text(tr("核对权限中…", "Checking approvals…"))
             } else {
                 switch check?.state {
-                case .trusted: Label(tr("待确认命令已受信任", "Approval hooks trusted"), systemImage: "checkmark.circle")
-                case .registered: Label(tr("已登记 · 新会话可用 /hooks 核对", "Registered · Check /hooks in a new chat"), systemImage: "checkmark.circle")
+                case .trusted: Label(tr("需要你同意时可以提醒", "Approval hooks trusted"), systemImage: "checkmark.circle")
+                case .registered: Label(tr("已添加，请在新对话里检查提醒能否生效", "Added · verify alerts in a new chat"), systemImage: "checkmark.circle")
                 case .review: Text(tr("请在 Codex 打开 /hooks，审阅时景的 3 条命令。", "Review the 3 Focus Garden hooks in Codex /hooks.")).foregroundStyle(Color.terra)
                 case .missing:
                     Button(tr("命令缺失或位置变更 · 重新登记…", "Missing or moved · Register again…")) {
@@ -235,7 +235,7 @@ struct InboxCard: View {
                             $0.kind == .decision && $0.source == task.source && $0.session == task.session
                         }
                         Text(waiting ? tr("等你确认", "Needs approval") :
-                             task.state == .running ? tr("进行中", "Running") : tr("等待回执", "Awaiting update"))
+                             task.state == .running ? tr("进行中", "Running") : tr("还没收到回复", "Awaiting update"))
                             .font(.caption).foregroundStyle(secondary)
                     }
                     Spacer()
@@ -250,7 +250,7 @@ struct InboxCard: View {
         if inbox.usage || inbox.devinUsage { balances }
         Text(tr("只有明确的结束信号才报完成。请在原应用处理确认。", "Only explicit end signals count. Review approvals in the original app."))
             .font(.caption).foregroundStyle(secondary)
-        Button(tr("管理自动报信", "Manage alerts")) { settings = true }.foregroundStyle(accent)
+        Button(tr("管理任务提醒", "Manage alerts")) { settings = true }.foregroundStyle(accent)
     }
 
     @ViewBuilder private var balances: some View {
@@ -260,7 +260,7 @@ struct InboxCard: View {
                 let key = devin ? "devinUsage" : "usage"
                 let windows = devin ? inbox.devinWindows : inbox.windows
                 HStack {
-                    Text(source.rawValue + tr(" 剩余额度", " remaining")).fontWeight(.semibold)
+                    Text(source.rawValue + tr(" 还能用多少", " remaining")).fontWeight(.semibold)
                     Spacer()
                     Text(status(key)).font(.caption).foregroundStyle(secondary)
                 }

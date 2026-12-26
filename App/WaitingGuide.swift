@@ -313,7 +313,15 @@ import CryptoKit
         let prompt = answer.isEmpty ? reply : tr("上一条回答：", "Previous answer: ") + String(answer.prefix(450)) + "\n" + reply
         let extra = prefs.style?.instruction.map { "\n" + $0 } ?? ""
         let draft = preview ?? (shown.preview(work: work, reply: prompt) + extra)
+        prepareOnce(draft)
+    }
+
+    /// Preview only. No project metadata, remembered interests or hidden context
+    /// are appended to drafts supplied by the computer care panel.
+    func prepareOnce(_ draft: String) {
+        guard !busy else { return }
         cancel()
+        answer = ""
         preview = draft
         let client = makeClient()
         chat = client
