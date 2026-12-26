@@ -54,6 +54,8 @@ private final class FixtureOutput: MonitoredOutput {
         precondition(check(force: true) == nil && device.lowerCount == 0 && device.muteCount == 0)
         settings.enabled = true
         precondition(check()?.1?.current == 0.2 && device.level == 0.2)
+        device.level = 0.204
+        precondition(check(force: true)?.1 == nil && device.level == 0.204)
         device.level = 0.72
         precondition(check()?.0.state == .manual && check()?.1 == nil && device.level == 0.72)
         app = "example.work"
@@ -111,6 +113,10 @@ private final class FixtureOutput: MonitoredOutput {
             device.level = volume
         }
         headphones()
+        device.type = .builtInSpeakers
+        device.level = 0.5
+        precondition(check()?.1?.muted == true && device.muted, "Jack change with same object ID")
+        headphones()
         device.id = 0
         device.type = .other
         device.level = nil
@@ -119,7 +125,7 @@ private final class FixtureOutput: MonitoredOutput {
         device.writable = true
         leave()
         precondition(check()?.1?.muted == true && device.muted && device.level == 0.2)
-        precondition(check()?.1 == nil && device.muteCount == 1)
+        precondition(check()?.1 == nil && device.muteCount == 2)
         headphones()
         leave()
         device.staleRoute = true
