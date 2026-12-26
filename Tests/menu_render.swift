@@ -226,6 +226,7 @@ import Network
               studio.editTodo(report.id, title: "写周报 · " + String(repeating: "Channel comparison ", count: 4),
                               nextStep: "核对渠道差异"),
               studio.resumeChoice?.item?.id == report.id else { throw Failure("Missing continuation") }
+        let beforeBrowsing = try Data(contentsOf: studio.file)
         language.choice = .zhHans
         try render("resume-zh-dark", dark: true)
         language.choice = .english
@@ -242,7 +243,7 @@ import Network
         pet.setPetHidden(true)
         pet.receiveAudio([], now: 40)
         guard pet.petHidden && pet.panelHidden && !panel.isVisible && pet.displayScope == .follow,
-              DesktopCompanion.persistedFrame() == frame, try Data(contentsOf: studio.file) == before
+              DesktopCompanion.persistedFrame() == frame, try Data(contentsOf: studio.file) == beforeBrowsing
         else { throw Failure("Manual hide or scope lost") }
         print("PASS startup call: offscreen panel, manual hide survives hangup, fixed position and follow mode intact")
         try failedWriteTrial(at: root.appendingPathComponent("offline", isDirectory: true))
