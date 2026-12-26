@@ -38,6 +38,7 @@ import Foundation
         try check(first.title == "local-title" && first.nextStep == "local-step" && first.projectID == nil &&
                   studio.openTodos == [first] && studio.data.hasRecords && studio.projects.isEmpty &&
                   studio.data.pending.isEmpty && studio.nearbyRevision == revision, "Local capture needs no project or sync")
+        try check(studio.resumeChoice == nil && studio.focusChoices.first?.item == first, "Capture alone is not progress")
         try check(!studio.startTodo(first.id, seconds: 0, countUp: false, includeTitle: true) &&
                   studio.projects.isEmpty, "Invalid time must not create a project")
 
@@ -69,7 +70,8 @@ import Foundation
         print("PASS local capture, atomic start, write failures and privacy")
 
         advance(10)
-        try check(studio.pause(session.id) && studio.todoSeconds(first) == 0 && studio.todoSessions(first).isEmpty &&
+        try check(studio.pause(session.id) && studio.resumeChoice == nil &&
+                  studio.todoSeconds(first) == 0 && studio.todoSessions(first).isEmpty &&
                   studio.keepTodo(sessionID: session.id, nextStep: "later") == nil &&
                   !studio.startTodo(first.id, seconds: 60, countUp: false, includeTitle: true), "Paused timer remains active")
         let paused = studio.active
@@ -115,6 +117,14 @@ import Foundation
         advance(7)
         try check(studio.finish(plain.id) && studio.todo(forSession: plain.id) == nil &&
                   studio.todoSeconds(first) == 34, "No inferred association by name")
+        try check(studio.resumeChoice?.item?.id == first.id &&
+                  studio.changeSession(plain.id) { $0.nextStep = "  Read again  "; return true },
+                  "A later ordinary round does not replace task progress")
+        guard let journal = studio.records.first(where: { $0.id == plain.id }),
+              let earlier = studio.todoSessions(first).first else { throw Failure(reason: "Missing finished rounds") }
+        try check(studio.setContinuation(journal, pinned: true) && studio.resumeChoice?.item == nil &&
+                  studio.resumeChoice?.value == "Read again" && studio.setContinuation(journal, pinned: false),
+                  "An explicitly pinned journal step takes priority without assigning a to-do")
         let plainHistory = studio.data.snapshot
         guard let other = studio.keepTodo(sessionID: plain.id, nextStep: " proofread ") else {
             throw Failure(reason: "Save task from history")
@@ -122,13 +132,33 @@ import Foundation
         try check(other.id != first.id && other.title == "visible-title" && other.nextStep == "proofread" &&
                   studio.keepTodo(sessionID: plain.id, nextStep: "")?.nextStep == "" &&
                   studio.todoSeconds(other) == 7 && studio.data.snapshot == plainHistory, "Independent matching titles")
+        try check(studio.editTodo(other.id, title: "写周报", nextStep: "核对渠道差异") &&
+                  studio.editTodo(first.id, title: "旧任务", nextStep: "local-step") &&
+                  studio.resumeChoice?.item?.id == other.id, "Use the latest credited end time, not edit order")
+        try check(studio.setContinuation(earlier, pinned: true) && studio.resumeChoice?.item?.id == first.id &&
+                  studio.focusChoices.filter { $0.item?.id == first.id }.count == 1, "Resume the earlier pinned to-do once")
+        try check(studio.completeTodo(first.id, done: true) && studio.resumeChoice?.item?.id == other.id &&
+                  !studio.focusChoices.contains { $0.value == earlier.task }, "Completed pins never reappear as text")
+        try check(studio.setContinuation(earlier, pinned: false) && studio.completeTodo(first.id, done: false) &&
+                  studio.editTodo(other.id, title: "写周报", nextStep: "先核对渠道差异"), "Restore open tasks")
+        for title in ["寄样书", "补图例", "整理访谈"] {
+            try check(studio.addTodo(title) != nil, "Capture after pausing work")
+        }
+        let choices = studio.focusChoices
+        try check(studio.openTodos.firstIndex { $0.id == other.id } == 3 &&
+                  studio.resumeChoice?.item?.nextStep == "先核对渠道差异" &&
+                  choices.count == 3 && choices.first?.item?.id == other.id && choices.last?.value == "补图例",
+                  "A fourth-place task keeps its step and leaves two suggestion slots for new captures")
+        print("PASS latest credited work, fourth-place continuation and explicit project pins")
         try check(studio.quickStart(seconds: 60), "Untitled quick start")
         guard let untitled = studio.active else { throw Failure(reason: "No untitled timer") }
         try check(studio.finish(untitled.id) && studio.keepTodo(sessionID: untitled.id, nextStep: "  ") == nil &&
                   studio.keepTodo(sessionID: untitled.id, nextStep: " next ")?.title == "next", "Promote a nonempty next step")
+        try check(studio.resumeChoice?.item?.id == other.id, "An immediately cancelled round earned no time")
         let beforeDelete = studio.data.snapshot
         try check(studio.deleteTodo(other.id) && studio.todo(forSession: plain.id) == nil &&
                   studio.todoSessions(other).isEmpty && studio.data.snapshot == beforeDelete, "Deleting a task keeps its sessions")
+        try check(studio.resumeChoice?.item?.id == first.id, "Fall back to earlier work after deletion")
 
         let source = String(repeating: "e", count: 64)
         let queue = studio.data.pending
@@ -141,12 +171,15 @@ import Foundation
         try check(studio.completeTodo(ai.id, done: false) && studio.openTodos.first?.id == ai.id &&
                   studio.create(name: "B", cat: "B", coat: .honey) && studio.openTodos.map(\.id) == [ai.id] &&
                   !studio.startTodo(first.id, seconds: 60, countUp: false, includeTitle: false), "Only unassigned tasks follow project changes")
+        try check(studio.resumeChoice == nil, "Never resume an earlier project's task in a new project")
         try check(studio.startTodo(ai.id, seconds: 60, countUp: false, includeTitle: false), "Adopt project B")
         guard let active = studio.active else { throw Failure(reason: "No timer in B") }
         advance(4)
         try check(studio.todoSeconds(ai) == 0 && studio.todoSeconds(first) == 34 && studio.finish(active.id) &&
                   studio.todoSeconds(ai) == 4 && studio.todo(forSession: active.id)?.projectID == active.projectID, "Separate credit by task")
+        try check(studio.resumeChoice?.item?.id == ai.id, "Resume adopted project B task")
         studio.select(project.id)
+        try check(studio.resumeChoice?.item?.id == first.id, "Returning restores project A's earlier work")
         try check(!studio.openTodos.contains(where: { $0.id == ai.id }) && studio.openTodos.contains(where: { $0.id == first.id }),
                   "Adopted task stays with B")
         let after = try JSONEncoder().encode(studio.data.pending)
@@ -169,7 +202,7 @@ import Foundation
 
         let reopened = Studio(directory: root, clock: { clock })
         reopened.networkUp = false
-        try check(reopened.todos == studio.todos && reopened.todoSeconds(first) == 34 &&
+        try check(reopened.todos == studio.todos && reopened.resumeChoice?.item?.id == first.id && reopened.todoSeconds(first) == 34 &&
                   reopened.todo(forSession: active.id)?.id == ai.id, "Library reload")
         let originalState = reopened.data
         try reopened.archiveCurrent()

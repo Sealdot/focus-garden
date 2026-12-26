@@ -94,6 +94,16 @@ struct TodoBoard: View {
                 default: EmptyView()
                 }
             }
+            if let active = studio.active {
+                HStack(spacing: GardenSpace.related) {
+                    let label = active.phase == .paused ? tr("已暂停", "Paused") : tr("专注中", "Focusing")
+                    let title = studio.displayTitle(for: active)
+                    Text(title.isEmpty ? label : label + " · " + title).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(studio.menuClockCaption).monospacedDigit().fixedSize()
+                }.font(.gardenDetail.weight(.medium)).foregroundStyle(tint)
+                    .accessibilityElement(children: .combine).accessibilityIdentifier("todo.timer")
+            }
             if failed {
                 Text(tr("未能保存更改，请重试。", "Couldn’t save changes. Try again."))
                     .font(.gardenDetail).foregroundStyle(warning)

@@ -194,6 +194,11 @@ import SwiftUI
             }
             update()
         }
+        let homeHeight = panel.contentView!.fittingSize.height
+        try check((try? button("menu.resumeTodo", in: panel)) == nil, "No continuation without progress")
+        try hit("menu.todos")
+        try hit("todo.back")
+        _ = try button("menu.start", in: panel)
         try check(studio.quickStart(seconds: 1500, task: "写周报"), "Start ordinary focus")
         clock.wall += 1080
         clock.uptime += 1080
@@ -208,9 +213,21 @@ import SwiftUI
         guard let item = studio.todos.first, item.sessionIDs == [first.id] else { throw Failure("Keep for later") }
         try hit("menu.back")
         try fill("menu.task", "整理访谈")
+        try shot(panel, "todo-save-zh")
         try hit("menu.saveTodo")
         try check(studio.active == nil && studio.todos.count == 2, "Save without focus")
-        try hit("menu.more")
+        try shot(panel, "todo-saved-zh")
+        try fill("menu.task", "寄出样书")
+        try hit("menu.todos")
+        try hit("todo.back")
+        // Send a key equivalent only to this invisible host. No system events or foreground window.
+        guard let save = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                          timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                                          characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36),
+              panel.performKeyEquivalent(with: save) else { throw Failure("Command-Return shortcut not bound") }
+        update()
+        try check(studio.active == nil && studio.todos.count == 3 && studio.todos.first?.title == "寄出样书",
+                  "Command-Return saves the restored draft exactly once")
         try hit("menu.todos")
         try hit("todo.new")
         try shot(panel, "todo-new-zh")
@@ -223,7 +240,16 @@ import SwiftUI
         try hit("todo.line.1")
         try shot(panel, "todo-review-zh")
         try hit("todo.save")
-        try check(studio.todos.count == 3 && studio.todos.first?.title == "给海报补图例", "Save selected line only")
+        try check(studio.todos.count == 4 && studio.todos.first?.title == "给海报补图例", "Save selected line only")
+        try check(studio.openTodos.last?.id == item.id, "Report is fourth in the edited list")
+        try shot(panel, "todo-fourth-zh")
+        try hit("todo.back")
+        try check(abs(panel.contentView!.fittingSize.height - homeHeight) < 1, "Progress must not grow the paw")
+        try shot(panel, "todo-resume-zh")
+        try hit("menu.resumeTodo")
+        try check(studio.active == nil, "Selecting the last task should not start focus")
+        try shot(panel, "todo-continue-zh")
+        try hit("menu.changeTodo")
         try hit("todo.check." + item.id)
         try check(!studio.openTodos.contains(where: { $0.id == item.id }), "Complete")
         try hit("todo.undo")
@@ -239,13 +265,35 @@ import SwiftUI
         try hit("menu.start")
         guard let active = studio.active, active.stopwatch, active.task.isEmpty,
               studio.todo(forSession: active.id)?.id == item.id else { throw Failure("Private linked stopwatch") }
+        clock.wall += 72
+        clock.uptime += 72
+        update()
+        try shot(panel, "todo-running-zh")
         try hit("menu.capture")
         try fill("menu.captureText", "约下周的访谈")
+        try hit("menu.todos")
+        _ = try button("todo.timer", in: panel)
+        let before = studio.menuClockCaption
+        clock.wall += 8
+        clock.uptime += 8
+        update()
+        update()
+        try check(studio.menuClockCaption != before && studio.menuClockCaption == "↑ 01:20", "Clock ticks on the list")
+        try check((try? button("todo.pick." + item.id, in: panel)) == nil, "No second start from the active list")
+        try shot(panel, "todo-active-list-zh")
+        try hit("todo.back")
         try shot(panel, "todo-capture-zh")
         try hit("menu.captureSave")
         try check(studio.active == active && studio.todos.first?.title == "约下周的访谈", "Timer unaffected")
-        clock.wall += 900
-        clock.uptime += 900
+        try check(studio.pause(active.id), "Pause before browsing")
+        update()
+        let paused = studio.active
+        try hit("menu.todos")
+        try shot(panel, "todo-paused-list-zh")
+        try hit("todo.back")
+        try check(studio.active == paused && studio.resume(active.id), "Browsing must not resume or replace a timer")
+        clock.wall += 820
+        clock.uptime += 820
         try check(studio.finish(active.id, note: "找到了渠道差异") && studio.todoSeconds(item) == 1980, "Round time")
         try check(studio.paws.current.seconds == 900 && studio.paws.yesterday.seconds == 1080 &&
                   studio.paws.current.prints == 0 && studio.paws.yesterday.prints == 0, "No combining days for a paw")
@@ -257,7 +305,7 @@ import SwiftUI
         try fill("outcome.text", "把差异原因补进图注")
         try hit("outcome.keep")
         try check(studio.todo(forSession: first.id)?.nextStep == "把差异原因补进图注" &&
-                  studio.records.first?.nextStep == nil && studio.todos.count == 4, "Update only local step")
+                  studio.records.first?.nextStep == nil && studio.todos.count == 5, "Update only local step")
         try shot(panel, "todo-outcome-zh")
         try hit("outcome.finishTodo")
         try check(studio.todo(forSession: active.id)?.completedAt != nil, "Explicit completion")
@@ -265,10 +313,8 @@ import SwiftUI
         try hit("menu.back")
         try check(panel.contentView!.fittingSize.height <= 300, "No backlog on first screen")
         try shot(panel, "todo-home-zh")
-        try hit("menu.recent")
         try check(studio.focusChoices.count == 3 && studio.focusChoices.first?.item?.id == item.id, "Bounded choices")
-        try shot(panel, "todo-recent-zh")
-        try hit("menu.allTodos")
+        try hit("menu.todos")
         try hit("todo.detail." + item.id)
         try shot(panel, "todo-detail-zh")
         try hit("todo.edit")
@@ -283,12 +329,31 @@ import SwiftUI
         try shot(panel, "todo-detail-en")
         try hit("todo.back")
         try hit("todo.back")
-        try hit("menu.recent")
-        try hit("menu.continue")
+        try shot(panel, "todo-home-en")
+        try hit("menu.resumeTodo")
+        try shot(panel, "todo-picked-en")
+        try hit("menu.clearTask")
+        try fill("menu.task", "Call two conference venues to confirm their meeting room capacity")
+        try shot(panel, "todo-save-en")
+        try hit("menu.clearTask")
+        try hit("menu.resumeTodo")
         try hit("menu.includeTitle")
         try hit("menu.start")
         try check(studio.active?.task == item.title, "Explicit title opt-in")
-        let running = studio.active
+        try hit("menu.editTask")
+        try fill("menu.titleText", "Check the latest figures")
+        try hit("menu.todos")
+        try hit("todo.back")
+        try check(studio.active?.task == item.title, "Browsing must not submit a title edit")
+        try hit("menu.captureSave")
+        guard let running = studio.active else { throw Failure("Editing unexpectedly stopped focus") }
+        try check(running.task == "Check the latest figures" && studio.displayTitle(for: running) == running.task &&
+                  studio.todo(forSession: running.id)?.title == item.title, "Preserve edited session title separately")
+        try hit("menu.editTask")
+        try fill("menu.titleText", "Discard this edit")
+        try hit("menu.captureCancel")
+        try check(studio.active == running, "Cancel keeps the original title and timer")
+        _ = try button("menu.editTask", in: panel)
         let turn = CodexTurn(thread: UUID(), id: UUID(), started: Date(), state: .done)
         let round = TaskDesk.Round(scope: "test", session: nil, project: "AI", turn: turn)
         func source(_ kind: TaskAlert.Kind, turnID: UUID = turn.id) -> String? {
@@ -373,13 +438,14 @@ import SwiftUI
             try shot(entry, "paw-home-zh")
             try checkAction("menu.start", in: entry, surface: .menu)
             try check(entry.contentView!.fittingSize.height <= 300, "First screen must fit a compact card")
-            for hidden in ["waiting.open", "alerts.open", "menu.nearby", "menu.brew", "menu.openStudio", "menu.countUp", "menu.todos", "menu.allTodos"] {
+            for hidden in ["waiting.open", "alerts.open", "menu.nearby", "menu.brew", "menu.openStudio", "menu.countUp", "menu.resumeTodo", "menu.saveTodo", "menu.continue"] {
                 try check((try? button(hidden, in: entry)) == nil, "Secondary control leaked: " + hidden)
             }
             try press("menu.mute", in: entry)
             try check(taskDesk.muted && !DesktopCompanion.shared.petHidden, "Quiet must not hide the pet")
             try press("menu.mute", in: entry)
             try press("menu.more", in: entry)
+            try check((try? button("menu.todos", in: entry)) == nil, "Duplicate to-do entry in More")
             try shot(entry, "paw-more-zh")
             try press("menu.settings", in: entry)
             try press("menu.quit", in: entry)
@@ -971,8 +1037,10 @@ import SwiftUI
         try press("outcome.progress", in: plan)
         try check(studio.records.first?.outcome == .progress, "Missing optional progress")
         try press("menu.back", in: plan)
-        try press("menu.recent", in: plan)
-        try press("menu.continue", in: plan)
+        try check(studio.setContinuation(prev, pinned: true), "Explicitly pin an ordinary next step")
+        tick(plan.contentView!)
+        try press("menu.resumeTodo", in: plan)
+        try check(studio.setContinuation(prev, pinned: false), "Restore the ordinary continuation setting")
         try shot(plan, "34-continue")
         try press("menu.duration", in: plan)
         try shot(plan, "paw-duration")
@@ -998,6 +1066,10 @@ import SwiftUI
         try press("menu.wait", in: timerView)
         try check(studio.active?.phase == .running && taskDesk.isWaiting, "Waiting paused focus")
         try check(!taskDesk.showsCard, "Concurrent wait must leave focus controls visible")
+        try press("menu.todos", in: timerView)
+        _ = try button("todo.timer", in: timerView)
+        try press("todo.back", in: timerView)
+        try check(studio.active?.id == up.id && taskDesk.isWaiting, "Browsing while waiting kept both activities")
         try press("menu.waitDetails", in: timerView)
         try check(taskDesk.page == .waiting, "Wait details")
         try press("task.back", in: timerView)

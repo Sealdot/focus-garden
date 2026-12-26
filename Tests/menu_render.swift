@@ -127,6 +127,9 @@ import Network
         clock.uptime += 810
         try render("active")
         try render("active-dark", dark: true)
+        language.choice = .english
+        try render("page-todos-active-en-dark", dark: true, page: .todos)
+        language.choice = initialLanguage
         let coffee = DeskCoffee.shared
         let receipt = try Data(contentsOf: studio.file)
         let builder = DesktopCompanion.shared
@@ -218,6 +221,17 @@ import Network
             throw Failure("Break or wardrobe changed the saved session")
         }
         print("PASS offscreen menu preserves the saved session")
+        // A long private title belongs in the list, never on the unexpanded home card.
+        guard let report = studio.keepTodo(sessionID: session.id, nextStep: "核对渠道差异"),
+              studio.editTodo(report.id, title: "写周报 · " + String(repeating: "Channel comparison ", count: 4),
+                              nextStep: "核对渠道差异"),
+              studio.resumeChoice?.item?.id == report.id else { throw Failure("Missing continuation") }
+        language.choice = .zhHans
+        try render("resume-zh-dark", dark: true)
+        language.choice = .english
+        try render("resume-en-dark", dark: true)
+        try render("page-todos-long-en-dark", dark: true, page: .todos)
+        language.choice = initialLanguage
         // Keep the real panel hidden throughout. Inject the first sample before
         // yielding the main actor, then cancel the reader via manual hide.
         pet.attach(studio)

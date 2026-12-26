@@ -109,10 +109,10 @@ enum PawPage: String {
 
     var parent: Self {
         switch self {
-        case .home, .duration, .more: return .home
+        case .home, .duration, .todos, .more: return .home
         case .preferences, .quit: return .settings
         case .care: return .help
-        case .todos, .records, .desktop, .help, .settings: return .more
+        case .records, .desktop, .help, .settings: return .more
         }
     }
 
@@ -303,7 +303,7 @@ struct MenuContent: View {
                 }, useText: { text in
                     draft.pick(nil, text: text)
                     route = .home
-                }, back: { route = returnPage })
+                }, back: { route = .home })
                 .id(studio.focusDraftScope)
             } else if route == .home {
                 home
@@ -331,6 +331,7 @@ struct MenuContent: View {
         }
         .onChange(of: studio.focusDraftScope) { _, _ in draft = FocusDraft() }
         .onChange(of: studio.active?.id) { _, id in
+            draft.titleDraft = nil
             if id != nil && route == .duration { route = .home }
         }
         .onExitCommand(perform: back)
@@ -443,7 +444,7 @@ struct MenuContent: View {
                 }.font(.gardenMeta)
             }
             QuickFocus(draft: $draft, scope: studio.focusDraftScope, secondary: hasMessage,
-                       duration: { route = .duration }, todos: { returnPage = .home; route = .todos })
+                       duration: { route = .duration }, todos: { route = .todos })
                 .id(studio.focusDraftScope)
         }
         if desk.isWaiting {
@@ -451,7 +452,7 @@ struct MenuContent: View {
         }
         saveNotice
         Divider()
-        HStack {
+        HStack(spacing: GardenSpace.related) {
             if !desk.isWaiting {
                 Button {
                     desk.begin(studio)
@@ -463,7 +464,12 @@ struct MenuContent: View {
             } else {
                 WaitingButton()
             }
-            Spacer()
+            Spacer(minLength: 0)
+            Button { route = .todos } label: {
+                Label(tr("待办", "To-dos"), systemImage: "checklist")
+                    .padding(.horizontal, GardenSpace.related)
+                    .frame(minHeight: GardenSurface.menu.tapHeight).contentShape(Rectangle())
+            }.fixedSize().accessibilityIdentifier("menu.todos")
             Button { route = .more } label: {
                 HStack(spacing: GardenSpace.label) {
                     Text(tr("更多", "More"))
@@ -512,7 +518,6 @@ struct MenuContent: View {
     @ViewBuilder private var pages: some View {
         switch route {
         case .more:
-            entry(.todos, "checklist")
             entry(.records, "clock")
             entry(.desktop, "pawprint")
             entry(.help, "bell")
@@ -639,7 +644,7 @@ struct MenuContent: View {
             Text(verbatim: clockText(session.displaySeconds(at: studio.now)))
                 .font(.gardenClock)
         }.padding(GardenSpace.group).background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: GardenRadius.control))
-        RunningTask(session: session, capture: $draft.capture).id(session.id)
+        RunningTask(session: session, capture: $draft.capture, titleDraft: $draft.titleDraft).id(session.id)
         FocusActions(session: session, scope: "menu").id(session.id)
         if remaining == 0, let message = studio.presentedNotice {
             Text(uiMessage(message)).lineLimit(2).font(.gardenMeta).foregroundStyle(warning).help(uiMessage(message))
