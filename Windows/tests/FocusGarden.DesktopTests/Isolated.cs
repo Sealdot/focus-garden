@@ -1,0 +1,155 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using FocusGarden.Core;
+using FocusGarden.Windows;
+
+namespace FocusGarden.DesktopTests;
+
+// A private, never switched-to Win32 desktop. No SendInput, desktop capture or live user apps.
+internal static partial class Isolated
+{
+    [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+    private struct Startup
+    {
+        public int Size;
+        public string? Reserved, Desktop, Title;
+        public uint X,Y,Width,Height,CharsX,CharsY,Fill,Flags;
+        public ushort Show,Bytes;
+        public nint Extra,In,Out,Error;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessInfo { public nint Process, Thread; public int Id, ThreadId; }
+    [DllImport("user32",CharSet=CharSet.Unicode,SetLastError=true)]
+    private static extern nint CreateDesktop(string name,nint device,nint mode,int flags,int access,nint security);
+    [DllImport("user32")] private static extern bool CloseDesktop(nint desk);
+    [DllImport("user32")] private static extern nint GetThreadDesktop(uint id);
+    [DllImport("kernel32")] private static extern uint GetCurrentThreadId();
+    [DllImport("kernel32")] private static extern uint SetErrorMode(uint mode);
+    [DllImport("user32",CharSet=CharSet.Unicode)] private static extern bool GetUserObjectInformation(
+        nint handle,int index,StringBuilder name,int length,out int size);
+    [DllImport("kernel32",CharSet=CharSet.Unicode,SetLastError=true)]
+    private static extern bool CreateProcess(string? exe,StringBuilder command,nint pa,nint ta,bool inherit,
+        uint flags,nint environment,string cwd,ref Startup info,out ProcessInfo process);
+    [DllImport("kernel32")] private static extern bool CloseHandle(nint h);
+
+    private static Process Spawn(string desktop, string exe, string args, string cwd)
+    {
+        var info = new Startup { Size = Marshal.SizeOf<Startup>(), Desktop = desktop };
+        if (!CreateProcess(exe,new StringBuilder($"\"{exe}\" {args}"),0,0,false,0x08000000,0,cwd,ref info,out var p))
+            throw new System.ComponentModel.Win32Exception();
+        try { var child = Process.GetProcessById(p.Id); _ = child.Handle; return child; }
+        finally { CloseHandle(p.Thread); CloseHandle(p.Process); }
+    }
+
+    [DllImport("kernel32")] private static extern bool GetExitCodeProcess(nint process,out int result);
+    private static string folder = "", desktop = "", role = "";
+    private static void Log(string message) => File.AppendAllText(Path.Combine(folder,role+".log"),message+"\n");
+    private static void Check(bool ok,string what)
+    {
+        if (!ok) throw new InvalidOperationException(what);
+        Log("PASS " + what);
+    }
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        SetErrorMode(3);
+        if (args[0] != "worker")
+        {
+            folder = Path.GetFullPath(args[1]);
+            Directory.CreateDirectory(folder);
+            if (args[0] == "tray") return CheckShellIcon();
+            var roles = args[0] == "resources" ? new[] { "idle","focus","hidden" } : new[] { args[0] };
+            var runs = roles.Select(r =>
+            {
+                var name = "GardenTest" + Guid.NewGuid().ToString("N");
+                nint desk = CreateDesktop(name,0,0,0,0x01ff,0);
+                if (desk == 0) throw new System.ComponentModel.Win32Exception();
+                var assembly = typeof(Isolated).Assembly.Location;
+                var command = $"\"{assembly}\" worker {name} {r} \"{folder}\"";
+                if (args.Length > 2) command += $" \"{Path.GetFullPath(args[2])}\"";
+                if (args.Length > 3) command += $" \"{Path.GetFullPath(args[3])}\"";
+                var child = Spawn(name,Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!,"dotnet.exe"),command,folder);
+                return (desk,child,r);
+            }).ToList();
+            int failure = 0;
+            foreach (var (desk,child,r) in runs)
+            {
+                using (child)
+                {
+                    if (!child.WaitForExit(roles.Length > 1 ? 350000 : 260000)) { child.Kill(true); failure++; }
+                    else if (!GetExitCodeProcess(child.Handle,out int exit) || exit != 0) failure++;
+                    CloseDesktop(desk);
+                }
+                string file = Path.Combine(folder,r+".log");
+                if (File.Exists(file)) Console.WriteLine(File.ReadAllText(file));
+            }
+            return failure;
+        }
+        desktop = args[1];
+        role = args[2];
+        folder = args[3];
+        try
+        {
+            var name = new StringBuilder(256);
+            Check(desktop.StartsWith("GardenTest") && GetUserObjectInformation(GetThreadDesktop(GetCurrentThreadId()),
+                2,name,512,out _) && name.ToString() == desktop,"private desktop");
+            Native.SetProcessDpiAwarenessContext(-4);
+            RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+            if (role == "typing") return RunTyping(args[4]);
+            if (role == "package") return RunPackage(args[4]);
+            if (role == "upgrade") return RunUpgrade(args[4],args[5]);
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var data = Path.Combine(folder,role+"-data");
+            if (role == "recovery") SeedRecovery(data);
+            using var garden = new Garden(data,false,role == "ui" ? demo : null);
+            app.DispatcherUnhandledException += (_,e) =>
+            {
+                Log(e.Exception.ToString());
+                e.Handled = true;
+                app.Shutdown(1);
+            };
+            if (role == "ui") app.Dispatcher.BeginInvoke(() => RunUi(garden));
+            else if (role == "recovery") app.Dispatcher.BeginInvoke(() => CheckRecovery(garden,data));
+            else Sample(garden);
+            return app.Run();
+        }
+        catch (Exception e) { Log(e.ToString()); return 1; }
+    }
+
+    private static void Sample(Garden garden)
+    {
+        if (role == "focus") Check(garden.Engine.Start(), "25 min");
+        if (role == "hidden") garden.Change(garden.Prefs with { Hidden = true });
+        garden.Refresh();
+        Check(garden.Animating == (role != "hidden"),role + " animation policy");
+        var proc = Process.GetCurrentProcess();
+        var watch = Stopwatch.StartNew();
+        Log($"{role} | seconds, cumulative CPU ms, working set MiB, handles");
+        void Record()
+        {
+            proc.Refresh();
+            Log(FormattableString.Invariant($"{watch.Elapsed.TotalSeconds:F1}, {proc.TotalProcessorTime.TotalMilliseconds:F0}, {proc.WorkingSet64/1048576d:F2}, {proc.HandleCount}"));
+        }
+        Record();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        timer.Tick += (_,_) =>
+        {
+            Record();
+            if (watch.Elapsed < TimeSpan.FromSeconds(300)) return;
+            timer.Stop();
+            Check(garden.Animating == (role != "hidden"),"final animation policy");
+            garden.Quit();
+        };
+        timer.Start();
+    }
+}

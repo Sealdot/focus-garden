@@ -1,0 +1,366 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Automation;
+using System.Windows.Forms;
+using FocusGarden.Core;
+using FocusGarden.Windows;
+
+namespace FocusGarden.DesktopTests;
+
+internal static partial class Isolated
+{
+    [DllImport("user32",CharSet=CharSet.Unicode)] private static extern nint FindWindow(string? className,string title);
+    [DllImport("user32")] private static extern nint WindowFromPoint(Point p);
+    [DllImport("user32")] private static extern bool IsWindowVisible(nint window);
+    [DllImport("user32")] private static extern uint GetWindowThreadProcessId(nint window,out int pid);
+    [DllImport("user32")] private static extern nint SendMessage(nint window,int message,nint w,nint l);
+    [DllImport("user32")] private static extern bool PostMessage(nint window,int message,nint w,nint l);
+    [DllImport("user32")] private static extern bool ScreenToClient(nint window,ref Point point);
+
+    private static void Until(Func<bool> condition,string description,int seconds = 8)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!condition() && watch.Elapsed.TotalSeconds < seconds)
+        {
+            Application.DoEvents();
+            Thread.Sleep(40);
+        }
+        Check(condition(),description);
+    }
+
+    private static nint FindOwned(int pid,string title)
+    {
+        nint window = FindWindow(null,title);
+        GetWindowThreadProcessId(window,out int found);
+        return pid == found ? window : 0;
+    }
+
+    private static void Mouse(nint window,int msg,Point screen)
+    {
+        ScreenToClient(window,ref screen);
+        SendMessage(window,msg,msg == 0x202 ? 0 : 1,(screen.X & 0xffff) | (screen.Y << 16));
+    }
+
+    [DllImport("user32")] private static extern nint GetFocus();
+
+    private static AutomationElement FindControl(nint card, string id)
+    {
+        // Retry discovery only. Do not invoke twice while WPF is changing pages.
+        var condition = new PropertyCondition(AutomationElement.AutomationIdProperty,id);
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed.TotalSeconds < 8)
+        {
+            var root = AutomationElement.FromHandle(card);
+            var item = root.FindFirst(TreeScope.Descendants,condition);
+            if (item != null && !item.Current.IsOffscreen) return item;
+            Application.DoEvents();
+            Thread.Sleep(60);
+        }
+        throw new InvalidOperationException("Missing visible control " + id);
+    }
+
+    private static void Press(nint card, string id)
+    {
+        ((InvokePattern)FindControl(card,id).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        Thread.Sleep(150);
+    }
+
+    private static void QuitFromHome(nint card, string? confirm = null)
+    {
+        Press(card,"More");
+        Press(card,"Settings");
+        Press(card,"Quit");
+        if (confirm != null) Press(card,confirm);
+    }
+
+    // Only send fixture characters to our own focused test control, on the private desktop.
+    private static int RunTyping(string exe)
+    {
+        using var editor = new Form { ShowInTaskbar = false, WindowState = FormWindowState.Maximized };
+        using var text = new TextBox { Multiline = true, Dock = DockStyle.Fill };
+        editor.Controls.Add(text);
+        editor.Show();
+        text.Focus();
+        void Type(char ch)
+        {
+            Application.DoEvents();
+            Check(GetFocus() == text.Handle,"editor retains keyboard focus");
+            SendMessage(text.Handle,0x102,ch,1);
+        }
+        Type('a');
+        using var app = Spawn(desktop,exe,"",Path.GetDirectoryName(exe)!);
+        try
+        {
+            nint pet = 0;
+            Until(() => (pet=FindOwned(app.Id,"时景 · 栗子"))!=0 && IsWindowVisible(pet),"pet visible");
+            Type('b');
+            Native.GetWindowRect(pet,out var rect);
+            var b = rect.Bounds;
+            var cat = new Point(b.X+(int)(b.Width*75.5/125),b.Y+(int)(b.Height*49.5/72));
+            Check(WindowFromPoint(cat)==pet && SendMessage(pet,0x21,0,0)==3,"non-activating hit");
+            Mouse(pet,0x201,cat);
+            Mouse(pet,0x202,cat);
+            Type('c');
+            var drag = new Point(cat.X-65,cat.Y-60);
+            Mouse(pet,0x201,cat);
+            Mouse(pet,0x200,drag);
+            Mouse(pet,0x202,drag);
+            Type('d');
+            Check(text.Text == "abcd" && text.SelectionStart==4,"fixture text remains at the same caret");
+            PostMessage(pet,0x8011,1,0x202);
+            nint card=0;
+            Until(() => (card=FindOwned(app.Id,"时景 · Focus Garden"))!=0 && IsWindowVisible(card),"quit card");
+            QuitFromHome(card);
+            Check(app.WaitForExit(5000),"exit");
+            return 0;
+        }
+        finally { if (!app.HasExited) app.Kill(); }
+    }
+
+    private static int RunUpgrade(string oldExe,string newExe)
+    {
+        var oldPath = Path.GetDirectoryName(oldExe)!;
+        var newPath = Path.GetDirectoryName(newExe)!;
+        var source = Path.Combine(oldPath,"Data");
+        var target = Path.Combine(newPath,"Data");
+        Check(!Directory.Exists(source) && !Directory.Exists(target) &&
+            !string.Equals(oldPath,newPath,StringComparison.OrdinalIgnoreCase),"two clean trial folders");
+        nint Open(Process app)
+        {
+            nint pet = 0, card = 0;
+            Until(() => (pet=FindOwned(app.Id,"时景 · 栗子"))!=0 && IsWindowVisible(pet),"pet visible");
+            PostMessage(pet,0x8011,1,0x202);
+            Until(() => (card=FindOwned(app.Id,"时景 · Focus Garden"))!=0 && IsWindowVisible(card),"tray open");
+            return card;
+        }
+        ValuePattern Field(nint card,string id) =>
+            (ValuePattern)FindControl(card,id).GetCurrentPattern(ValuePattern.Pattern);
+        using (var old = Spawn(desktop,oldExe,"",oldPath))
+        {
+            try
+            {
+                nint card = Open(old);
+                Press(card,"SwitchLanguage");
+                Field(card,"TaskName").SetValue("整理插画");
+                Press(card,"Start");
+                Field(card,"Note").SetValue("检查配色");
+                Press(card,"Pause");
+                Press(card,"Quit");
+                Check(old.WaitForExit(5000),"legacy trial exited");
+            }
+            finally { if (!old.HasExited) old.Kill(); }
+        }
+        var before = new DiskLibrary(source).Load().Active!;
+        Check(before is { Paused:true, Task:"整理插画", Note:"检查配色" },"legacy file is readable");
+        Directory.CreateDirectory(target);
+        foreach (string name in new[] { "focus.json","desktop.json" })
+            File.Copy(Path.Combine(source,name),Path.Combine(target,name));
+        using var current = Spawn(desktop,newExe,"",newPath);
+        try
+        {
+            nint card = Open(current);
+            Check(FindControl(card,"Pause").Current.Name == "Resume" &&
+                Field(card,"Note").Current.Value == "检查配色","paused state, language and note restored");
+            Press(card,"End");
+            Press(card,"ConfirmEnd");
+            QuitFromHome(card);
+            Check(current.WaitForExit(5000),"candidate exited");
+            var after = new DiskLibrary(target).Load().History.Single();
+            Check(after.Id == before.Id && after.ActiveTicks == before.ActiveTicks &&
+                after.Task == before.Task && after.Note == before.Note,"same session saved once with exact elapsed time");
+            return 0;
+        }
+        finally { if (!current.HasExited) current.Kill(); }
+    }
+
+    private static int RunPackage(string exe)
+    {
+        var cwd = Path.GetDirectoryName(exe)!;
+        string data = Path.Combine(cwd,"Data");
+        Check(!Directory.Exists(data) && File.Exists(Path.Combine(cwd,"coreclr.dll")),"clean self-contained directory");
+        using var lower = new Form { ShowInTaskbar = false, FormBorderStyle = FormBorderStyle.None,
+            StartPosition = FormStartPosition.Manual, Bounds = Screen.PrimaryScreen!.WorkingArea };
+        int clicks = 0;
+        using var button = new Button { Dock = DockStyle.Fill };
+        button.Click += (_,_) => clicks++;
+        lower.Controls.Add(button);
+        lower.Show();
+        Application.DoEvents();
+        using var app = Spawn(desktop,exe,"",cwd);
+        try
+        {
+            nint pet = 0;
+            Until(() => (pet = FindOwned(app.Id,"时景 · 栗子")) != 0 && IsWindowVisible(pet),"pet visible");
+            Check(FindOwned(app.Id,"时景 · Focus Garden")==0,"no startup card");
+            using (var second = Spawn(desktop,exe,"",cwd))
+                Check(second.WaitForExit(6000) && !app.HasExited,"second launch exits, original alive");
+            Check(app.Modules.Cast<ProcessModule>().Any(m => m.ModuleName == "coreclr.dll" &&
+                string.Equals(Path.GetDirectoryName(m.FileName),cwd,StringComparison.OrdinalIgnoreCase)),"local runtime loaded");
+            Check(SendMessage(pet,0x21,0,0)==3,"MA_NOACTIVATE");
+            Rectangle Bounds()
+            {
+                Native.GetWindowRect(pet,out var r);
+                return r.Bounds;
+            }
+            Point At(int x,int y)
+            {
+                var b = Bounds();
+                return new(b.Left + (int)((x+.5)*b.Width/125),b.Top+(int)((y+.5)*b.Height/72));
+            }
+            int expected = 0;
+            void Hit(int x,int y,bool pass,string description)
+            {
+                Point p = At(x,y);
+                nint hit = WindowFromPoint(p);
+                var target = pass ? button.Handle : pet;
+                Log($"{description} expected {target:X}, hit {hit:X}");
+                Check(hit == target,"routing " + description);
+                Mouse(hit,0x201,p);
+                Mouse(hit,0x202,p);
+                Application.DoEvents();
+                if (pass) expected++;
+                Check(clicks == expected,"button count " + expected);
+            }
+            void Sequence(bool through)
+            {
+                Hit(52,51,true,"handle");
+                Hit(75,49,through,"cat");
+                Hit(40,51,through,"cup");
+                Hit(1,1,true,"corner");
+            }
+            Sequence(false);
+            var before = Bounds();
+            var down = At(75,49);
+            var moved = new Point(down.X-120,down.Y-70);
+            Mouse(pet,0x201,down);
+            Mouse(pet,0x200,moved);
+            Mouse(pet,0x202,moved);
+            Check(Bounds().Left == before.Left-120 && Bounds().Top == before.Top-70,"drag");
+            const int tray = 0x8011;
+            nint card = 0;
+            void Toggle()
+            {
+                // The isolated desktop has no Explorer for v4 negotiation.
+                // Simulate the legacy icon callback, not a global mouse click.
+                PostMessage(pet,tray,1,0x202);
+                Thread.Sleep(250);
+            }
+            Toggle();
+            Until(() => (card=FindOwned(app.Id,"时景 · Focus Garden"))!=0 && IsWindowVisible(card),"tray callback opened card");
+            AutomationElement Control(string id) => FindControl(card,id);
+            void Invoke(string id) => Press(card,id);
+            void Change(string id)
+            {
+                ((TogglePattern)Control(id).GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+                Thread.Sleep(120);
+            }
+            Check(Control("TaskName").Current.Name.Contains("选填"),"task has a spoken label");
+            Invoke("CloseCard");
+            PostMessage(pet,tray,1,0x205);
+            Until(() => IsWindowVisible(card),"tray context menu");
+            Check(Control("QuickFocus").Current.Name.Contains("25"),"shortcut duration");
+            Invoke("QuickOpen");
+            Invoke("CloseCard");
+            Mouse(pet,0x205,At(75,49));
+            Until(() => IsWindowVisible(card),"pet right click opens desktop settings");
+            Check(Control("ShowPet").Current.IsEnabled,"pet settings available");
+            Change("Through");
+            Until(() => (Native.GetWindowLong(pet,Native.ExStyle)&Native.Transparent)!=0,"enabled click-through");
+            Toggle();
+            Until(() => !IsWindowVisible(card),"card closed");
+            Sequence(true);
+            Toggle();
+            Invoke("RecoverPet");
+            Until(() => (Native.GetWindowLong(pet,Native.ExStyle)&Native.Transparent)==0,"tray restored interaction");
+            Invoke("Options");
+            ((ValuePattern)Control("Minutes").GetCurrentPattern(ValuePattern.Pattern)).SetValue("1");
+            Invoke("ApplyMinutes");
+            var elapsed = Stopwatch.StartNew();
+            Invoke("Start");
+            var library = new DiskLibrary(data);
+            Until(() => library.Load().Active?.Seconds==60,"real 60s started");
+            Invoke("More");
+            Invoke("Desktop");
+            Change("ShowPet");
+            Until(() => !IsWindowVisible(pet),"hidden while timing");
+            Toggle();
+            Thread.Sleep(1700);
+            Toggle();
+            Until(() => IsWindowVisible(card),"reopened during focus");
+            Invoke("RecoverPet");
+            Toggle();
+            Until(() => IsWindowVisible(pet) && !IsWindowVisible(card),"tray restored hidden pet");
+            Until(() => library.Load().History.Length > 0,"timer expired",70);
+            Log($"elapsed incl. UI Automation invoke {elapsed.Elapsed.TotalSeconds:F2}s");
+            var saved = library.Load();
+            Check(saved.Active==null && saved.History.Single() is { Completed:true, Recorded:60 } &&
+                saved.History[0].Ended == saved.History[0].Started.AddMinutes(1),"one 60s entry, exact deadline");
+            Check(!IsWindowVisible(card),"no card popped up at deadline");
+            Toggle();
+            Check(Control("Start").Current.Name.Contains("25"),"default 25 after trial");
+            QuitFromHome(card);
+            Check(app.WaitForExit(5000),"tray quit");
+            using var reopened = Spawn(desktop,exe,"",cwd);
+            try
+            {
+                Until(() => (pet=FindOwned(reopened.Id,"时景 · 栗子"))!=0 && IsWindowVisible(pet),"relaunch");
+                Check(Bounds().Left==before.Left-120 && Bounds().Top==before.Top-70,"restored position");
+                Check(library.Load().History.Length==1,"no duplicate entry");
+                Toggle();
+                Until(() => (card=FindOwned(reopened.Id,"时景 · Focus Garden"))!=0 && IsWindowVisible(card),"reopened tray card");
+                QuitFromHome(card);
+                Check(reopened.WaitForExit(5000),"clean relaunch exit");
+            }
+            finally { if (!reopened.HasExited) reopened.Kill(); }
+            // Reopen the shipped executable for running and paused recovery.
+            void WithCard(Action action, string? confirm = null)
+            {
+                using var trial = Spawn(desktop,exe,"",cwd);
+                try
+                {
+                    Until(() => (pet=FindOwned(trial.Id,"时景 · 栗子"))!=0 && IsWindowVisible(pet),"process ready");
+                    Toggle();
+                    Until(() => (card=FindOwned(trial.Id,"时景 · Focus Garden"))!=0 && IsWindowVisible(card),"card ready");
+                    action();
+                    QuitFromHome(card,confirm);
+                    Check(trial.WaitForExit(5000),"quit from card");
+                }
+                finally { if (!trial.HasExited) trial.Kill(); }
+            }
+            WithCard(() => Invoke("Start"),"ConfirmQuit");
+            var original = library.Load().Active!;
+            Thread.Sleep(1850);
+            WithCard(() =>
+            {
+                Invoke("Pause");
+                Until(() => library.Load().Active?.Paused == true,"pause saved");
+                var paused = library.Load().Active!;
+                Check(paused.Paused && paused.Id == original.Id &&
+                    paused.ActiveTicks > original.ActiveTicks + TimeSpan.TicksPerSecond,"counted time while closed");
+            });
+            var frozen = library.Load().Active!;
+            Thread.Sleep(1250);
+            WithCard(() =>
+            {
+                Invoke("End");
+                Invoke("CancelEnd");
+                Check(library.Load().Active!.Id == frozen.Id,"cancel retained session");
+                Invoke("End");
+                Invoke("ConfirmEnd");
+                Until(() => library.Load().Active == null,"confirmed end saved");
+                var result = library.Load().History.Last();
+                Check(result.Id == frozen.Id && !result.Completed && result.ActiveTicks == frozen.ActiveTicks,
+                    "paused reopen, early end excludes downtime");
+            });
+            WithCard(() => Invoke("Start"),"PauseQuit");
+            Check(library.Load().Active is { Paused:true },"pause and quit saved");
+            return 0;
+        }
+        finally { if (!app.HasExited) app.Kill(); }
+    }
+}

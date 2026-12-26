@@ -1,0 +1,218 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using FocusGarden.Core;
+
+namespace FocusGarden.Windows;
+
+public partial class Card
+{
+    private sealed record Entry(string When, string Duration, string Title, string Note, Visibility HasNote);
+    private Session[]? displayedHistory;
+    private bool recordsInEnglish;
+
+    private void Recent()
+    {
+        var history = garden.Engine.Data.History;
+        if (displayedHistory == history && recordsInEnglish == garden.Prefs.English) return;
+        displayedHistory = history;
+        recordsInEnglish = garden.Prefs.English;
+        HistoryLabel.Text = history.Length == 0 ? L("还没有记录。完成一轮后，可以在这里查看。","Your sessions will appear here.") :
+            L("最近的专注","Recent sessions");
+        Entries.ItemsSource = history.TakeLast(5).Reverse().Select(s => new Entry(
+            s.Started.ToLocalTime().ToString(L("M 月 d 日  HH:mm","MMM d  HH:mm"),
+                System.Globalization.CultureInfo.InvariantCulture),
+            Garden.Duration(s.Recorded ?? 0),
+            string.IsNullOrWhiteSpace(s.Task) ? L("专注","Focus") : s.Task,
+            s.Note,ShowIf(!string.IsNullOrWhiteSpace(s.Note)))).ToArray();
+    }
+
+    internal void Refresh(Snapshot v)
+    {
+        syncing = true;
+        try
+        {
+            var p = garden.Prefs;
+            var s = v.Active;
+            bool home = Page == Sheet.Home;
+            bool due = v.Pose == Pose.Due;
+            if (editing != s?.Id)
+            {
+                editing = s?.Id;
+                confirming = false;
+                Note.Text = s?.Note ?? "";
+            }
+            if (due) confirming = false;
+            Body.Margin = IsShortcut ? new(9,8,9,8) : new(18,17,18,12);
+            Navigation.Visibility = ShowIf(!home && !IsShortcut);
+            Home.Visibility = HomeHeader.Visibility = ShowIf(home);
+            Picker.Visibility = ShowIf(Page == Sheet.Duration);
+            Hub.Visibility = ShowIf(Page == Sheet.More);
+            History.Visibility = ShowIf(Page == Sheet.Records);
+            PetOptions.Visibility = ShowIf(Page == Sheet.Desktop);
+            PreferencesPage.Visibility = ShowIf(Page == Sheet.Settings);
+            Leaving.Visibility = ShowIf(Page == Sheet.Exit);
+            Shortcuts.Visibility = ShowIf(IsShortcut);
+
+            Back.Content = L("‹  返回","‹  Back");
+            TitleText.Text = Page switch
+            {
+                Sheet.Duration => L("改时长","Duration"),
+                Sheet.More => L("更多","More"),
+                Sheet.Desktop => L("栗子和桌面","Chestnut & desktop"),
+                Sheet.Records => L("我的记录","My sessions"),
+                Sheet.Settings => L("设置","Settings"),
+                Sheet.Exit => L("退出时景？","Quit Focus Garden?"),
+                _ => ""
+            };
+
+            Warnings.Visibility = ShowIf(home || Page == Sheet.Settings || Page == Sheet.Desktop);
+            Warning.Text = garden.Alert(v);
+            Warning.Visibility = ShowIf(home && Warning.Text.Length != 0);
+            Reload.Content = L("重新读取记录","Reload records");
+            Reload.Visibility = ShowIf(home && !garden.CanStart);
+            RetryStart.Content = L($"重新开始 {Selected} 分钟",$"Try starting {Selected} min again");
+            RetryStart.Visibility = ShowIf(home && garden.CanStart && v.SaveFailed && s == null);
+            Retry.Content = L("再存一次","Save again");
+            Retry.Visibility = ShowIf(home && garden.CanStart && v.SaveFailed && s != null);
+            RetryPreferences.Content = L("重新保存设置","Save settings again");
+            PreferenceWarning.Text = L("设置尚未保存，请检查写入权限。","Settings not saved. Check write permissions.");
+            PreferenceWarning.Visibility = RetryPreferences.Visibility = ShowIf(garden.PreferencesFailed);
+
+            Heading.Text = L("栗子","Chestnut");
+            Label(Avatar,Heading.Text);
+            CloseCard.Content = L("收起","Hide");
+            Label(CloseCard,L("收起浮卡，继续计时","Hide the card without pausing"));
+            Greeting.Text = s != null || v.Saved != null ? garden.Label(v)
+                : L("我在桌角，随时陪你","Here whenever you need me.");
+            Idle.Visibility = ShowIf(s == null && garden.CanStart);
+            Placeholder.Text = L("这一轮做什么？（选填）","What will you focus on? (optional)");
+            Label(TaskName,Placeholder.Text);
+            string start = L($"开始专注 {Selected} 分钟",$"Focus for {Selected} min");
+            Start.Content = start;
+            Start.Visibility = ShowIf(!v.SaveFailed || s != null);
+            Options.Content = L("改时长","Duration");
+            Active.Visibility = ShowIf(s != null);
+            CurrentTask.Visibility = ShowIf(!string.IsNullOrWhiteSpace(s?.Task));
+            CurrentTask.Text = s?.Task ?? "";
+            CurrentTask.ToolTip = CurrentTask.Text;
+            Time.Text = Garden.Duration(v.Remaining ?? 0);
+            Label(Time,L("剩余 ","Time remaining ") + Time.Text);
+            Progress.Value = s == null ? 0 : s.ActiveTicks * 100d / s.Duration;
+            Label(Progress,L("本轮进度","Session progress"));
+            NoteHint.Text = L("写点手记（选填）","Add a note (optional)");
+            Label(Note,NoteHint.Text);
+            Note.IsReadOnly = due;
+            NoteHint.Visibility = ShowIf(Note.Text.Length == 0);
+            Actions.Visibility = ShowIf(!confirming && !due);
+            Confirmation.Visibility = ShowIf(confirming && !due);
+            Pause.Content = s?.Paused == true ? L("继续","Resume") : L("暂停","Pause");
+            End.Content = L("结束","End");
+            Question.Text = L("提前结束？已专注的时间和手记都会保留。","End early? Your time and note will be saved.");
+            CancelEnd.Content = CancelQuit.Content = L("取消","Cancel");
+            ConfirmEnd.Content = L("确认结束","End session");
+            var restore = L("恢复点击栗子","Enable clicks on Chestnut");
+            var visibility = p.Hidden ? L("叫栗子出来","Bring Chestnut back") : L("让栗子回窝","Hide Chestnut");
+            RecoverPet.Content = p.Hidden ? visibility : restore;
+            RecoverPet.Visibility = ShowIf(p.Hidden || p.Through);
+            if (home)
+            {
+                long today = garden.TodayMinutes;
+                Today.Text = L($"今天已专注 {today} 分钟",$"{today} min focused today");
+                Today.ToolTip = L("统计今天已保存的有效专注时间","Saved focus time for today");
+            }
+            More.Content = L("更多  ›","More  ›");
+            Label(More,L("更多","More"));
+
+            if (Page == Sheet.Duration)
+            {
+                foreach (var (n,button) in presets)
+                {
+                    button.Content = n + L(" 分钟"," min");
+                    button.Background = n == Selected ? (Brush)FindResource("Leaf") : Brushes.Transparent;
+                }
+                MinuteLabel.Text = L("自定时长（1–1440 分钟）","Custom duration (1–1440 minutes)");
+                Label(Minutes,MinuteLabel.Text);
+                ApplyMinutes.Content = L("只用于本轮","Use once");
+            }
+            Records.Content = L("我的记录","My sessions");
+            Desktop.Content = L("栗子和桌面","Chestnut & desktop");
+            Settings.Content = L("设置","Settings");
+            if (Page == Sheet.Records) Recent();
+            ShowPet.Content = L("在桌面显示栗子","Show Chestnut on the desktop");
+            ShowPet.IsChecked = !p.Hidden;
+            Through.Content = L("让鼠标点到后面的窗口","Click through to windows behind");
+            ThroughHint.Text = L("开启后，点托盘爪印可恢复点击栗子。","Use the tray paw to turn clicks back on.");
+            Through.IsChecked = p.Through;
+            Scale.Value = p.Scale;
+            ScaleLabel.Text = L("栗子的大小  ","Size  ") + p.Scale.ToString("0.0") + "×";
+            Label(Scale,ScaleLabel.Text);
+            ResetPosition.Content = L("找回栗子到屏幕右下角","Return to the bottom right");
+            RestoreClicks.Content = QuickRestore.Content = restore;
+            RestoreClicks.Visibility = QuickRestore.Visibility = ShowIf(p.Through);
+            LanguageLabel.Text = L("语言","Language");
+            SwitchLanguage.Content = L("English","简体中文");
+            Reduce.Content = L("减少动态效果","Reduce motion");
+            Reduce.IsChecked = p.ReducedMotion;
+            Quit.Content = L("退出时景","Quit Focus Garden");
+
+            bool running = s is { Paused:false } && !due;
+            bool risk = garden.NeedsRetry(v) || TaskName.Text.Length > 0;
+            ExitText.Text = running ? L("退出后仍会计时。也可以先暂停，下次再继续。",
+                "The timer keeps running after you quit. Pause first to resume later.") :
+                L("确定现在退出时景吗？","Quit Focus Garden now?");
+            ExitRisk.Text = L("尚未保存的记录、设置或输入可能丢失。可以取消退出，先保存。",
+                "Unsaved records, settings or text may be lost. Cancel to save first.");
+            ExitRisk.Visibility = ShowIf(risk);
+            PauseQuit.Visibility = ShowIf(running);
+            PauseQuit.Content = L("先暂停再退出","Pause and quit");
+            ConfirmQuit.Content = L("仍然退出","Quit anyway");
+
+            QuickFocus.Content = !garden.CanStart || v.SaveFailed || due ? L("查看保存状态","Check saving status")
+                : IsShortcut && shortcutSession != s?.Id ? L("查看本轮结果","View session result")
+                : s == null ? start : s.Paused ? L("继续专注","Resume focus") : L("暂停专注","Pause focus");
+            QuickPet.Content = visibility;
+            QuickOpen.Content = L("打开时景","Open Focus Garden");
+        }
+        finally { syncing = false; }
+    }
+}
+
+internal static class Portrait
+{
+    // Honey coat, striped forehead, cream muzzle and whiskers in the desktop palette.
+    internal static BitmapSource Create()
+    {
+        string[] rows = [
+            "...##..............##...",
+            "...#f#............#f#...",
+            "...#ff#..........#ff#...",
+            "...#fpp##########ppf#...",
+            "...#fppffstfftsffppf#...",
+            "...#fffffstfftsfffff#...",
+            "..#ffffffftfftfffffff#..",
+            "..#sffffffffffffffffs#..",
+            ".#fssffffffffffffffssf#.",
+            ".#fffff##ffffff##fffff#.",
+            ".#fffff##ffffff##fffff#.",
+            ".#fffff##fccccf##fffff#.",
+            ".#ffppffccccccccffppff#.",
+            "###ffffccccnnccccffff###",
+            "..#ffffcccc##ccccffff#..",
+            "###sffffcc#cc#ccffffs###",
+            "...##sfffccccccfffs##...",
+            ".....###ssssssss###.....",
+            "........########........"
+        ];
+        var pixels = string.Concat(rows).Select(ch => ch switch
+        {
+            '#' => 0x66563F, 'f' => 0xDEAA69, 't' => 0xBC844E, 's' => 0xA77449,
+            'p' => 0xD78F71, 'n' => 0xA36C5B, 'c' => 0xF1DDB5, _ => 0
+        }).Select(c => c == 0 ? 0 : c | unchecked((int)0xff000000)).ToArray();
+        var bitmap = BitmapSource.Create(24,rows.Length,96,96,PixelFormats.Bgra32,null,pixels,24*4);
+        bitmap.Freeze();
+        return bitmap;
+    }
+}
