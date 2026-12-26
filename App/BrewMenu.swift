@@ -271,6 +271,7 @@ struct MenuContent: View {
     @State private var route = PawPage.home
     @State private var returnPage = PawPage.home
     @State private var draft = FocusDraft()
+    @State private var viewedSave: String?
     @State private var wardrobeSection = 0
     @State private var dressing: Bool
 
@@ -337,6 +338,8 @@ struct MenuContent: View {
         .onChange(of: studio.focusDraftScope) { _, _ in draft = FocusDraft() }
         .onChange(of: studio.active?.id) { _, id in
             draft.titleDraft = nil
+            draft.capturing = false
+            if id != nil { viewedSave = studio.response?.session }
             if id != nil && route == .duration { route = .home }
         }
         .onExitCommand(perform: back)
@@ -373,6 +376,8 @@ struct MenuContent: View {
     private var navigation: some View {
         PawHeader(title: route.title, identifier: "menu.back", back: back) {
             if route == .volume {
+                Text(volume.settings.enabled ? tr("已开启", "On") : tr("已关闭", "Off"))
+                    .font(.gardenDetail.weight(.medium)).foregroundStyle(volume.settings.enabled ? tint : muted)
                 Toggle(route.title, isOn: Binding(get: { volume.settings.enabled },
                     set: { on in volume.change { $0.enabled = on } }))
                     .labelsHidden().toggleStyle(.switch).accessibilityIdentifier("volume.enabled")
@@ -386,7 +391,15 @@ struct MenuContent: View {
 
     private var todayText: String {
         let day = studio.paws.current
-        return tr("今天已专注 \(day.seconds / 60) 分钟", "\(day.seconds / 60) min focused today")
+        let duration = day.seconds == 0 ? FocusDraft.label(0) : day.duration
+        return tr("今天已专注 ", "Today · ") + duration
+    }
+
+    private var saved: (session: String, date: Date)? {
+        guard studio.active == nil, let response = studio.response, viewedSave != response.session,
+              (0..<12).contains(Date().timeIntervalSince(response.date)),
+              studio.records.first?.id == response.session else { return nil }
+        return response
     }
 
     @ViewBuilder private var home: some View {
@@ -394,12 +407,27 @@ struct MenuContent: View {
             PawPortrait().frame(width: 48, height: 39)
             VStack(alignment: .leading, spacing: 2) {
                 Text(companion.catName).font(.gardenSection).lineLimit(1)
-                Button { returnPage = .home; route = .records } label: {
+                let receipt = saved
+                Button {
+                    viewedSave = studio.response?.session
+                    returnPage = .home
+                    route = .records
+                } label: {
                     HStack(spacing: GardenSpace.label) {
-                        Text(todayText)
+                        if receipt != nil {
+                            Image(systemName: "checkmark")
+                            Text(tr("已保存 · 查看记录", "Saved · View record"))
+                        } else { Text(todayText) }
                         Image(systemName: "chevron.right").font(.gardenMeta)
-                    }.frame(minHeight: 20).contentShape(Rectangle())
-                }.font(.gardenDetail).foregroundStyle(muted).accessibilityIdentifier("menu.today")
+                    }.frame(minHeight: 26).contentShape(Rectangle())
+                }.font(.gardenDetail).foregroundStyle(receipt == nil ? muted : tint)
+                    .help(todayText).accessibilityIdentifier("menu.today")
+                    .task(id: receipt?.session) {
+                        guard let receipt else { return }
+                        let remaining = max(0, 12 + receipt.date.timeIntervalSinceNow)
+                        do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+                        viewedSave = receipt.session
+                    }
             }
             Spacer(minLength: 0)
             let mute = desk.muted ? tr("恢复提醒", "Resume alerts") : tr("暂停提醒", "Mute alerts")
@@ -662,8 +690,10 @@ struct MenuContent: View {
             Text(verbatim: clockText(session.displaySeconds(at: studio.now)))
                 .font(.gardenClock)
         }.padding(GardenSpace.group).background(tint.opacity(0.07), in: RoundedRectangle(cornerRadius: GardenRadius.control))
-        RunningTask(session: session, capture: $draft.capture, titleDraft: $draft.titleDraft).id(session.id)
-        FocusActions(session: session, scope: "menu").id(session.id)
+        RunningTask(session: session, capture: $draft.capture, titleDraft: $draft.titleDraft,
+                    adding: $draft.capturing).id(session.id)
+        FocusActions(session: session, scope: "menu", editingTask: draft.capturing || draft.titleDraft != nil)
+            .id(session.id)
         if remaining == 0, let message = studio.presentedNotice {
             Text(uiMessage(message)).lineLimit(2).font(.gardenMeta).foregroundStyle(warning).help(uiMessage(message))
         }

@@ -3,7 +3,50 @@ import SQLite3
 
 /// Temporary home only. No external AI config, hooks, project or account needed.
 @main enum SourceTests {
+    static func testPassiveReads() throws {
+        final class Fake {
+            var count = 0
+            func visit() { count += 1 }
+        }
+        var starts = 0
+        weak var live: Fake?
+        let pool = PassiveReaderPool {
+            starts += 1
+            let reader = Fake()
+            live = reader
+            return reader
+        }
+        let first = UUID(), next = UUID()
+        try pool.read { $0.visit() }
+        precondition(live == nil && starts == 1, "Allowance alone must not keep a process")
+        try pool.read(watch: first) { $0.visit() }
+        DispatchQueue.concurrentPerform(iterations: 500) { i in
+            try! pool.read(watch: i.isMultiple(of: 2) ? next : nil) { $0.visit() }
+        }
+        precondition(starts == 2 && live?.count == 501)
+        pool.disconnect(first)
+        precondition(live != nil)
+        do {
+            try pool.read { _ in throw ReaderError.offline }
+            preconditionFailure("Failed stream should be discarded")
+        } catch ReaderError.offline {}
+        precondition(live == nil)
+        try pool.read(watch: next) { $0.visit() }
+        precondition(live?.count == 1 && starts == 3)
+        pool.disconnect(next)
+        precondition(live == nil)
+        let a = AllowanceContinuity(), b = AllowanceContinuity()
+        let id = a.sample("one")
+        precondition(a.sample("one") == id && b.sample("one") != id)
+        precondition(a.sample("two") != id && a.sample(nil) != a.sample(nil))
+        let loggedIn = a.sample("one")
+        _ = a.sample(nil)
+        precondition(a.sample("one") != loggedIn)
+        print("PASS concurrent passive reads share one process, last disconnect, short-lived allowance, recovery and isolated accounts")
+    }
+
     static func main() throws {
+        try testPassiveReads()
         let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("test-" + UUID().uuidString)
         let fm = FileManager.default
         defer { try? fm.removeItem(at: home) }

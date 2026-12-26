@@ -2,6 +2,53 @@ import Foundation
 
 enum ReaderError: Error { case missing, invalid, offline, rejected }
 
+/// A task watch keeps one passive stdio reader warm. Infrequent allowance
+/// samples can borrow it, but never extend its lifetime. Serialize the complete
+/// exchange on the service's worker threads because the stream is ordered.
+final class PassiveReaderPool<Reader: AnyObject> {
+    private let lock = NSLock()
+    private let create: () throws -> Reader
+    private var watches = Set<UUID>()
+    private var reader: Reader?
+
+    init(create: @escaping () throws -> Reader) { self.create = create }
+
+    func read<T>(watch: UUID? = nil, _ action: (Reader) throws -> T) throws -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        do {
+            let current = try reader ?? create()
+            let result = try action(current)
+            if let watch { watches.insert(watch) }
+            if !watches.isEmpty { reader = current }
+            return result
+        } catch {
+            reader = nil
+            throw error
+        }
+    }
+
+    func disconnect(_ watch: UUID) {
+        lock.lock()
+        defer { lock.unlock() }
+        watches.remove(watch)
+        if watches.isEmpty { reader = nil }
+    }
+}
+
+/// A reader can be replaced or released between samples. Keep account changes
+/// scoped to one subscription. Chat tickets use their own private tracker.
+final class AllowanceContinuity {
+    private var previous: String?
+    private var identity = UUID()
+
+    func sample(_ scope: String?) -> UUID {
+        if scope == nil || scope != previous { identity = UUID() }
+        previous = scope
+        return identity
+    }
+}
+
 /// Reads a bounded slice of turn *metadata* from Codex. Never resumes or
 /// subscribes to a conversation (both would deliver its messages).
 final class CodexStatusReader {
@@ -12,8 +59,7 @@ final class CodexStatusReader {
     private var buffer = Data()
     private var sequence = 0
     private var observed: [UUID: (stamp: Int64, turns: [LocalTurn])] = [:]
-    private var lastAccount: String?
-    private var continuity = UUID()
+    private let localAccount = AllowanceContinuity()
     private var deadline = ProcessInfo.processInfo.systemUptime + 12
     private let home = FileManager.default.homeDirectoryForCurrentUser
 
@@ -232,7 +278,7 @@ final class CodexStatusReader {
         }
     }
 
-    func read(_ operation: StatusRequest) throws -> StatusResult {
+    func read(_ operation: StatusRequest, subscription: AllowanceContinuity? = nil) throws -> StatusResult {
         deadline = ProcessInfo.processInfo.systemUptime + 12
         switch operation {
         case .prepareChat:
@@ -270,7 +316,7 @@ final class CodexStatusReader {
         case .usage, .usageSample:
             let info = try request("account/read", ["refreshToken":false])
             guard let account = info["account"] as? Object, account["type"] as? String == "chatgpt" else {
-                lastAccount = nil
+                _ = (subscription ?? localAccount).sample(nil)
                 return .noChatGPT
             }
             let reply = try request("account/rateLimits/read", [:])
@@ -284,8 +330,7 @@ final class CodexStatusReader {
             if case .usageSample = operation {
                 let identifier = (info["userId"] as? String) ?? (account["email"] as? String)
                 let scope = identifier.map { $0 + "/" + ((reply["accountId"] as? String) ?? "") }
-                if scope == nil || scope != lastAccount { continuity = UUID() }
-                lastAccount = scope
+                let continuity = (subscription ?? localAccount).sample(scope)
                 return .sample(UsageSample(continuity: continuity, windows: windows))
             }
             return .usage(windows)

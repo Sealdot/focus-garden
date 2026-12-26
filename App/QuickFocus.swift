@@ -204,13 +204,22 @@ struct OutcomeButtons: View {
     saved.wrappedValue = false
 }
 
+/// A key equivalent can arrive before an input method commits its selection.
+/// Never force an editor to unmark partially composed text.
+@MainActor enum FocusInput {
+    static var composing: Bool {
+        let responder = MenuPresentation.shared.window?.firstResponder
+        return (responder as? NSTextView)?.hasMarkedText() == true
+    }
+}
+
 struct RunningTask: View {
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject private var studio: Studio
     let session: FocusSession
     @Binding var capture: String
     @Binding var titleDraft: String?
-    @State private var adding = false
+    @Binding var adding: Bool
     @State private var saved = false
     @State private var error = false
     @FocusState private var writing: Bool
@@ -227,7 +236,9 @@ struct RunningTask: View {
                     GardenTextField(tr("本轮任务", "Task"), text: title)
                         .gardenField().focused($writing).onSubmit(save).accessibilityIdentifier("menu.titleText")
                 }
-                Button(tr("保存", "Save"), action: save)
+                Button(adding ? tr("记下", "Add") : tr("保存", "Save"), action: save)
+                    .font(.gardenDetail.weight(.semibold)).fixedSize()
+                    .foregroundStyle(GardenPalette(scheme).accent)
                     .disabled(adding && capture.trimmed.isEmpty).accessibilityIdentifier("menu.captureSave")
                 Button(tr("取消", "Cancel")) {
                     if adding { capture = "" }
@@ -236,6 +247,7 @@ struct RunningTask: View {
                     error = false
                 }.accessibilityIdentifier("menu.captureCancel")
             }
+            .frame(minHeight: GardenSurface.menu.controlHeight)
             if error { Text(tr("未能保存，请重试", "Couldn't save. Try again.")).font(.gardenMeta).foregroundStyle(GardenPalette(scheme).warning) }
         } else {
             HStack {
@@ -256,14 +268,16 @@ struct RunningTask: View {
                     .help(tr("记为待办，不打断本轮", "Save a to-do without interrupting this session"))
                     .accessibilityIdentifier("menu.capture")
             }
+            .frame(minHeight: GardenSurface.menu.controlHeight)
             .onAppear { if !capture.isEmpty { adding = true } }
-            if let step = studio.todo(forSession: session.id)?.nextStep, !step.isEmpty {
-                Text(step).lineLimit(2).font(.gardenMeta).foregroundStyle(.secondary).help(step)
-            }
+        }
+        if let step = studio.todo(forSession: session.id)?.nextStep, !step.isEmpty {
+            Text(step).lineLimit(2).font(.gardenMeta).foregroundStyle(GardenPalette(scheme).muted).help(step)
         }
     }
 
     private func save() {
+        guard !FocusInput.composing, studio.active?.id == session.id else { return }
         if adding {
             guard !capture.trimmed.isEmpty else { return }
             error = studio.addTodo(capture) == nil
@@ -289,6 +303,7 @@ struct FocusDraft {
     var includeTitle = false
     var capture = ""
     var titleDraft: String?
+    var capturing = false
 
     mutating func pick(_ item: GardenTodo?, text: String = "") {
         todoID = item?.id
@@ -417,11 +432,7 @@ struct QuickFocus: View {
     private func saveTodo() {
         guard studio.active == nil, scope == studio.focusDraftScope, draft.todoID == nil,
               !draft.task.trimmed.isEmpty else { return }
-        if let editor = MenuPresentation.shared.window?.firstResponder as? NSTextView, editor.hasMarkedText() {
-            // A key equivalent can arrive before the input method commits its candidate.
-            guard NSApp.currentEvent?.type != .keyDown else { return }
-            editor.unmarkText()
-        }
+        guard !FocusInput.composing else { return }
         guard studio.addTodo(draft.task) != nil else {
             error = tr("未能保存，请重试", "Couldn't save. Try again.")
             return
@@ -502,7 +513,7 @@ struct QuickFocus: View {
     }
 
     private func start() {
-        guard studio.active == nil, scope == studio.focusDraftScope else { return }
+        guard !FocusInput.composing, studio.active == nil, scope == studio.focusDraftScope else { return }
         let seconds = draft.seconds ?? studio.defaultTime
         let started: Bool
         if let id = draft.todoID {

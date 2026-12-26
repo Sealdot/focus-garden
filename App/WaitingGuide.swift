@@ -10,6 +10,7 @@ import CryptoKit
     @Published var visible = false
     @Published var prefs = WaitingPreferences() {
         didSet {
+            if prefs.enabled != oldValue.enabled { updateInvitations() }
             guard let key, let data = try? JSONEncoder().encode(prefs) else { return }
             defaults.set(data, forKey: key)
         }
@@ -50,8 +51,20 @@ import CryptoKit
         self.studio = studio
         observer = studio.$data.map { $0.identity?.key ?? $0.spaceID ?? "unbound" }
             .removeDuplicates().sink { [weak self] scope in self?.load(scope) }
+        updateInvitations()
+    }
+
+    private func updateInvitations() {
+        guard prefs.enabled else {
+            timer?.cancel()
+            timer = nil
+            invitationRead?.close()
+            invitationRead = nil
+            invitation = nil
+            return
+        }
         #if !ACCEPTANCE
-        timer?.cancel()
+        guard observer != nil, timer == nil else { return }
         timer = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 8_000_000_000)
@@ -177,8 +190,8 @@ import CryptoKit
         invitation = nil
         let target = rows.first { $0.id == selection?.id } ?? rows.first ?? .init(
             id: "free-" + (studio.selected?.id ?? ""), source: nil, session: nil, started: Date())
-        if !invited, let work, rows.contains(where: { $0.id == work.id }) || work.id == target.id ||
-            !reply.isEmpty || preview != nil || busy || !answer.isEmpty { return }
+        if !reply.isEmpty || preview != nil || busy || !answer.isEmpty { return }
+        if !invited, let work, rows.contains(where: { $0.id == work.id }) || work.id == target.id { return }
         choose(target, topic: selection?.topic)
     }
 
@@ -311,8 +324,13 @@ import CryptoKit
         offer = nil
     }
 
+    var canPrepare: Bool {
+        guard !busy, work != nil, let idea else { return false }
+        return (!idea.openEnded && answer.isEmpty) || !reply.trimmed.isEmpty
+    }
+
     func prepare() {
-        guard !busy, let work, let idea else { return }
+        guard canPrepare, let work, let idea else { return }
         var shown = idea
         shown.check = idea.topic == nil ? check : ""
         let prompt = answer.isEmpty ? reply : tr("上一条回答：", "Previous answer: ") + String(answer.prefix(450)) + "\n" + reply
@@ -345,9 +363,12 @@ import CryptoKit
         }
     }
 
+    static let maxBytes = 3200
+    var excessBytes: Int { max(0, (preview?.utf8.count ?? 0) - Self.maxBytes) }
+
     var canSend: Bool {
         guard let preview else { return false }
-        return offer != nil && !busy && preview.utf8.count <= 3200 &&
+        return offer != nil && !busy && excessBytes == 0 &&
             !preview.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 

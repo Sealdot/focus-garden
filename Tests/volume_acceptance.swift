@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreAudio
 @testable import FocusGarden
 
 // No connection between VolumePolicy and real audio hardware in this executable.
@@ -368,7 +369,8 @@ private final class FixtureOutput: MonitoredOutput {
         precondition(studio.active?.id == sessionID && studio.active?.phase == .running)
         print("PASS profile reload, right-click pause/resume, session unaffected, 20-event bound and clearing")
 
-        // Read-only smoke. Nothing here can call lower() or mute().
+        // The Acceptance target cannot call AudioObjectSetPropertyData.
+        // Exercise the actual routing code with simulated OS failures at its final boundary.
         let queue = DispatchQueue(label: "studio.shijing.check-output")
         queue.sync {
             let reader = SystemAudioController(queue: queue)
@@ -377,6 +379,36 @@ private final class FixtureOutput: MonitoredOutput {
             reader.rebindMonitoring()
             reader.stopMonitoring()
             precondition(info.volume.map { (0...1).contains($0) } ?? true)
+            guard info.deviceID != 0 else { print("SKIP real route probe, no output"); return }
+            var attempted = 0
+            reader.interceptWrite = { address, bits in
+                if address.mSelector == kAudioDevicePropertyMute { precondition(bits == 1) }
+                else { precondition(Float32(bitPattern: bits) == 0) }
+                attempted += 1
+                return kAudioHardwareIllegalOperationError
+            }
+            let stale = AudioDeviceSnapshot(deviceID: info.deviceID, deviceIdentifier: info.deviceIdentifier + "-old",
+                                            deviceName: "", category: info.category, volume: info.volume,
+                                            canSetVolume: true, isMuted: false, canSetMute: true)
+            do {
+                try reader.mute(on: stale)
+                preconditionFailure("Route changed on same ID")
+            } catch AudioControllerError.outputChanged {} catch { preconditionFailure("Unexpected route error") }
+            precondition(attempted == 0)
+            func denied(_ attempt: () throws -> Void) {
+                let before = attempted
+                do {
+                    try attempt()
+                    preconditionFailure("Driver error disappeared")
+                } catch AudioControllerError.coreAudio(_, let status) {
+                    precondition(status == kAudioHardwareIllegalOperationError && attempted == before + 1)
+                } catch { preconditionFailure("Unexpected write path") }
+            }
+            if info.canSetMute { denied { try reader.mute(on: info) } }
+            if info.canSetVolume, let level = info.volume, level > 0 {
+                denied { try reader.lower(to: 0, on: info) }
+            }
+            print("PASS stale same-ID route rejected, simulated driver refusals on real route", attempted)
             print("PASS Core Audio read-only bind/read/rebind/stop. Connected", info.deviceID != 0,
                   "volume readable", info.volume != nil, "reports writable", info.canSetVolume, "mute available", info.canSetMute)
         }

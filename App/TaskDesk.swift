@@ -7,8 +7,8 @@ import Combine
     func close()
 }
 
-/// One connection per user-initiated read or active watch. Invalidation releases
-/// the service and its stdio child. Late replies never reach a different watch.
+/// One connection per user-initiated read or active watch. Late replies never
+/// reach a different watch. The last passive task watch releases its reader.
 @MainActor final class StatusClient: TaskStatusReading {
     private var connection: NSXPCConnection?
     private var pending: [UUID: (StatusResult) -> Void] = [:]

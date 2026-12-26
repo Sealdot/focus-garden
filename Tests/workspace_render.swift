@@ -194,6 +194,24 @@ import SwiftUI
             }
             update()
         }
+        func marked(_ body: () throws -> Void) throws {
+            // Real marked text, local field editor and key equivalents. This
+            // does not activate a window, post global keys or change the IME.
+            let editor = NSTextView(frame: NSRect(x: 0, y: 0, width: 70, height: 24))
+            editor.isFieldEditor = true
+            panel.contentView!.addSubview(editor)
+            defer {
+                editor.unmarkText()
+                panel.makeFirstResponder(nil)
+                editor.removeFromSuperview()
+            }
+            try check(panel.makeFirstResponder(editor), "Local responder")
+            editor.setMarkedText("zhou", selectedRange: NSRange(location: 4, length: 0),
+                                 replacementRange: NSRange(location: NSNotFound, length: 0))
+            try check(FocusInput.composing && !panel.isKeyWindow && !panel.isVisible, "Marked editor in hidden panel")
+            try body()
+            try check(editor.hasMarkedText(), "Candidate must not be committed by the app")
+        }
         let homeHeight = panel.contentView!.fittingSize.height
         try check((try? button("menu.resumeTodo", in: panel)) == nil, "No continuation without progress")
         try hit("menu.todos")
@@ -207,11 +225,15 @@ import SwiftUI
         try check(studio.changeSession(first.id) { $0.nextStep = "核对渠道差异"; $0.note = "总数已对上"; return true },
                   "Initial progress")
         update()
+        try shot(panel, "todo-receipt-zh")
         try hit("menu.today")
         try hit("outcome.step")
         try hit("outcome.keep")
         guard let item = studio.todos.first, item.sessionIDs == [first.id] else { throw Failure("Keep for later") }
         try hit("menu.back")
+        try fill("menu.task", "  ")
+        let blank = try button("menu.saveTodo", in: panel)
+        try check(blank.isAccessibilityEnabled?() == false, "No whitespace-only to-do")
         try fill("menu.task", "整理访谈")
         try shot(panel, "todo-save-zh")
         try hit("menu.saveTodo")
@@ -223,8 +245,14 @@ import SwiftUI
         // Send a key equivalent only to this invisible host. No system events or foreground window.
         guard let save = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
                                           timestamp: 0, windowNumber: panel.windowNumber, context: nil,
-                                          characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36),
-              panel.performKeyEquivalent(with: save) else { throw Failure("Command-Return shortcut not bound") }
+                                          characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)
+        else { throw Failure("Command-Return event") }
+        try marked {
+            try check(panel.performKeyEquivalent(with: save), "Command-Return while composing")
+            try hit("menu.start")
+            try check(studio.active == nil && studio.todos.count == 2, "Blocked submit while composing")
+        }
+        try check(panel.performKeyEquivalent(with: save), "Command-Return shortcut not bound")
         update()
         try check(studio.active == nil && studio.todos.count == 3 && studio.todos.first?.title == "寄出样书",
                   "Command-Return saves the restored draft exactly once")
@@ -243,6 +271,14 @@ import SwiftUI
         try check(studio.todos.count == 4 && studio.todos.first?.title == "给海报补图例", "Save selected line only")
         try check(studio.openTodos.last?.id == item.id, "Report is fourth in the edited list")
         try shot(panel, "todo-fourth-zh")
+        // Roll over before opening the continuation, through the same
+        // notification path as the running app. Never change the system clock.
+        clock.wall += 86400
+        clock.uptime += 86400
+        NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+        update()
+        try check(studio.paws.current.seconds == 0 && studio.paws.yesterday.seconds == 1080,
+                  "New day starts at zero, with yesterday intact")
         try hit("todo.back")
         try check(abs(panel.contentView!.fittingSize.height - homeHeight) < 1, "Progress must not grow the paw")
         try shot(panel, "todo-resume-zh")
@@ -254,9 +290,6 @@ import SwiftUI
         try check(!studio.openTodos.contains(where: { $0.id == item.id }), "Complete")
         try hit("todo.undo")
         try shot(panel, "todo-list-zh")
-        clock.wall += 86400
-        clock.uptime += 86400
-        studio.refreshPaws()
         try hit("todo.pick." + item.id)
         try check(studio.active == nil, "Pick before starting")
         try shot(panel, "todo-picked-zh")
@@ -269,8 +302,19 @@ import SwiftUI
         clock.uptime += 72
         update()
         try shot(panel, "todo-running-zh")
+        let runningHeight = panel.contentView!.fittingSize.height
         try hit("menu.capture")
+        let emptyCapture = try button("menu.captureSave", in: panel)
+        try check(emptyCapture.isAccessibilityEnabled?() == false, "Blank capture is disabled")
         try fill("menu.captureText", "约下周的访谈")
+        let finish = try button("menu.finish", in: panel)
+        try check(finish.isAccessibilityEnabled?() == false, "Do not end the session from the capture editor")
+        try marked {
+            try hit("menu.captureSave")
+            try check(studio.todos.count == 4 && studio.active == active, "No partial capture while composing")
+        }
+        let captureHeight = panel.contentView!.fittingSize.height
+        try check(abs(captureHeight - runningHeight) < 1, "Stable capture height \(runningHeight) -> \(captureHeight)")
         try hit("menu.todos")
         _ = try button("todo.timer", in: panel)
         let before = studio.menuClockCaption
@@ -285,6 +329,12 @@ import SwiftUI
         try shot(panel, "todo-capture-zh")
         try hit("menu.captureSave")
         try check(studio.active == active && studio.todos.first?.title == "约下周的访谈", "Timer unaffected")
+        let restored = try button("menu.finish", in: panel)
+        try check(restored.isAccessibilityEnabled?() == true, "Can finish after capture")
+        try hit("menu.todos")
+        try shot(panel, "todo-after-capture-zh")
+        try hit("todo.back")
+        print("PASS empty and marked AppKit editor, Command-Return, capture geometry and finish protection")
         try check(studio.pause(active.id), "Pause before browsing")
         update()
         let paused = studio.active
@@ -313,6 +363,7 @@ import SwiftUI
         try hit("menu.back")
         try check(panel.contentView!.fittingSize.height <= 300, "No backlog on first screen")
         try shot(panel, "todo-home-zh")
+        print("PASS local midnight notification 18 -> 0, resume, 15 today and 33 total")
         try check(studio.focusChoices.count == 3 && studio.focusChoices.first?.item?.id == item.id, "Bounded choices")
         try hit("menu.todos")
         try hit("todo.detail." + item.id)
@@ -494,6 +545,12 @@ import SwiftUI
             let bubble = mounted(BubbleLabel(kind: .invitation, desk: taskDesk, studio: studio, close: {}),
                                  studio: studio, width: 222, height: 112)
             try shot(bubble, "waiting-bubble")
+            let issue = TaskAlert(id: "sample", source: .codex, kind: .problem, session: nil,
+                                  message: "任务失败", time: Date())
+            let notice = mounted(BubbleLabel(kind: .automatic, desk: taskDesk, studio: studio,
+                                             close: {}, alert: issue), studio: studio, width: 222, height: 96)
+            try shot(notice, "task-bubble")
+            notice.close()
             try press("bubble.open", in: bubble)
             try check(WaitingGuide.shared.visible && !bubble.isKeyWindow, "Invitation routes to card")
             WaitingGuide.shared.visible = false
@@ -525,8 +582,16 @@ import SwiftUI
             let guide = WaitingGuide(client: { mock })
             guide.load("first")
             let work = WaitingWork(id:"row", source:.codex, session:"abc456", started:Date())
+            guide.choose(.init(id: "free", source: nil, session: nil, started: Date()))
+            guide.reply = "  \n"
+            guide.prepare()
+            try check(!guide.canPrepare && mock.requests.isEmpty && guide.preview == nil, "No question, no connection")
+            guide.reply = "写一个例子"
+            try check(guide.canPrepare, "Question entered")
+            guide.open(studio, invited: true)
+            try check(guide.reply == "写一个例子", "Invitation cannot replace an unsent draft")
             guide.choose(work)
-            try check(mock.requests.isEmpty, "No title without opt-in")
+            try check(mock.requests.isEmpty && guide.canPrepare, "Concrete question can preview without a reply")
             guide.prefs.enabled = true
             guide.prefs.labels = true
             for t in ["英语俚语","阅读","园艺"] { guide.prefs.add(t) }
@@ -573,12 +638,23 @@ import SwiftUI
             try press("waiting.more", in: panel22)
             try check(guide.prefs.preferred == ["英语俚语"], "Preference")
             try shot(panel22, "waiting-personal")
+            try press("waiting.options", in: panel22)
+            try shot(panel22, "waiting-reason")
+            try press("waiting.back", in: panel22)
             guide.prefs.style = .short
             guide.reply = "再给我一个例子"
             try press("waiting.prepare", in: panel22)
             try check(guide.canSend && mock.sent.isEmpty && guide.preview?.contains("时景") == false && guide.preview?.contains("只回一句") == true, "Preview, no send")
             try shot(panel22, "waiting-preview")
             try checkAction("waiting.send", in: panel22, surface: .menu)
+            guide.preview = String(repeating: "提", count: 1066) + "12"
+            try check(guide.canSend && guide.excessBytes == 0, "Allowed at exactly 3200 bytes")
+            guide.preview?.append("3")
+            guide.send()
+            try check(!guide.canSend && guide.excessBytes == 1 && mock.sent.isEmpty, "Blocked at 3201 bytes")
+            try shot(panel22, "waiting-too-long")
+            guide.preview = "   "
+            try check(!guide.canSend, "Disabled for an empty edit")
             try press("waiting.cancel", in: panel22)
             try check(guide.reply == "再给我一个例子" && !guide.canSend, "Keep unsent reply")
             try press("waiting.prepare", in: panel22)
@@ -587,12 +663,18 @@ import SwiftUI
             guide.send()
             try check(mock.sent == ["only edited"] && guide.answer == "测试回复", "One explicit send")
             try shot(panel22, "waiting-answer")
+            let before = mock.requests.count
+            guide.prepare()
+            try check(guide.preview == nil && mock.requests.count == before, "Blank follow-up")
+            guide.reply = "再说一次"
             guide.prepare()
             try check(guide.preview?.contains("测试回复") == true, "Visible follow-up")
             guide.cancel()
             try check(guide.answer == "测试回复", "Cancelling a follow-up must keep the answer")
             mock.unavailable = true
             guide.prepare()
+            try shot(panel22, "waiting-unavailable")
+            print("PASS blank start and follow-up, invitation draft, 3200 / 3201 UTF-8 bytes, offline retry")
             try check(!guide.canSend && guide.preview != nil && !guide.issue.isEmpty, "No auto-switch on limit")
             guide.revoke(.codex)
             try check(guide.preview == nil && guide.answer.isEmpty && guide.work == nil, "Revoke")

@@ -3,6 +3,10 @@ import Foundation
 // A private per-app service. No Mach service registration, login item or port.
 final class StatusEndpoint: NSObject, GardenStatusAPI {
     private let queue = DispatchQueue(label: "garden.status.read", qos: .utility)
+    private static let passive = PassiveReaderPool { try CodexStatusReader() }
+    private let subscription = AllowanceContinuity()
+    private let watch = UUID()
+    private var watching = false
     private var server: CodexStatusReader?
     private let allowance = DevinAllowance()
     private var previous = [String: LocalTurn]()
@@ -22,6 +26,11 @@ final class StatusEndpoint: NSObject, GardenStatusAPI {
                 case .ask:
                     defer { self.server = nil }
                     result = try self.server?.read(operation) ?? .expired
+                case .discover(.codex):
+                    result = try Self.passive.read(watch: self.watch) { try $0.read(operation) }
+                    self.watching = true
+                case .usageSample:
+                    result = try Self.passive.read { try $0.read(operation, subscription: self.subscription) }
                 case .devinAllowance:
                     result = .sample(try self.allowance.read())
                 case .inspect(.devin):
@@ -51,7 +60,15 @@ final class StatusEndpoint: NSObject, GardenStatusAPI {
         }
     }
 
-    func close() { queue.async { self.server = nil } }
+    func close() {
+        queue.async {
+            self.server = nil
+            if self.watching {
+                Self.passive.disconnect(self.watch)
+                self.watching = false
+            }
+        }
+    }
 }
 
 final class Service: NSObject, NSXPCListenerDelegate {

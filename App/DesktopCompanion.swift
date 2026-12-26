@@ -325,6 +325,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     private var studioTitle: AnyCancellable?
     private var observers: [NSObjectProtocol] = []
     private var passTimer: Timer?
+    private var displayAsleep = false
     private let follower = PetDisplayFollower()
     @Published private(set) var displayScope = PetDisplayScope.load()
 
@@ -408,6 +409,18 @@ final class DesktopCompanion: NSObject, ObservableObject {
                 Task { @MainActor in self?.refreshFollowDisplay() }
             },
         ]
+        let center = NSWorkspace.shared.notificationCenter
+        for (note, asleep) in [(NSWorkspace.screensDidSleepNotification, true),
+                                (NSWorkspace.screensDidWakeNotification, false)] {
+            observers.append(center.addObserver(forName: note, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.displayAsleep = asleep
+                    self?.syncPointerPass()
+                    if !asleep { self?.refreshPointerPass() }
+                }
+            })
+        }
+        displayAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
         syncAwareness(initial: true)
     }
 
@@ -694,7 +707,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     /// the console mouse location keeps this working without event taps or permissions.
     /// The poll only runs while an interactive pet is actually on screen.
     private func syncPointerPass() {
-        if !panelHidden && !mouseThrough && window != nil {
+        if !displayAsleep && !panelHidden && !mouseThrough && window != nil {
             if passTimer == nil {
                 passTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.refreshPointerPass() }
@@ -709,7 +722,7 @@ final class DesktopCompanion: NSObject, ObservableObject {
     }
 
     func refreshPointerPass() {
-        guard let window, !panelHidden, !mouseThrough, let view = window.contentView else { return }
+        guard let window, !displayAsleep, !panelHidden, !mouseThrough, let view = window.contentView else { return }
         // Never switch while a button is held: a drag keeps its route, and a drag that
         // began on the desktop or in another app is never captured by the pet.
         guard NSEvent.pressedMouseButtons == 0 else { return }

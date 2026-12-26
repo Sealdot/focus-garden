@@ -239,6 +239,9 @@ struct VolumePanel: View {
                 else if let value = device.volume { Text(tr("当前 ", "Now ") + percent(value)).monospacedDigit().fixedSize() }
             }.font(.gardenDetail).foregroundStyle(muted)
         }
+        if device.isMuted == true {
+            detail(tr("要恢复声音，请在 Mac 控制中心取消静音。", "To restore sound, unmute in Mac Control Center."))
+        }
         if report.state == .failed || report.state == .unavailable || report.state == .mutedOnly {
             Text(tr("请在输出设备上检查音量。", "Check the output device’s own volume."))
                 .foregroundStyle(warning).font(.gardenDetail)

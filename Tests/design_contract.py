@@ -52,7 +52,7 @@ def main():
             print(f"{mode:5} {fg:10} / {bg:10} {ratio:.2f}:1")
             if ratio < minimum:
                 failures.append(f"{mode} {fg}/{bg} below {minimum}")
-    for file in sorted(APP.glob("*.swift")):
+    for file in sorted(APP.rglob("*.swift")):
         if file.name == "GardenDesign.swift":
             continue
         for n, line in enumerate(file.read_text().splitlines(), 1):

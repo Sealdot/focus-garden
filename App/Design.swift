@@ -135,6 +135,7 @@ struct FocusActions: View {
     #if os(iOS)
     @Binding var confirming: Bool
     #else
+    var editingTask = false
     @State private var confirming = false
     #endif
     var didFinish: (String) -> Void = { _ in }
@@ -170,7 +171,8 @@ struct FocusActions: View {
                     if !size.isAccessibilitySize { confirmEnd }
                     #else
                     Button(tr("确认结束", "Confirm end")) { finish() }
-                        .buttonStyle(ActionStyle(destructive: true)).accessibilityIdentifier(scope + ".confirmFinish")
+                        .buttonStyle(ActionStyle(destructive: true)).disabled(editingTask)
+                        .accessibilityIdentifier(scope + ".confirmFinish")
                     Button(tr("取消", "Cancel")) { confirming = false }
                         .buttonStyle(ActionStyle()).accessibilityIdentifier(scope + ".cancelFinish")
                     #endif
@@ -186,6 +188,9 @@ struct FocusActions: View {
                     Button(early ? (scope == "menu" ? tr("结束", "End") : tr("提前结束", "End early")) : tr("保存记录", "Save session")) {
                         if early { confirming = true } else { finish() }
                     }.buttonStyle(ActionStyle(secondary: remaining > 0))
+                        #if os(macOS)
+                        .disabled(editingTask)
+                        #endif
                         .accessibilityIdentifier(scope + ".finish")
                 }
             }

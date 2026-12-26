@@ -147,6 +147,27 @@ final class SystemAudioController: MonitoredOutput {
         else { throw AudioControllerError.outputChanged }
     }
 
+    #if ACCEPTANCE
+    // No physical setter exists in an acceptance build. Tests can observe the
+    // exact final property request after reading a real device's capabilities.
+    var interceptWrite: ((AudioObjectPropertyAddress, UInt32) -> OSStatus)?
+    #endif
+
+    private func write(_ bits: UInt32, to address: inout AudioObjectPropertyAddress,
+                       on expected: AudioDeviceSnapshot, operation: String) throws {
+        // Checking the property and reading channels can race with a route
+        // change, including one that keeps the same physical device ID.
+        try validate(expected)
+        #if ACCEPTANCE
+        let status = interceptWrite?(address, bits) ?? kAudioHardwareIllegalOperationError
+        #else
+        var value = bits
+        let status = AudioObjectSetPropertyData(expected.deviceID, &address, 0, nil,
+                                                UInt32(MemoryLayout.size(ofValue: value)), &value)
+        #endif
+        guard status == noErr else { throw AudioControllerError.coreAudio(operation: operation, status: status) }
+    }
+
     func lower(to requestedVolume: Double, on expected: AudioDeviceSnapshot) throws {
         try validate(expected)
         let deviceID = expected.deviceID
@@ -157,18 +178,7 @@ final class SystemAudioController: MonitoredOutput {
         if isSettable(deviceID: deviceID, address: &virtualMasterAddress) {
             guard let current = readScalar(deviceID: deviceID, address: &virtualMasterAddress) else { throw AudioControllerError.volumeUnavailable }
             guard current > target else { return }
-            var value = target
-            let status = AudioObjectSetPropertyData(
-                deviceID,
-                &virtualMasterAddress,
-                0,
-                nil,
-                UInt32(MemoryLayout<Float32>.size),
-                &value
-            )
-            guard status == noErr else {
-                throw AudioControllerError.coreAudio(operation: "设置虚拟主音量", status: status)
-            }
+            try write(target.bitPattern, to: &virtualMasterAddress, on: expected, operation: "设置虚拟主音量")
             return
         }
 
@@ -176,18 +186,7 @@ final class SystemAudioController: MonitoredOutput {
         if isSettable(deviceID: deviceID, address: &masterAddress) {
             guard let current = readScalar(deviceID: deviceID, address: &masterAddress) else { throw AudioControllerError.volumeUnavailable }
             guard current > target else { return }
-            var value = target
-            let status = AudioObjectSetPropertyData(
-                deviceID,
-                &masterAddress,
-                0,
-                nil,
-                UInt32(MemoryLayout<Float32>.size),
-                &value
-            )
-            guard status == noErr else {
-                throw AudioControllerError.coreAudio(operation: "设置主音量", status: status)
-            }
+            try write(target.bitPattern, to: &masterAddress, on: expected, operation: "设置主音量")
             return
         }
 
@@ -211,19 +210,9 @@ final class SystemAudioController: MonitoredOutput {
             try validate(expected)
             var address = Self.volumeAddress(element: channel)
             guard let current = readScalar(deviceID: deviceID, address: &address) else { throw AudioControllerError.volumeUnavailable }
-            var value = min(target, oldVolume * ratio)
+            let value = min(target, oldVolume * ratio)
             if current <= value { continue }
-            let status = AudioObjectSetPropertyData(
-                deviceID,
-                &address,
-                0,
-                nil,
-                UInt32(MemoryLayout<Float32>.size),
-                &value
-            )
-            guard status == noErr else {
-                throw AudioControllerError.coreAudio(operation: "设置声道音量", status: status)
-            }
+            try write(value.bitPattern, to: &address, on: expected, operation: "设置声道音量")
         }
     }
 
@@ -231,21 +220,11 @@ final class SystemAudioController: MonitoredOutput {
         try validate(expected)
         let deviceID = expected.deviceID
         let metadata = metadataForDevice(deviceID)
-        var muteValue: UInt32 = 1
+        let muteValue: UInt32 = 1
 
         var masterAddress = Self.muteAddress(element: kAudioObjectPropertyElementMain)
         if isSettable(deviceID: deviceID, address: &masterAddress) {
-            let status = AudioObjectSetPropertyData(
-                deviceID,
-                &masterAddress,
-                0,
-                nil,
-                UInt32(MemoryLayout<UInt32>.size),
-                &muteValue
-            )
-            guard status == noErr else {
-                throw AudioControllerError.coreAudio(operation: "设置静音", status: status)
-            }
+            try write(muteValue, to: &masterAddress, on: expected, operation: "设置静音")
             return
         }
 
@@ -254,13 +233,7 @@ final class SystemAudioController: MonitoredOutput {
             try validate(expected)
             var address = Self.muteAddress(element: channel)
             guard isSettable(deviceID: deviceID, address: &address) else { throw AudioControllerError.muteReadOnly }
-            var value = muteValue
-            let status = AudioObjectSetPropertyData(
-                deviceID, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value
-            )
-            guard status == noErr else {
-                throw AudioControllerError.coreAudio(operation: "设置声道静音", status: status)
-            }
+            try write(muteValue, to: &address, on: expected, operation: "设置声道静音")
         }
     }
 

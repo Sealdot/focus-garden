@@ -170,7 +170,7 @@ struct WaitingCard: View {
                 }.fixedSize().foregroundStyle(secondary).accessibilityIdentifier("waiting.next")
                 Button(guide.answer.isEmpty ? tr("预览提问", "Preview question") : tr("预览追问", "Preview follow-up")) {
                     guide.prepare()
-                }.buttonStyle(ActionStyle()).accessibilityIdentifier("waiting.prepare")
+                }.buttonStyle(ActionStyle()).disabled(!guide.canPrepare).accessibilityIdentifier("waiting.prepare")
                     .help(tr("发送给 Codex 前可编辑", "Edit before sending to Codex"))
             }
         }
@@ -206,6 +206,7 @@ struct WaitingCard: View {
         let rows = guide.choices
         let labels = guide.prefs.topics.filter { !guide.prefs.less.contains($0) }
         PawList {
+            if let idea = guide.idea, !idea.openEnded { caption(idea.reason) }
             if let work = guide.work, !personal {
                 if !work.title.isEmpty { caption(work.title) }
                 if rows.contains(where: { $0.id != work.id }) {
@@ -303,7 +304,9 @@ struct WaitingCard: View {
             Text(tr("等 AI 时主动搭话", "Invite me while waiting")).frame(maxWidth: .infinity, alignment: .leading)
         }.toggleStyle(.switch).accessibilityIdentifier("waiting.enabled")
         if guide.prefs.enabled {
-            caption(tr("等待 5 分钟且空闲时，每批只问一次。", "Once per batch, after five minutes and a short idle spell."))
+            caption(tr("已开启。等待 5 分钟且空闲时，每批只问一次。", "On. Once per batch after five minutes and a short idle spell."))
+        } else {
+            caption(tr("已关闭。你随时可以点桌宠聊天。", "Off. You can still click the pet to chat."))
         }
         Divider()
         Toggle(isOn: Binding(get: { guide.prefs.labels }, set: {
@@ -387,14 +390,17 @@ struct SendPreview: View {
                 guide.preview = $0; copied = false
             }), axis: .vertical).lineLimit(4...10).gardenField().disabled(guide.busy)
                 .accessibilityIdentifier("waiting.message")
+            if guide.excessBytes > 0 {
+                Text(tr("超出 \(guide.excessBytes) 字节，请缩短到 \(WaitingGuide.maxBytes) 字节内。",
+                        "\(guide.excessBytes) bytes over the \(WaitingGuide.maxBytes)-byte limit."))
+                    .font(.gardenDetail).foregroundStyle(GardenPalette(scheme).warning)
+                    .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("waiting.tooLong")
+            }
             if let offer = guide.offer {
                 Text("Codex · " + offer.model).font(.gardenDetail.weight(.semibold))
                 Text(tr("使用当前 ChatGPT 订阅额度。只回答一次，不执行操作。",
                         "Uses your current ChatGPT plan. One reply, no actions."))
                     .font(.gardenDetail).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
-                if (guide.preview?.utf8.count ?? 0) > 3200 {
-                    Text(tr("请缩短到 3200 字节内。", "Shorten to 3200 bytes.")).foregroundStyle(secondary)
-                }
                 Button(tr("发送给 Codex", "Send to Codex")) { guide.send() }
                     .buttonStyle(ActionStyle()).disabled(!guide.canSend).accessibilityIdentifier("waiting.send")
             } else if guide.busy {
