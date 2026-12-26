@@ -826,6 +826,14 @@ final class DesktopCompanion: NSObject, ObservableObject {
         }
         let muted = TaskDesk.shared.muted
         menu.addItem(item(muted ? tr("恢复提醒", "Resume alerts") : tr("暂停提醒", "Mute alerts"), #selector(toggleQuiet)))
+        let volume = VolumeCare.shared
+        if volume.settings.enabled && !volume.otherGuard {
+            let shortcut = volume.settings.pauseUntil == nil
+                ? item(tr("暂停音量保护 15 分钟", "Pause volume protection for 15 min"), #selector(pauseVolume))
+                : item(tr("恢复音量保护", "Resume volume protection"), #selector(resumeVolume))
+            shortcut.identifier = NSUserInterfaceItemIdentifier("volume.shortcut")
+            menu.addItem(shortcut)
+        }
         if meetingHidden {
             menu.addItem(item(meetingOverrideTitle, #selector(menuMeeting)))
         } else if mouseThrough && !petHidden {
@@ -839,6 +847,8 @@ final class DesktopCompanion: NSObject, ObservableObject {
         return menu
     }
 
+    @objc private func pauseVolume() { VolumeCare.shared.pause(minutes: 15) }
+    @objc private func resumeVolume() { VolumeCare.shared.resume() }
     @objc private func toggleQuiet() { TaskDesk.shared.muted.toggle() }
     @objc private func pawSettings() {
         DispatchQueue.main.async { MenuPresentation.shared.showPage?(.settings) }

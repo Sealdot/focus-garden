@@ -34,7 +34,7 @@ targetTemplates:
     type: application
     sources:
       - path: App
-        excludes: ["Info.plist", "TodoBoard.swift", "TodoCheck.swift", "GardenTodos.swift"]
+        excludes: ["Info.plist", "Volume", "TodoBoard.swift", "TodoCheck.swift", "GardenTodos.swift"]
       - Shared
       - System/App
       - System/Shared
@@ -69,6 +69,7 @@ targets:
         link: false
     sources:
       - MacStatus/StatusAPI.swift
+      - App/Volume
       - App/GardenTodos.swift
       - App/TodoBoard.swift
       - App/TodoCheck.swift

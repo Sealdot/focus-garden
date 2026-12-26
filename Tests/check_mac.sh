@@ -50,7 +50,7 @@ while IFS= read -r object; do
         *.o) objects+=("$object") ;;
     esac
 done < "$obj/FocusGarden.LinkFileList"
-for test in companion_window menu_render workspace_render task_desk auto_alerts care_signals todo_acceptance todo_import; do
+for test in companion_window menu_render workspace_render task_desk auto_alerts care_signals todo_acceptance todo_import volume_acceptance; do
     xcrun swiftc -parse-as-library -O -target "$arch-apple-macos14.0" \
         -I "$products/Acceptance" "Tests/$test.swift" "${objects[@]}" -o "$run/$test"
 done
@@ -59,7 +59,7 @@ xcrun swiftc -parse-as-library MacStatus/{StatusAPI,LocalActivity,CodexStatusRea
 "$run/auto_alerts" | tee "$run/alerts.log"
 "$run/care_signals" | tee "$run/care.log"
 "$run/task_desk" --library "qa-$(uuidgen)" | tee "$run/desk.log"
-for test in todo_acceptance todo_import; do
+for test in todo_acceptance todo_import volume_acceptance; do
     "$run/$test" --profile "$run/$test-data" --library "qa-$(uuidgen)" | tee "$run/$test.log"
 done
 for stage in seed reopen; do
