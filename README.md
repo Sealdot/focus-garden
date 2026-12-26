@@ -20,6 +20,11 @@
 
 <p align="center">3.9.0 · macOS 14+ · Apple silicon &amp; Intel · English &amp; 简体中文 · Offline focus timer</p>
 
+<p align="center">
+  <a href="Windows/README.md">Windows developer handoff · Windows 开发交接包</a><br>
+  <sub>Source references and test cases only · Windows 版待开发，暂无安装包</sub>
+</p>
+
 ## While AI works · 等 AI 的时候
 
 **Try it offline.** Open the paw menu and choose **Wait for AI**. Write down one thing you want to check when the result arrives. For example, “Can I still find a pending request after closing the bubble?” You can return to that note when you review the work.

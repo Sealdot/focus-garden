@@ -1,0 +1,16 @@
+# Local .NET builds, test runs and IDE state
+[Bb]in/
+[Oo]bj/
+artifacts/
+TestResults/
+.vs/
+*.user
+*.suo
+*.pubxml.user
+# Local test profiles, diagnostic logs and signing material
+.local/
+*.log
+*.pfx
+*.p12
+.env
+.env.local

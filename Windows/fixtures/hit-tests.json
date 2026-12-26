@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "baseline": "v3.9.0",
+  "grid": [125, 72],
+  "roomOffset": [10, 55],
+  "scales": [0.5, 1.6, 2.3, 3],
+  "verticalPaddingEachSide": 5,
+  "frames": {
+    "empty": { "frame": 0, "pose": "waiting", "depth": 0 },
+    "hot": { "frame": 0, "pose": "waiting", "depth": 12 }
+  },
+  "samples": [
+    { "id": "cup", "frame": "empty", "cell": [40, 51], "opaque": true, "cup": true },
+    { "id": "chestnut", "frame": "empty", "cell": [75, 49], "opaque": true, "cup": false },
+    { "id": "handle-hole", "frame": "hot", "cell": [52, 51], "opaque": false, "cup": false },
+    { "id": "label-area", "frame": "hot", "cell": [60, 5], "opaque": false, "cup": false },
+    { "id": "no-steam", "frame": "empty", "cell": [35, 37], "opaque": false, "cup": false },
+    { "id": "visible-steam", "frame": "hot", "cell": [35, 37], "opaque": true, "cup": false }
+  ]
+}
