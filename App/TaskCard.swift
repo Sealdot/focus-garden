@@ -63,7 +63,7 @@ struct WaitProgress: View {
                 }.accessibilityIdentifier("menu.stopWait")
             }.padding(GardenSpace.group).background(Color.moss.opacity(0.09), in: RoundedRectangle(cornerRadius: GardenRadius.control))
             if confirm {
-                Text(tr("结束等待会清除本轮纸条和草稿。专注和 AI 任务照常继续。", "Ending the wait clears its note and draft. Focus and AI tasks continue."))
+                Text(tr("清除等待纸条和「问 Codex」草稿，保留「聊一句」草稿。专注和 AI 任务照常继续。", "Clear the waiting note and Ask Codex draft. Your Chat draft stays. Focus and AI tasks continue."))
                     .fixedSize(horizontal: false, vertical: true).font(.gardenDetail)
                 HStack {
                     Button(tr("继续等", "Keep waiting")) { confirm = false }
@@ -257,7 +257,7 @@ struct TaskCard: View {
         }
         TodoCheck(sourceID: TodoCheck.sourceID(for: round), check: check, identifier: "task.todo")
         field(tr("下次从哪继续？（选填）", "Next step (optional)"), \.next)
-        Text(tr("下一步保存在本机，本轮纸条和草稿将清除。", "Saves the next step locally and clears this note and draft."))
+        Text(tr("下一步保存在本机。清除等待纸条和「问 Codex」草稿，保留「聊一句」草稿。", "Save the next step locally. Clear the waiting note and Ask Codex draft. Your Chat draft stays."))
             .font(.gardenDetail).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
         let resume = round.session != nil && round.session == studio.active?.id && studio.active?.phase == .paused
         if resume {

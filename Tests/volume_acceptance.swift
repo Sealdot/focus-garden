@@ -57,8 +57,9 @@ private final class FixtureOutput: MonitoredOutput {
         precondition(check()?.1?.current == 0.2 && device.level == 0.2)
         device.level = 0.204
         precondition(check(force: true)?.1 == nil && device.level == 0.204)
-        device.level = 0.72
-        precondition(check()?.0.state == .manual && check()?.1 == nil && device.level == 0.72)
+        precondition(settings.showNotice && settings.mode == .smart)
+        device.level = 0.50
+        precondition(check()?.0.state == .manual && check()?.1 == nil && device.level == 0.50)
         app = "example.work"
         precondition(check()?.1?.current == 0.2)
         device.level = 0.12

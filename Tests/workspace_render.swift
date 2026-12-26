@@ -214,6 +214,60 @@ import SwiftUI
         print("PASS native AppKit fields: marked Return and Command-Return, blank capture, Chinese commit and single submit")
     }
 
+    /// Navigate both lazy lists through the real scroll view, including the rows
+    /// that were outside the viewport when the popover first appeared.
+    static func reviewLongLists(_ dir: URL) throws {
+        var clock = ClockSample(wall: 1_800_000_000, uptime: 60, boot: "long-list")
+        let studio = Studio(directory: dir.appendingPathComponent("history"), clock: { clock })
+        studio.networkUp = false
+        guard let item = studio.addTodo("核对提纲") else { throw Failure("No to-do") }
+        for _ in 0..<40 {
+            guard studio.startTodo(item.id, seconds: 60, countUp: false, includeTitle: false)
+            else { throw Failure("Start linked session") }
+            clock.uptime += 61
+            clock.wall += 61
+            guard studio.settleDueSessions() == 1 else { throw Failure("Complete linked session") }
+        }
+        for n in 1...30 {
+            guard studio.addTodo("访谈 \(n)", nextStep: n.isMultiple(of: 2) ? "确认时间" : "") != nil
+            else { throw Failure("Create long list") }
+        }
+        let panel = mounted(MenuContent(page: .todos).frame(width: 348).fixedSize(horizontal: false, vertical: true),
+                            studio: studio, width: 348)
+        defer { panel.close() }
+        let root = panel.contentView!
+        func scrollView(_ view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView { return scroll }
+            for child in view.subviews {
+                if let scroll = scrollView(child) { return scroll }
+            }
+            return nil
+        }
+        func reach(_ id: String, end: Bool) throws {
+            guard let scroll = scrollView(root), let document = scroll.documentView,
+                  document.bounds.height > document.visibleRect.height else { throw Failure("Expected scrollable list") }
+            // Lazy height estimates refine as new rows come into view.
+            for _ in 0..<4 {
+                let bottom = max(0, document.bounds.height - document.visibleRect.height)
+                document.scroll(NSPoint(x: 0, y: end == document.isFlipped ? bottom : 0))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                tick(root)
+            }
+            let row = try button(id, in: panel)
+            guard let frame = row.accessibilityFrame?(), panel.frame.intersects(frame),
+                  !panel.isVisible, !panel.isKeyWindow else { throw Failure("Did not reach \(id)") }
+        }
+        let oldest = "todo.detail." + item.id
+        try reach(oldest, end: true)
+        try press(oldest, in: panel)
+        let sessions = studio.todoSessions(item)
+        guard sessions.count == 40, studio.todoSeconds(item) == 2400, let first = sessions.first,
+              let last = sessions.last else { throw Failure("Missing linked history") }
+        try reach("todo.record." + last.id, end: true)
+        try reach("todo.record." + first.id, end: false)
+        print("PASS scroll to oldest to-do, first and last linked sessions, total across 40 rounds")
+    }
+
     /// Exercise the mounted paw. All edits go to a separate temporary library.
     static func reviewTodos(_ dir: URL, shot: (Host, String) throws -> Void) throws {
         let previousDay = Calendar.current.startOfDay(for: Date()).addingTimeInterval(-14 * 3600)
@@ -544,6 +598,7 @@ import SwiftUI
         try check(!uiEnglish && AppLanguage().choice == .zhHans, "Chinese preference did not persist")
         let taskDesk = TaskDesk.shared
         taskDesk.attach(studio)
+        try reviewLongLists(dir)
         try reviewInput(dir)
         try reviewTodos(dir, shot: shot)
         let entry = menu()
@@ -739,6 +794,13 @@ import SwiftUI
             try shot(panel22, "waiting-unavailable")
             print("PASS blank start and follow-up, invitation draft, 3200 / 3201 UTF-8 bytes, offline retry")
             try check(!guide.canSend && guide.preview != nil && !guide.issue.isEmpty, "No auto-switch on limit")
+            let previousDraft = guide.preview
+            taskDesk.begin(studio)
+            taskDesk.update(\.draft, "仅供这轮等待")
+            taskDesk.finish()
+            guide.open(studio)
+            try check(taskDesk.round == nil && guide.preview == previousDraft && guide.reply == "再说一次" &&
+                      !guide.canSend && mock.sent == ["only edited"], "End wait keeps the separate chat draft")
             guide.revoke(.codex)
             try check(guide.preview == nil && guide.answer.isEmpty && guide.work == nil, "Revoke")
             guide.load("second")

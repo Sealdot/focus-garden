@@ -1,6 +1,11 @@
 #if os(macOS)
 import SwiftUI
 
+extension FocusOutcome {
+    /// Completing one focus session does not check off its linked to-do.
+    var linkedTitle: String { self == .done ? tr("本轮完成", "Round done") : title }
+}
+
 extension Studio {
     var defaultTime: Int { selected.flatMap { effectivePreset(for: $0).seconds } ?? personalPreset.seconds ?? 1500 }
 
@@ -123,7 +128,7 @@ struct OutcomeButtons: View {
                             return true
                         }
                     } label: {
-                        Text(linked != nil && value == .done ? tr("本轮完成", "Round done") : value.title).lineLimit(1).padding(.horizontal, GardenSpace.related).padding(.vertical, GardenSpace.label)
+                        Text(linked == nil ? value.title : value.linkedTitle).lineLimit(1).padding(.horizontal, GardenSpace.related).padding(.vertical, GardenSpace.label)
                             .foregroundStyle(record.outcome == value ? Color.white : Color.primary)
                             .background(record.outcome == value ? Color.moss : Color.secondary.opacity(0.1), in: Capsule())
                     }

@@ -194,7 +194,7 @@ struct TodoBoard: View {
                     tr("当前项目没有待办。", "No open to-dos here."))
                 .font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
         }
-        ForEach(open) { row($0) }
+        if !open.isEmpty { rows(open) }
         if !others.isEmpty {
             section(tr("其他项目", "Other projects"), others, $showOthers, "todo.others")
         }
@@ -213,6 +213,12 @@ struct TodoBoard: View {
             }.frame(minHeight: 28).contentShape(Rectangle())
         }.foregroundStyle(muted).font(.gardenDetail).accessibilityIdentifier(id)
         if expanded.wrappedValue {
+            rows(items)
+        }
+    }
+
+    private func rows(_ items: [GardenTodo]) -> some View {
+        LazyVStack(alignment: .leading, spacing: GardenSpace.group) {
             ForEach(items) { row($0) }
         }
     }
@@ -293,43 +299,50 @@ struct TodoBoard: View {
         HStack {
             Text(tr("专注记录 · ", "Sessions · ") + String(sessions.count)).fontWeight(.medium)
             Spacer()
-            Text(uiDuration(studio.todoSeconds(item))).monospacedDigit().foregroundStyle(muted)
+            Text(uiDuration(sessions.reduce(0) { $0 + $1.invested })).monospacedDigit().foregroundStyle(muted)
         }.accessibilityIdentifier("todo.history")
-        ForEach(sessions) { session in
-            VStack(alignment: .leading, spacing: GardenSpace.label) {
-                HStack {
-                    Text(Date(timeIntervalSince1970: session.started), format: .dateTime.year().month().day().hour().minute())
-                    Spacer(minLength: 2)
-                    if let outcome = session.outcome { Text(outcome.title) }
-                    Text(uiDuration(session.invested)).monospacedDigit()
-                    Button { DesktopCompanion.shared.openRecord(session.id) } label: {
-                        Label(tr("查看本轮手记", "Open session"), systemImage: "arrow.up.right.square")
-                            .labelStyle(.iconOnly).frame(width: 22, height: 22)
-                    }.help(tr("查看本轮手记", "Open session")).accessibilityIdentifier("todo.record." + session.id)
-                }.font(.gardenMeta).foregroundStyle(muted)
-                if !session.task.isEmpty, session.task != item.title {
-                    Text(verbatim: session.task).fontWeight(.medium)
-                }
-                if !session.note.isEmpty { Text(verbatim: session.note) }
-                // The latest update usually doubles as the session note.
-                let entries = session.entries ?? []
-                let more = entries.dropLast(entries.last?.text == session.note ? 1 : 0)
-                if !more.isEmpty {
-                    DisclosureGroup(tr("更多进展 · ", "More updates · ") + String(more.count)) {
-                        ForEach(more) { entry in
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(Date(timeIntervalSince1970: entry.created), format: .dateTime.hour().minute())
-                                    .font(.gardenMeta).foregroundStyle(muted).fixedSize()
-                                Text(verbatim: entry.text).frame(maxWidth: .infinity, alignment: .leading)
-                            }
+        if !sessions.isEmpty {
+            // Keep historical notes out of the initial layout of the small popover.
+            LazyVStack(alignment: .leading, spacing: GardenSpace.group) {
+                ForEach(sessions) { sessionRow($0, for: item) }
+            }
+        }
+    }
+
+    private func sessionRow(_ session: FocusSession, for item: GardenTodo) -> some View {
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
+            HStack {
+                Text(Date(timeIntervalSince1970: session.started), format: .dateTime.year().month().day().hour().minute())
+                Spacer(minLength: 2)
+                if let outcome = session.outcome { Text(outcome.linkedTitle) }
+                Text(uiDuration(session.invested)).monospacedDigit()
+                Button { DesktopCompanion.shared.openRecord(session.id) } label: {
+                    Label(tr("查看本轮手记", "Open session"), systemImage: "arrow.up.right.square")
+                        .labelStyle(.iconOnly).frame(width: 22, height: 22)
+                }.help(tr("查看本轮手记", "Open session")).accessibilityIdentifier("todo.record." + session.id)
+            }.font(.gardenMeta).foregroundStyle(muted)
+            if !session.task.isEmpty, session.task != item.title {
+                Text(verbatim: session.task).fontWeight(.medium)
+            }
+            if !session.note.isEmpty { Text(verbatim: session.note) }
+            // The latest update usually doubles as the session note.
+            let entries = session.entries ?? []
+            let more = entries.dropLast(entries.last?.text == session.note ? 1 : 0)
+            if !more.isEmpty {
+                DisclosureGroup(tr("更多进展 · ", "More updates · ") + String(more.count)) {
+                    ForEach(more) { entry in
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(Date(timeIntervalSince1970: entry.created), format: .dateTime.hour().minute())
+                                .font(.gardenMeta).foregroundStyle(muted).fixedSize()
+                            Text(verbatim: entry.text).frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
-                if let next = session.nextStep, !next.isEmpty {
-                    Text(tr("当时的下一步 · ", "Next step · ") + next).foregroundStyle(muted)
-                }
-            }.font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
-        }
+            }
+            if let next = session.nextStep, !next.isEmpty {
+                Text(tr("当时的下一步 · ", "Next step · ") + next).foregroundStyle(muted)
+            }
+        }.font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
     }
 
     private func edit(_ item: GardenTodo?) {
