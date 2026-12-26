@@ -13,7 +13,7 @@ using static FocusGarden.Windows.Native;
 
 namespace FocusGarden.Windows;
 
-internal enum Sheet { Home, Duration, More, Records, Desktop, Settings, Exit, Shortcut }
+internal enum Sheet { Home, Duration, More, Records, Desktop, Settings, Exit, Shortcut, Reminders, Sources, Watch }
 
 public partial class Card : Window
 {
@@ -135,6 +135,7 @@ public partial class Card : Window
         Watch(ShowPet, () => garden.Change(garden.Prefs with { Hidden = ShowPet.IsChecked != true }));
         Watch(Through, () => garden.Change(garden.Prefs with { Through = Through.IsChecked == true }));
         Watch(Reduce, () => garden.Change(garden.Prefs with { ReducedMotion = Reduce.IsChecked == true }));
+        BindReminders(Watch);
         ResetPosition.Click += (_,_) => garden.Change(garden.Prefs with { Position = null, Hidden = false });
         RestoreClicks.Click += (_,_) => RestoreMouse();
         RecoverPet.Click += (_,_) =>
@@ -164,7 +165,7 @@ public partial class Card : Window
         Quit.Click += (_,_) =>
         {
             var v = garden.Engine.View();
-            if (v.Active is { Paused:false } || garden.NeedsRetry(v) || TaskName.Text.Length != 0)
+            if (v.Active is { Paused:false } || garden.NeedsRetry(v) || Center.WriteFailed || TaskName.Text.Length != 0)
                 Go(Sheet.Exit,Quit);
             else garden.Quit();
         };
@@ -175,7 +176,8 @@ public partial class Card : Window
             if (Page != Sheet.Exit) return;
             if (garden.Engine.View().Active is { Paused:false }) Toggle();
             var v = garden.Engine.View();
-            if (!garden.NeedsRetry(v) && v.Active is not { Paused:false }) garden.Quit();
+            if (!garden.NeedsRetry(v) && !Center.WriteFailed && v.Active is not { Paused:false }) garden.Quit();
+            else if (Center.WriteFailed) Navigate(Sheet.Reminders);
             else HomePage();
         };
     }
@@ -242,7 +244,7 @@ public partial class Card : Window
             Navigate(previous.Page);
             if (previous.ReturnTo.IsVisible && previous.ReturnTo.IsEnabled) previous.ReturnTo.Focus();
         }
-        else if (Page == Sheet.Desktop) HomePage();
+        else if (Page is Sheet.Desktop or Sheet.Reminders) HomePage();
         else Dismiss();
     }
 
@@ -271,6 +273,9 @@ public partial class Card : Window
             Sheet.Duration => Minutes,
             Sheet.Desktop => ShowPet,
             Sheet.Settings => SwitchLanguage,
+            Sheet.Reminders => Sources,
+            Sheet.Sources => CodexEnabled,
+            Sheet.Watch => NotifyOnce,
             Sheet.Exit => CancelQuit,
             Sheet.Shortcut => QuickFocus,
             _ => Back
@@ -289,6 +294,7 @@ public partial class Card : Window
         trail.Clear();
         closedOnTray = 0;
         if (page == Sheet.Shortcut) shortcutSession = garden.Engine.View().Active?.Id;
+        RecentRounds.IsExpanded = false;
         anchor = from;
         hideOnBlur = activate;
         ShowActivated = activate;

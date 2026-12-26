@@ -31,6 +31,12 @@ internal sealed class Garden : IDisposable
     private readonly IClock clock;
     private readonly Tray? tray;
     private readonly Bubble bubble;
+    private Bubble? reminderTip;
+    private Reminder? showing;
+    private int lastUnread;
+    internal ReminderCenter Reminders { get; }
+    internal bool ReminderVisible => reminderTip?.IsVisible == true;
+    internal int ReminderPopups { get; private set; }
     private Card? card;
     private int frame;
     private long petUntil;
@@ -94,6 +100,9 @@ internal sealed class Garden : IDisposable
             };
         }
         bubble = new Bubble(() => Card.Open(Sheet.Home,Companion.Bounds));
+        Reminders = new ReminderCenter(directory,shell);
+        lastUnread = Reminders.Book.Unread;
+        Reminders.Changed += OnReminders;
         Companion.Clicked += target => { if (target == Target.Cup) Peek(); else Pet(); };
         Companion.RightClicked += () => Card.Open(Sheet.Desktop,Companion.Bounds);
         Companion.Moved += position =>
@@ -101,6 +110,7 @@ internal sealed class Garden : IDisposable
             Prefs = Prefs with { Position = position };
             SavePreferences();
             bubble.Dismiss();
+            reminderTip?.Dismiss();
             Refresh();
         };
         Companion.DisplayChange += () => Dispatcher.CurrentDispatcher.BeginInvoke(() =>
@@ -108,6 +118,7 @@ internal sealed class Garden : IDisposable
             if (Quitting) return;
             Companion.Apply(Prefs);
             bubble.Dismiss();
+            reminderTip?.Dismiss();
             Refresh();
         });
         animation.Tick += (_,_) =>
@@ -178,6 +189,45 @@ internal sealed class Garden : IDisposable
 
     private string Caption(Snapshot v) => Label(v) + (v.Remaining is int s ? " · " + Duration(s) : "");
 
+    internal string TrayCaption(Snapshot v)
+    {
+        int count = Reminders.Book.Unread;
+        return L("时景","Focus Garden") + " · " + Caption(v) +
+            (count == 0 ? "" : L($" · {count} 条任务提醒",$" · {count} task alerts"));
+    }
+
+    private void OnReminders(Reminder? alert)
+    {
+        if (Quitting) return;
+        int unread = Reminders.Book.Unread;
+        if (lastUnread != unread)
+        {
+            var view = Engine.View();
+            tray?.Update(TrayCaption(view),view);
+        }
+        if (card?.IsVisible == true && (lastUnread != unread ||
+            card.Page is Sheet.Reminders or Sheet.Sources or Sheet.Watch)) card.Refresh(Engine.View());
+        lastUnread = unread;
+        if (showing != null && !Array.Exists(Reminders.Book.Rows,r => r.Unread && r.Signal == showing.Signal))
+        {
+            reminderTip?.Dismiss();
+            showing = null;
+        }
+        if (alert == null || Prefs.Hidden || Prefs.Through || bubble.IsVisible || card?.IsVisible == true) return;
+        if (ReminderVisible && showing != null && showing.Priority <= alert.Priority) return;
+        var message = alert.Signal.Phase switch
+        {
+            TurnPhase.Waiting => L("有任务等你确认","A task needs your input"),
+            TurnPhase.Failed => L("有任务失败了","A task failed"),
+            TurnPhase.Interrupted => L("有任务中断了","A task was interrupted"),
+            _ => L("有任务完成了","A task finished")
+        };
+        reminderTip ??= new Bubble(() => Card.Open(Sheet.Reminders,Companion.Bounds)) { Title="时景 · Task alerts" };
+        showing = alert;
+        reminderTip.Say(message,Companion.Bounds,5);
+        ReminderPopups++;
+    }
+
     private void Paint(Snapshot v)
     {
         var pose = Environment.TickCount64 < petUntil && v.Pose != Pose.Due ? Pose.Pet : v.Pose;
@@ -198,7 +248,7 @@ internal sealed class Garden : IDisposable
         if (NeedsRetry(v) && !wasFailed) Say(prefsFailed ? L("设置未保存","Settings not saved") : Label(v),6);
         wasFailed = NeedsRetry(v);
         Paint(v);
-        tray?.Update(L("时景","Focus Garden") + " · " + Caption(v),v);
+        tray?.Update(TrayCaption(v),v);
         if (card?.IsVisible == true) card.Refresh(v);
         animation.IsEnabled = !Prefs.Hidden && !Prefs.ReducedMotion;
         timer.IsEnabled = (v.Active != null && !v.Active.Paused && !(v.Pose == Pose.Due && v.SaveFailed))
@@ -207,6 +257,7 @@ internal sealed class Garden : IDisposable
 
     private void Say(string text,int seconds)
     {
+        reminderTip?.Dismiss();
         if (!Prefs.Hidden && !Prefs.Through) bubble.Say(text,Companion.Bounds,seconds);
     }
 
@@ -236,6 +287,7 @@ internal sealed class Garden : IDisposable
         Prefs = next;
         SavePreferences();
         bubble.Dismiss();
+        reminderTip?.Dismiss();
         Companion.Apply(Prefs);
         Refresh();
     }
@@ -251,6 +303,7 @@ internal sealed class Garden : IDisposable
         Quitting = true;
         animation.Stop();
         timer.Stop();
+        Reminders.Dispose();
         Engine.Tick(true);
         tray?.Dispose();
         Companion.Dispose();

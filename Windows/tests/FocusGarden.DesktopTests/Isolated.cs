@@ -108,10 +108,12 @@ internal static partial class Isolated
             if (role == "typing") return RunTyping(args[4]);
             if (role == "package") return RunPackage(args[4]);
             if (role == "upgrade") return RunUpgrade(args[4],args[5]);
+            if (role == "codex") return ProbeCodex();
+            if (role == "alert-package") return CheckAlertPackage(args[4]);
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var data = Path.Combine(folder,role+"-data");
             if (role == "recovery") SeedRecovery(data);
-            using var garden = new Garden(data,false,role == "ui" ? demo : null);
+            using var garden = new Garden(data,false,role is "ui" or "reminders" ? demo : null);
             app.DispatcherUnhandledException += (_,e) =>
             {
                 Log(e.Exception.ToString());
@@ -119,6 +121,7 @@ internal static partial class Isolated
                 app.Shutdown(1);
             };
             if (role == "ui") app.Dispatcher.BeginInvoke(() => RunUi(garden));
+            else if (role == "reminders") app.Dispatcher.BeginInvoke(() => CheckReminders(garden,data));
             else if (role == "recovery") app.Dispatcher.BeginInvoke(() => CheckRecovery(garden,data));
             else Sample(garden);
             return app.Run();

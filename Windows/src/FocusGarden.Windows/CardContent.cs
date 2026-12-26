@@ -64,6 +64,9 @@ public partial class Card
                 Sheet.Desktop => L("栗子和桌面","Chestnut & desktop"),
                 Sheet.Records => L("我的记录","My sessions"),
                 Sheet.Settings => L("设置","Settings"),
+                Sheet.Reminders => L("任务提醒","Task alerts"),
+                Sheet.Sources => L("提醒来源","Sources"),
+                Sheet.Watch => L("这一轮","This turn"),
                 Sheet.Exit => L("退出时景？","Quit Focus Garden?"),
                 _ => ""
             };
@@ -123,8 +126,7 @@ public partial class Card
                 Today.Text = L($"今天已专注 {today} 分钟",$"{today} min focused today");
                 Today.ToolTip = L("统计今天已保存的有效专注时间","Saved focus time for today");
             }
-            More.Content = L("更多  ›","More  ›");
-            Label(More,L("更多","More"));
+            ShowReminders();
 
             if (Page == Sheet.Duration)
             {
@@ -159,7 +161,7 @@ public partial class Card
             Quit.Content = L("退出时景","Quit Focus Garden");
 
             bool running = s is { Paused:false } && !due;
-            bool risk = garden.NeedsRetry(v) || TaskName.Text.Length > 0;
+            bool risk = garden.NeedsRetry(v) || Center.WriteFailed || TaskName.Text.Length > 0;
             ExitText.Text = running ? L("退出后仍会计时。也可以先暂停，下次再继续。",
                 "The timer keeps running after you quit. Pause first to resume later.") :
                 L("确定现在退出时景吗？","Quit Focus Garden now?");

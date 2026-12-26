@@ -1,5 +1,5 @@
 param(
-    [string] $Output = (Join-Path $PSScriptRoot 'artifacts\trial-1.4.0')
+    [string] $Output = (Join-Path $PSScriptRoot 'artifacts\trial-1.5.0')
 )
 $ErrorActionPreference = 'Stop'
 $Output = [IO.Path]::GetFullPath($Output)
