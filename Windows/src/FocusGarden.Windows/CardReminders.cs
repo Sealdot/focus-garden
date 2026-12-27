@@ -17,6 +17,8 @@ public partial class Card
 
     private void BindReminders(Action<CheckBox,Action> watch)
     {
+        BindNotices();
+        watch(QuotaEnabled, () => Center.Change(Center.Book.WithQuota(QuotaEnabled.IsChecked == true)));
         ReminderLink.Click += (_,_) => { RecentRounds.IsExpanded=false; Go(Sheet.Reminders,ReminderLink); };
         Sources.Click += (_,_) => Go(Sheet.Sources,Sources);
         watch(EveryRound, () => Center.Change(Center.Book.Mode(EveryRound.IsChecked == true)));
@@ -61,18 +63,21 @@ public partial class Card
         More.Content = more+"  ›";
         Label(More,more);
         ReminderLink.Content = L("任务提醒","Task alerts")+count;
+        ShowNotices();
         ReminderPage.Visibility = ShowIf(Page == Sheet.Reminders);
         SourcePage.Visibility = ShowIf(Page == Sheet.Sources);
         WatchPage.Visibility = ShowIf(Page == Sheet.Watch);
-        bool config = Page is Sheet.Reminders or Sheet.Sources or Sheet.Watch;
+        bool config = Page is Sheet.Reminders or Sheet.Sources or Sheet.Watch or Sheet.Notice;
         ReminderWarnings.Visibility = ShowIf(config && (Center.Unreadable || Center.WriteFailed));
         if (!config) return;
         ReminderWarning.Text = Center.Unreadable ? L("无法读取提醒，已停止检查并保留原文件。","Cannot read alerts. Polling stopped. The file was preserved.")
             : L("更改未保存。退出前请检查写入权限并重试。","Changes not saved. Check write access before quitting.");
         RetryReminders.Content = Center.Unreadable ? L("重新读取提醒","Reload alerts") : L("再存一次","Save again");
-        EveryRound.IsEnabled = CodexEnabled.IsEnabled = ScriptEnabled.IsEnabled = !Center.Unreadable;
+        EveryRound.IsEnabled = CodexEnabled.IsEnabled = QuotaEnabled.IsEnabled = ScriptEnabled.IsEnabled = !Center.Unreadable;
         EveryRound.IsChecked = book.Every;
         CodexEnabled.IsChecked = book.Codex;
+        QuotaEnabled.IsChecked = book.Quota;
+        if (Page == Sheet.Notice) return;
         ScriptEnabled.IsChecked = book.Script;
         if (Page == Sheet.Watch)
         {
@@ -90,6 +95,8 @@ public partial class Card
         }
         string warning = (Center.CodexUnavailable ? L("暂时无法读取 Codex 轮次。请检查本机版本和来源。","Codex turns unavailable. Check the local app and source.") : "") +
             (Center.ScriptUnavailable ? L(" 无法读取本机脚本状态。"," Script status unavailable.") : "");
+        if (book.Quota && Center.QuotaUnavailable)
+            warning += L(" 暂时读不到 Codex 额度，请检查本机 Codex 版本、登录状态和网络。"," Codex limits unavailable. Check the local app, sign-in and network.");
         SignalWarning.Text = SourceHealth.Text = warning.Trim();
         SignalWarning.Visibility = SourceHealth.Visibility = ShowIf(warning.Length != 0);
         if (Page == Sheet.Sources)
@@ -99,6 +106,9 @@ public partial class Card
             CodexEnabled.Content = L("本机 Codex","Local Codex");
             CodexHint.Text = L("在后台启动本机 Codex 查询近期轮次的编号、时间和状态。时景不请求消息、标题或密钥。此接口不提供待确认信号。",
                 "Starts local Codex in the background for recent turn IDs, times and status. No messages, titles or keys requested. Approval signals are unavailable.");
+            QuotaEnabled.Content = L("Codex 额度提醒","Codex limit alerts");
+            QuotaHint.Text = L("单独开启。由本机 Codex 使用已有登录，每 5 分钟联网查询额度。剩余 15%、用尽和确认重置时提醒。关闭后清除此项。",
+                "Separate opt-in. Local Codex uses its own sign-in to check online every 5 min. Alerts at 15% or less, at zero and on reset. Turning off clears these alerts.");
             ScriptEnabled.Content = L("本机脚本","Local scripts");
             ScriptHint.Text = L("只识别 Data/TaskSignals 里的状态文件名，支持待确认。接入示例见包内 README.txt。",
                 "Uses status filenames in Data/TaskSignals, including pending input. See README.txt for an example.");
@@ -122,14 +132,23 @@ public partial class Card
             (false,true) => SourceName(TaskSource.Script),
             _ => L("尚未开启来源","No sources enabled")
         };
+        if (book.Quota)
+            SourceSummary.Text = (book.Codex || book.Script ? SourceSummary.Text+" · " : "") +
+                L("Codex 额度","Codex limits");
+        ShowBalances();
         InboxBlock.Visibility = ShowIf(n > 0);
-        ReadAll.Content = L("全部已读","Mark all read");
+        bool guarded = book.Notices.Any(note => note.Protected);
+        ReadAll.Content = guarded ? L("其余标为已读","Read others") : L("全部已读","Mark all read");
+        ReadAll.Visibility = ShowIf(book.Notices.Any(note => !note.Protected));
         InboxTitle.Text = L($"待查看 · {n}",$"Unread · {n}");
         InboxList.Children.Clear();
-        foreach (var row in book.Inbox)
+        foreach (var note in book.Notices)
         {
-            var button = Tile(row,PhaseName(row.Signal.Phase),L("标为已读","Mark read"));
-            button.Click += (_,_) => Center.Change(Center.Book.Read(row.Signal.Id));
+            var button = note.Task is { } row ? Tile(row,PhaseName(row.Signal.Phase),L("看详情","Details"))
+                : LimitButton(note);
+            if (note.Task is { } task)
+                AutomationProperties.SetAutomationId(button,"Notice"+task.Signal.Id.Turn.ToString("N"));
+            button.Click += (_,_) => ViewNotice(note,button);
             InboxList.Children.Add(button);
         }
 

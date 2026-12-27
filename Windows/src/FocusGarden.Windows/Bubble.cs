@@ -2,7 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
-using System.Windows.Media;
+using System.Windows.Automation;
 using System.Windows.Threading;
 using Drawing = System.Drawing;
 using Screen = System.Windows.Forms.Screen;
@@ -10,32 +10,20 @@ using static FocusGarden.Windows.Native;
 
 namespace FocusGarden.Windows;
 
-internal sealed class Bubble : Window
+internal sealed partial class Bubble : Window
 {
-    private readonly TextBlock caption = new()
-    {
-        Foreground = Brushes.White, FontSize = 13, FontWeight = FontWeights.SemiBold,
-        TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap
-    };
     private readonly DispatcherTimer timer = new();
     private readonly nint handle;
 
-    internal Bubble(Action open)
+    internal Bubble(Action open,Action? close = null)
     {
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
-        ShowInTaskbar = ShowActivated = Focusable = false;
-        Topmost = true;
-        SizeToContent = SizeToContent.WidthAndHeight;
-        FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI");
-        Content = new Border
+        InitializeComponent();
+        OpenAlert.Click += (_,_) => { Dismiss(); open(); };
+        if (close != null)
         {
-            Background = new SolidColorBrush(Color.FromRgb(50,85,72)), CornerRadius = new(13),
-            Padding = new Thickness(15,7,15,8), Child = caption, MaxWidth = 265
-        };
-        MouseLeftButtonUp += (_,_) => { Dismiss(); open(); };
+            CloseAlert.Visibility = Visibility.Visible;
+            CloseAlert.Click += (_,_) => { Dismiss(); close(); };
+        }
         handle = new WindowInteropHelper(this).EnsureHandle();
         SetWindowLong(handle, ExStyle, GetWindowLong(handle,ExStyle) | NoActivate | ToolWindow);
         HwndSource.FromHwnd(handle)!.AddHook(NonActivating);
@@ -49,10 +37,21 @@ internal sealed class Bubble : Window
         return 3;
     }
 
-    internal void Say(string text, Drawing.Rectangle pet, int seconds)
+    internal void UpdateText(string text)
+    {
+        Caption.Text = text;
+        AutomationProperties.SetName(OpenAlert,text);
+    }
+
+    internal void Say(string text, Drawing.Rectangle pet, int seconds,string? closeLabel = null)
     {
         timer.Stop();
-        caption.Text = text;
+        UpdateText(text);
+        if (closeLabel != null)
+        {
+            AutomationProperties.SetName(CloseAlert,closeLabel);
+            CloseAlert.ToolTip = closeLabel;
+        }
         var screen = Screen.FromRectangle(pet);
         var area = screen.WorkingArea;
         double dpi = Dpi(screen);

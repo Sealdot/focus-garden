@@ -25,7 +25,7 @@ internal static partial class Isolated
             Click(c.ReminderLink);
         }
         Open();
-        Check(!center.Book.Codex && !center.Book.Script && !File.Exists(file),"both sources off until chosen");
+        Check(!center.Book.Codex && !center.Book.Script && !center.Book.Quota && !File.Exists(file),"all sources off until chosen");
         Capture(c,"alerts-off");
         Click(c.Sources);
         Capture(c,"sources-zh");
@@ -84,7 +84,17 @@ internal static partial class Isolated
         Check(center.Book.Unread == 4 && center.Book.Rows.Any(r => r.Signal == ordinary && !r.Unread),
             "important mode moves ordinary unread to recent");
         Click(c.ReadAll);
-        Check(!garden.ReminderVisible && center.Book.Unread == 0,"read clears alert");
+        Check(!garden.ReminderVisible && center.Book.Unread == 2 && center.Book.Notices.All(n => n.Protected),
+            "batch read keeps input and check");
+        for (int i=0;i<2;i++)
+        {
+            Click((Button)c.InboxList.Children[0]);
+            Check(c.Page == Sheet.Notice && c.ReviewNotice.IsVisible && center.Book.Unread == 2-i,
+                "opening a protected detail does not dismiss it");
+            Click(c.ReviewNotice);
+        }
+        Check(center.Book.Unread == 0 && center.Book.Open.Any(r => r.Signal == approval),
+            "explicit read leaves pending request in source");
         c.Dismiss();
         using (var reopened = new ReminderCenter(data,false))
         {

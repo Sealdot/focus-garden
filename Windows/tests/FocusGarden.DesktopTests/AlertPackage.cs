@@ -71,6 +71,8 @@ internal static partial class Isolated
             Check(!File.Exists(file) && !Directory.Exists(markers) && !File.Exists(Path.Combine(home,"state_5.sqlite")),
                 "opening task alerts alone starts no reader");
             Click("Sources");
+            Check(((TogglePattern)FindControl(card,"QuotaEnabled").GetCurrentPattern(TogglePattern.Pattern))
+                .Current.ToggleState == ToggleState.Off,"quota starts off in extracted app");
             Toggle("ScriptEnabled");
             Until(() => Directory.Exists(markers) && Book().Script,"local script opt-in");
             Toggle("CodexEnabled");
@@ -92,12 +94,22 @@ internal static partial class Isolated
             Until(() => Book().Unread == 1 && IsWindowVisible(FindOwned(trial.Id,"时景 · Task alerts")),
                 "chosen Codex completion shows a single bubble",35);
             Check(Book().Inbox.Single().Signal.Id.Turn == turn && !IsWindowVisible(card),"same watched turn without card");
+            Press(FindOwned(trial.Id,"时景 · Task alerts"),"CloseAlert");
+            Check(Book().Unread == 1 && !IsWindowVisible(card),"closing checklist bubble keeps review pending");
             Signal("failed"); Signal("waiting"); Signal("interrupted");
             Until(() => Book().Unread == 4,"three important results plus requested completion",35);
             Check(Book().Inbox.First().Signal.Phase == TurnPhase.Waiting,"pending input first");
             Open(trial.Id);
+            Click("HomeTask");
+            Check(Book().Unread==4,"approval detail keeps unread");
+            Click("ReviewNotice");
+            Until(() => Book().Unread==3 && Book().Open.Any(r => r.Signal.Phase == TurnPhase.Waiting),
+                "manual read does not approve");
             Click("More"); Click("ReminderLink"); Click("ReadAll");
-            Until(() => Book().Unread==0,"read all");
+            Until(() => Book().Unread==1 && Book().Inbox.Single().Check=="核对图例","preserve checklist");
+            Click("Notice"+turn.ToString("N"));
+            Click("ReviewNotice");
+            Until(() => Book().Unread==0,"review checklist");
             Click("Back"); Click("Back"); QuitFromHome(card);
             Check(trial.WaitForExit(6000),"candidate quit");
         }
@@ -110,6 +122,30 @@ internal static partial class Isolated
             Check(Book().Unread==0 && FindOwned(resumed.Id,"时景 · Task alerts")==0 &&
                 Book().Rows.Length == 16,"no replays on renewed polls");
             Open(resumed.Id);
+            Click("More"); Click("ReminderLink");
+            Toggle("EveryRound");
+            Click("Back"); Click("Back"); Click("CloseCard");
+            Signal("completed");
+            nint bubble = 0;
+            Until(() => Book().Unread==1 && IsWindowVisible(bubble=FindOwned(resumed.Id,"时景 · Task alerts")),
+                "routine alert in all mode",35);
+            Press(bubble,"CloseAlert");
+            Until(() => Book().Unread==0 && !IsWindowVisible(bubble) && !IsWindowVisible(card),
+                "bubble close persists read without opening");
+            Signal("completed"); Signal("completed");
+            Until(() => Book().Unread==2 && IsWindowVisible(bubble),"two completions one bubble",35);
+            Until(() => !IsWindowVisible(bubble),"bubble timeout",10);
+            Check(Book().Unread==2,"timeout preserves both");
+            Open(resumed.Id);
+            FindControl(card,"HomeTask");
+            Thread.Sleep(300);
+            Click("CloseCard");
+            Until(() => Book().Unread==1,"home hide reads only one displayed task");
+            Open(resumed.Id);
+            Click("HomeTask");
+            Until(() => Book().Unread==0 && FindControl(card,"NoticeHeading").Current.Name.Contains("完成"),
+                "detail remains after automatic read");
+            Click("Back");
             Click("More"); Click("ReminderLink"); Click("Sources");
             Toggle("CodexEnabled"); Toggle("ScriptEnabled");
             Until(() => !Book().Codex && !Book().Script,"turn off both sources");

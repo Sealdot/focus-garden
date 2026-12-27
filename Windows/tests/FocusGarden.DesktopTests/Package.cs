@@ -140,6 +140,8 @@ internal static partial class Isolated
         }
         ValuePattern Field(nint card,string id) =>
             (ValuePattern)FindControl(card,id).GetCurrentPattern(ValuePattern.Pattern);
+        var version = FileVersionInfo.GetVersionInfo(oldExe);
+        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart==5;
         using (var old = Spawn(desktop,oldExe,"",oldPath))
         {
             try
@@ -153,6 +155,13 @@ internal static partial class Isolated
                 Press(card,"Start");
                 Field(card,"Note").SetValue("检查配色");
                 Press(card,"Pause");
+                if (legacyAlerts)
+                {
+                    Press(card,"More"); Press(card,"ReminderLink");
+                    ((TogglePattern)FindControl(card,"EveryRound").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+                    Until(() => File.Exists(Path.Combine(source,"reminders.json")),"1.5 writes reminder choices");
+                    Press(card,"Back"); Press(card,"Back");
+                }
                 if (hasHub) QuitFromHome(card); else Press(card,"Quit");
                 Check(old.WaitForExit(5000),"legacy trial exited");
             }
@@ -163,14 +172,24 @@ internal static partial class Isolated
         Directory.CreateDirectory(target);
         foreach (string name in new[] { "focus.json","desktop.json" })
             File.Copy(Path.Combine(source,name),Path.Combine(target,name));
+        string reminderFile = Path.Combine(target,"reminders.json");
+        if (legacyAlerts) File.Copy(Path.Combine(source,"reminders.json"),reminderFile);
         using var current = Spawn(desktop,newExe,"",newPath);
         try
         {
             nint card = Open(current);
             Check(FindControl(card,"Pause").Current.Name == "Resume" &&
                 Field(card,"Note").Current.Value == "检查配色","paused state, language and note restored");
-            Check(!File.Exists(Path.Combine(target,"reminders.json")) &&
-                !Directory.Exists(Path.Combine(target,"TaskSignals")),"legacy data never enables new sources");
+            var alerts = ReminderBook.Load(reminderFile);
+            Check(alerts.Every == legacyAlerts && !alerts.Quota && !alerts.Codex && !alerts.Script &&
+                !Directory.Exists(Path.Combine(target,"TaskSignals")),"legacy choices restored without new sources");
+            if (legacyAlerts)
+            {
+                Press(card,"More"); Press(card,"ReminderLink"); Press(card,"Sources");
+                Check(((TogglePattern)FindControl(card,"QuotaEnabled").GetCurrentPattern(TogglePattern.Pattern))
+                    .Current.ToggleState==ToggleState.Off,"1.5 migration keeps quota off");
+                Press(card,"Back"); Press(card,"Back"); Press(card,"Back");
+            }
             Press(card,"End");
             Press(card,"ConfirmEnd");
             QuitFromHome(card);

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace FocusGarden.Core;
 
@@ -19,6 +20,7 @@ public sealed record TurnSignal(RoundId Id, TurnPhase Phase, long Started, long 
 
 public sealed record Reminder(TurnSignal Signal, bool Watch = false, string Check = "", bool Unread = false)
 {
+    public bool Protected => Check.Length > 0 || Signal.Phase == TurnPhase.Waiting;
     public bool Requested => Watch || Check.Length > 0;
     public bool Ordinary => Signal.Phase == TurnPhase.Completed && !Requested;
     public int Priority => Signal.Phase switch
@@ -33,16 +35,19 @@ public sealed record ReminderChange(ReminderBook Book, Reminder? Alert = null);
 
 /// One immutable row per source, session and turn. Times are UTC milliseconds.
 /// A terminal result is absorbing, even if another poll delivers an older status.
-public sealed record ReminderBook(Reminder[] Rows, bool Every = false, bool Codex = false, bool Script = false,
-    long CodexFloor = 0, long ScriptFloor = 0)
+public sealed partial record ReminderBook(Reminder[] Rows, bool Every = false, bool Codex = false, bool Script = false,
+    long CodexFloor = 0, long ScriptFloor = 0, bool Quota = false, Allowance[]? Limits = null)
 {
     public static ReminderBook Empty => new([]);
     public bool Enabled(TaskSource source) => source == TaskSource.Codex ? Codex : Script;
-    public int Unread => Rows.Count(r => r.Unread);
+    public int Unread => Rows.Count(r => r.Unread) + (Limits?.Count(q => q.Unread) ?? 0);
+    [JsonIgnore]
     public IEnumerable<Reminder> Inbox => Rows.Where(r => r.Unread)
         .OrderBy(r => r.Priority).ThenByDescending(r => r.Signal.Changed);
+    [JsonIgnore]
     public IEnumerable<Reminder> Open => Rows.Where(r => !r.Signal.Finished && Enabled(r.Signal.Id.Source))
         .OrderBy(r => r.Priority).ThenByDescending(r => r.Signal.Changed);
+    [JsonIgnore]
     public IEnumerable<IGrouping<(TaskSource Source, Guid Session),Reminder>> Recent =>
         Rows.Where(r => r.Signal.Finished).OrderByDescending(r => r.Signal.Changed).Take(30)
             .GroupBy(r => (r.Signal.Id.Source,r.Signal.Id.Session));
@@ -53,6 +58,10 @@ public sealed record ReminderBook(Reminder[] Rows, bool Every = false, bool Code
         if (book.Rows == null || book.Rows.Any(r => r?.Signal is not { Valid:true } || r.Check == null ||
             r.Check.Length > 160) || book.Rows.Select(r => r.Signal.Id).Distinct().Count() != book.Rows.Length)
             throw new JsonException("Invalid task reminders");
+        if (book.Limits is { } limits && (!book.Quota || limits.Length > 2 || limits.Any(q => q is not { Valid:true }) ||
+            limits.DistinctBy(q => q.Window.Key).Count() != limits.Length ||
+            limits.Where(q => q.Unread).Select(q => q.Id).Distinct().Count() != limits.Count(q => q.Unread)))
+            throw new JsonException("Invalid saved quota");
         return book;
     }
 
@@ -72,7 +81,9 @@ public sealed record ReminderBook(Reminder[] Rows, bool Every = false, bool Code
 
     public ReminderBook Read(RoundId? id = null) => this with
     {
-        Rows = Rows.Select(r => r.Unread && (id == null || r.Signal.Id == id) ? r with { Unread=false } : r).ToArray()
+        Rows = Rows.Select(r => r.Unread && (id == null ? !r.Protected : r.Signal.Id == id)
+            ? r with { Unread=false } : r).ToArray(),
+        Limits = id != null ? Limits : Limits?.Select(q => q with { Unread=false }).ToArray()
     };
 
     public ReminderBook Subscribe(RoundId id, bool watch, string check)

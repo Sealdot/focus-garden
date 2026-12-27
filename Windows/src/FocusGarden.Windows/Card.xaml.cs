@@ -13,7 +13,7 @@ using static FocusGarden.Windows.Native;
 
 namespace FocusGarden.Windows;
 
-internal enum Sheet { Home, Duration, More, Records, Desktop, Settings, Exit, Shortcut, Reminders, Sources, Watch }
+internal enum Sheet { Home, Duration, More, Records, Desktop, Settings, Exit, Shortcut, Reminders, Sources, Watch, Notice }
 
 public partial class Card : Window
 {
@@ -49,6 +49,8 @@ public partial class Card : Window
             {
                 closedShortcut = IsShortcut;
                 closedOnTray = Environment.TickCount64;
+                Dismiss(!closedShortcut);
+                return;
             }
             Dismiss();
         };
@@ -64,7 +66,7 @@ public partial class Card : Window
             }
         };
         Back.Click += (_,_) => GoBack();
-        CloseCard.Click += (_,_) => Dismiss();
+        CloseCard.Click += (_,_) => Dismiss(true);
         More.Click += (_,_) => Go(Sheet.More,More);
         Records.Click += (_,_) => Go(Sheet.Records,Records);
         Desktop.Click += (_,_) => Go(Sheet.Desktop,Desktop);
@@ -244,12 +246,13 @@ public partial class Card : Window
             Navigate(previous.Page);
             if (previous.ReturnTo.IsVisible && previous.ReturnTo.IsEnabled) previous.ReturnTo.Focus();
         }
-        else if (Page is Sheet.Desktop or Sheet.Reminders) HomePage();
-        else Dismiss();
+        else if (Page is Sheet.Desktop or Sheet.Reminders or Sheet.Notice) HomePage();
+        else Dismiss(true);
     }
 
     private void Navigate(Sheet page)
     {
+        ResetExposure();
         Page = page;
         confirming = false;
         Scroller.ScrollToHome();
@@ -291,6 +294,7 @@ public partial class Card : Window
             closedOnTray = 0;
             return;
         }
+        garden.HideReminder();
         trail.Clear();
         closedOnTray = 0;
         if (page == Sheet.Shortcut) shortcutSession = garden.Engine.View().Active?.Id;
@@ -311,11 +315,15 @@ public partial class Card : Window
         }
     }
 
-    internal void Dismiss()
+    internal void Dismiss(bool deliberate = false)
     {
+        var before = Center.Book;
+        var next = deliberate && IsVisible && Page == Sheet.Home ? before.ReadVisible(exposed) : before;
+        ResetExposure();
         trail.Clear();
         confirming = false;
         Hide();
+        if (next != before) Center.Change(next);
     }
 
     private void Place()
