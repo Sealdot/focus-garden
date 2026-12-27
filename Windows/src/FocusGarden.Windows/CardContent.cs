@@ -66,6 +66,7 @@ public partial class Card
                 Sheet.Settings => L("设置","Settings"),
                 Sheet.Reminders => L("任务提醒","Task alerts"),
                 Sheet.Sources => L("提醒来源","Sources"),
+                Sheet.Notice => L("提醒详情","Alert details"),
                 Sheet.Watch => L("这一轮","This turn"),
                 Sheet.Exit => L("退出时景？","Quit Focus Garden?"),
                 _ => ""

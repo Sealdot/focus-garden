@@ -113,7 +113,7 @@ internal static partial class Isolated
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var data = Path.Combine(folder,role+"-data");
             if (role == "recovery") SeedRecovery(data);
-            using var garden = new Garden(data,false,role is "ui" or "reminders" ? demo : null);
+            using var garden = new Garden(data,false,role is "ui" or "reminders" or "sync" ? demo : null);
             app.DispatcherUnhandledException += (_,e) =>
             {
                 Log(e.Exception.ToString());
@@ -121,6 +121,7 @@ internal static partial class Isolated
                 app.Shutdown(1);
             };
             if (role == "ui") app.Dispatcher.BeginInvoke(() => RunUi(garden));
+            else if (role == "sync") app.Dispatcher.BeginInvoke(() => CheckAlertSync(garden,data));
             else if (role == "reminders") app.Dispatcher.BeginInvoke(() => CheckReminders(garden,data));
             else if (role == "recovery") app.Dispatcher.BeginInvoke(() => CheckRecovery(garden,data));
             else Sample(garden);

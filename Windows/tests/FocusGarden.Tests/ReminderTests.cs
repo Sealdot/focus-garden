@@ -82,7 +82,7 @@ public class ReminderTests
         Assert.DoesNotContain(quiet.Inbox,r => r.Ordinary);
         Assert.Contains(quiet.Recent.SelectMany(g => g),r => r.Ordinary);
         Assert.Null(quiet.Mode(true).Apply(changes,Now).Alert);
-        Assert.Equal(0,quiet.Read().Apply(changes,Now).Book.Unread);
+        Assert.Equal(Waiting,Assert.Single(quiet.Read().Apply(changes,Now).Book.Inbox).Signal.Phase);
     }
 
     [Fact]
@@ -115,7 +115,10 @@ public class ReminderTests
             Assert.Null(restored.Apply([issue,Signal(Failed,1)],Now+10).Alert);
             var result = restored.Apply([pending with { Phase=Completed, Changed=Now+30 }],Now+10);
             Assert.Equal("验收",result.Alert!.Check);
-            AtomicFile.Write(file,result.Book.Read());
+            var guarded = result.Book.Read();
+            var check = Assert.Single(guarded.Notices);
+            Assert.Equal("验收",check.Task!.Check);
+            AtomicFile.Write(file,guarded.MarkRead(check,true));
             Assert.Equal(0,ReminderBook.Load(file).Unread);
         }
         finally { root.Delete(true); }

@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Windows;
@@ -32,7 +33,9 @@ internal sealed class Garden : IDisposable
     private readonly Tray? tray;
     private readonly Bubble bubble;
     private Bubble? reminderTip;
-    private Reminder? showing;
+    private Notice? showing;
+    internal Bubble? TaskBubble => reminderTip;
+    internal void HideReminder() => reminderTip?.Dismiss();
     private int lastUnread;
     internal ReminderCenter Reminders { get; }
     internal bool ReminderVisible => reminderTip?.IsVisible == true;
@@ -95,7 +98,7 @@ internal sealed class Garden : IDisposable
             tray = new Tray(Companion);
             tray.Selected += shortcut =>
             {
-                if (card?.IsVisible == true && card.IsShortcut == shortcut) card.Dismiss();
+                if (card?.IsVisible == true && card.IsShortcut == shortcut) card.Dismiss(true);
                 else Card.Open(shortcut ? Sheet.Shortcut : Sheet.Home,TrayBounds());
             };
         }
@@ -196,35 +199,74 @@ internal sealed class Garden : IDisposable
             (count == 0 ? "" : L($" · {count} 条任务提醒",$" · {count} task alerts"));
     }
 
-    private void OnReminders(Reminder? alert)
+    internal string NoticeText(Notice note)
+    {
+        if (note.Limit is { } limit)
+        {
+            string name = WindowName(limit.Window);
+            return limit.Kind switch
+            {
+                AllowanceKind.Reset => L($"Codex · {name}额度已重置",$"Codex · {name} limit reset"),
+                AllowanceKind.Empty => L($"Codex · {name}额度已用尽",$"Codex · {name} limit reached"),
+                _ => L($"Codex · {name}额度剩余 {limit.Window.Left}%",$"Codex · {name} · {limit.Window.Left}% left")
+            };
+        }
+        var task = note.Task!;
+        string source = task.Signal.Id.Source == TaskSource.Codex ? "Codex" : L("本机脚本","Local script");
+        return source+" · "+(task.Signal.Phase switch
+        {
+            TurnPhase.Waiting => L("有任务等你确认","Needs your input"),
+            TurnPhase.Failed => L("有任务失败了","Task failed"),
+            TurnPhase.Interrupted => L("有任务中断了","Task interrupted"),
+            _ when task.Check.Length > 0 => L("已完成，待验收","Ready to review"),
+            _ => L("有任务完成了","Task completed")
+        });
+    }
+
+    internal string WindowName(QuotaWindow window) => window.Key switch
+    {
+        0 => L("主要","Primary"),
+        -1 => L("次要","Secondary"),
+        int n when n % 1440 == 0 => L($"{n/1440} 天",$"{n/1440}d"),
+        int n when n % 60 == 0 => L($"{n/60} 小时",$"{n/60}h"),
+        int n => L($"{n} 分钟",$"{n}m")
+    };
+
+    private void ActOnBubble(bool open)
+    {
+        var note = Reminders.Book.Notices.FirstOrDefault(n => n.Matches(showing));
+        showing = null;
+        if (note == null) return;
+        if (open) Card.OpenNotice(note,Companion.Bounds,tray != null);
+        else Reminders.Read(note);
+    }
+
+    private void OnReminders(Notice? alert)
     {
         if (Quitting) return;
-        int unread = Reminders.Book.Unread;
-        if (lastUnread != unread)
+        var book = Reminders.Book;
+        if (lastUnread != book.Unread)
         {
             var view = Engine.View();
             tray?.Update(TrayCaption(view),view);
+            lastUnread = book.Unread;
         }
-        if (card?.IsVisible == true && (lastUnread != unread ||
-            card.Page is Sheet.Reminders or Sheet.Sources or Sheet.Watch)) card.Refresh(Engine.View());
-        lastUnread = unread;
-        if (showing != null && !Array.Exists(Reminders.Book.Rows,r => r.Unread && r.Signal == showing.Signal))
+        // A new alert may replace the old one without changing the count.
+        if (card?.IsVisible == true) card.Refresh(Engine.View());
+        if (showing != null)
         {
-            reminderTip?.Dismiss();
-            showing = null;
+            showing = book.Notices.FirstOrDefault(n => n.Matches(showing));
+            if (showing == null) HideReminder();
+            else if (ReminderVisible) reminderTip!.UpdateText(NoticeText(showing));
         }
-        if (alert == null || Prefs.Hidden || Prefs.Through || bubble.IsVisible || card?.IsVisible == true) return;
+        if (alert == null || Prefs.Hidden || Prefs.Through || bubble.IsVisible || card?.IsVisible == true ||
+            !book.Notices.Any(alert.Matches)) return;
         if (ReminderVisible && showing != null && showing.Priority <= alert.Priority) return;
-        var message = alert.Signal.Phase switch
-        {
-            TurnPhase.Waiting => L("有任务等你确认","A task needs your input"),
-            TurnPhase.Failed => L("有任务失败了","A task failed"),
-            TurnPhase.Interrupted => L("有任务中断了","A task was interrupted"),
-            _ => L("有任务完成了","A task finished")
-        };
-        reminderTip ??= new Bubble(() => Card.Open(Sheet.Reminders,Companion.Bounds)) { Title="时景 · Task alerts" };
+        reminderTip ??= new Bubble(() => ActOnBubble(true),() => ActOnBubble(false)) { Title="时景 · Task alerts" };
         showing = alert;
-        reminderTip.Say(message,Companion.Bounds,5);
+        string close = alert.Protected ? L("关闭气泡，保留提醒","Close and keep unread")
+            : L("关闭并标为已读","Close and mark read");
+        reminderTip.Say(NoticeText(alert),Companion.Bounds,5,close);
         ReminderPopups++;
     }
 

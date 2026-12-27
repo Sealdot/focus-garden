@@ -15,6 +15,9 @@ namespace FocusGarden.Windows;
 internal sealed class ReminderCenter : IDisposable
 {
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromSeconds(12) };
+    private readonly DispatcherTimer quotaTimer = new() { Interval = TimeSpan.FromMinutes(5) };
+    private readonly Func<CancellationToken,Task<QuotaWindow[]>> readQuota;
+    private CancellationTokenSource? quotaStop;
     private readonly string file, markers;
     private readonly bool automatic;
     private CancellationTokenSource? polling;
@@ -26,13 +29,17 @@ internal sealed class ReminderCenter : IDisposable
     internal bool WriteFailed { get; private set; }
     internal bool CodexUnavailable { get; private set; }
     internal bool ScriptUnavailable { get; private set; }
-    internal event Action<Reminder?>? Changed;
+    internal bool QuotaUnavailable { get; private set; }
+    internal bool QuotaChecked { get; private set; }
+    internal event Action<Notice?>? Changed;
     internal int Revision { get; private set; }
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-    internal ReminderCenter(string directory,bool automatic)
+    internal ReminderCenter(string directory,bool automatic,Func<CancellationToken,Task<QuotaWindow[]>>? readQuota = null)
     {
         this.automatic = automatic;
+        this.readQuota = readQuota ?? new CodexReader().ReadQuotaAsync;
+        quotaTimer.Tick += (_,_) => PollQuota();
         file = Path.Combine(directory,"reminders.json");
         markers = Path.Combine(directory,"TaskSignals");
         poll.Tick += (_,_) => Poll();
@@ -53,18 +60,20 @@ internal sealed class ReminderCenter : IDisposable
         }
         codexSince = scriptSince = Now;
         Restart();
+        RestartQuota();
         Publish(null);
     }
 
-    private void Publish(Reminder? alert)
+    private void Publish(Notice? alert)
     {
         Revision++;
         Changed?.Invoke(alert);
     }
 
-    internal bool Change(ReminderBook next,Reminder? alert = null)
+    internal bool Change(ReminderBook next,Notice? alert = null)
     {
         if (Unreadable) return false;
+        bool quotaChanged = next.Quota != Book.Quota;
         bool sources = next.Codex != Book.Codex || next.Script != Book.Script;
         try
         {
@@ -76,10 +85,13 @@ internal sealed class ReminderCenter : IDisposable
             // Keep an opt-out effective immediately. Never begin reading a
             // newly enabled source or announce results before the write succeeds.
             WriteFailed = true;
-            if (sources)
+            if (quotaChanged || sources)
             {
-                Book = Book with { Codex=Book.Codex && next.Codex, Script=Book.Script && next.Script };
-                Restart();
+                if (!next.Quota) Book = Book.WithQuota(false);
+                if (!next.Codex) Book = Book.Enable(TaskSource.Codex,false);
+                if (!next.Script) Book = Book.Enable(TaskSource.Script,false);
+                if (sources) Restart();
+                if (quotaChanged && !Book.Quota) RestartQuota();
             }
             else Book = next;
             Publish(null);
@@ -89,6 +101,7 @@ internal sealed class ReminderCenter : IDisposable
         if (next.Script && !Book.Script) scriptSince = Now;
         Book = next;
         if (sources) Restart();
+        if (quotaChanged) RestartQuota();
         Publish(alert);
         return true;
     }
@@ -118,7 +131,7 @@ internal sealed class ReminderCenter : IDisposable
             if (batch.Alert != null && (highest == null || batch.Alert.Priority < highest.Priority))
                 highest = batch.Alert;
         }
-        if (book != Book) Change(book,highest);
+        if (book != Book) Change(book,highest == null ? null : new Notice(highest,null));
     }
 
     private static TurnSignal[] ReadMarkers(string folder)
@@ -172,8 +185,68 @@ internal sealed class ReminderCenter : IDisposable
         }
     }
 
+    internal void Read(Notice note,bool explicitAction = false)
+    {
+        var next = Book.MarkRead(note,explicitAction);
+        if (next != Book) Change(next);
+    }
+
+    internal void IngestQuota(QuotaWindow[] windows,long now)
+    {
+        if (!Book.Quota) return;
+        var next = Book.ObserveQuota(windows,now);
+        bool refresh = !QuotaChecked || QuotaUnavailable;
+        QuotaChecked = true;
+        QuotaUnavailable = false;
+        if (next != Book)
+        {
+            var fresh = next.Notices.FirstOrDefault(n => n.Limit != null && !Book.Notices.Any(n.Matches));
+            Change(next,fresh);
+        }
+        else if (refresh) Publish(null);
+    }
+
+    private void StopQuota()
+    {
+        quotaTimer.Stop();
+        quotaStop?.Cancel();
+        quotaStop?.Dispose();
+        quotaStop = null;
+    }
+
+    private void RestartQuota()
+    {
+        StopQuota();
+        QuotaChecked = QuotaUnavailable = false;
+        if (!automatic || !Book.Quota) return;
+        quotaStop = new CancellationTokenSource();
+        PollQuota();
+    }
+
+    private async void PollQuota()
+    {
+        quotaTimer.Stop();
+        if (quotaStop == null) return;
+        var token = quotaStop.Token;
+        QuotaWindow[] windows;
+        try { windows = await Task.Run(() => readQuota(token),token); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            if (token.IsCancellationRequested) return;
+            bool refresh = !QuotaUnavailable;
+            QuotaChecked = QuotaUnavailable = true;
+            if (refresh) Publish(null);
+            if (!token.IsCancellationRequested) quotaTimer.Start();
+            return;
+        }
+        if (token.IsCancellationRequested) return;
+        IngestQuota(windows,DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        if (!token.IsCancellationRequested) quotaTimer.Start();
+    }
+
     public void Dispose()
     {
+        StopQuota();
         poll.Stop();
         polling?.Cancel();
         polling?.Dispose();
