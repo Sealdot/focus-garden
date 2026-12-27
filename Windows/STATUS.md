@@ -1,6 +1,6 @@
 # Windows 接续记录
 
-**Windows 1.6.0 x64 · 2026-12-27**　从 `windows/mvp` 的 1.5.0 提交 `7d5cfb7` 建立 `windows/alert-sync`。只改 `Windows/`。参考 [Mac 3.14.1](https://github.com/Sealdot/focus-garden/blob/v3.14.1/docs/releases/v3.14.1.md) 的已读语义，未合并主线。跨端发布由主线协调。
+**Windows 1.6.0 x64 · 2026-12-27**　[下载与版本说明](https://github.com/Sealdot/focus-garden/releases/tag/windows-v1.6.0) · [下载包 SHA-256](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.6.0/SHA256SUMS.txt)
 
 **下一步**　在专用环境验证实体输入、读屏、Explorer 真实托盘、系统缩放、多屏和睡眠。如需验证真实额度，另行取得测试账号授权。不要使用个人资料作为样本。
 
@@ -8,9 +8,12 @@
 
 [试用指南](TRIAL.txt) 说明启停、升级和本机脚本接入。完整解压到可写目录，启动 `FocusGarden-Windows-1.6.0/FocusGarden.Windows.exe`。不需要安装 .NET，程序未签名。
 
+[Windows 实现](https://github.com/Sealdot/focus-garden/commit/18028ce04ffbcb517851813bcc73b4bd951e08ca) 从 1.5.0 的 `7d5cfb7` 接续。[独立的 Windows 构建](https://github.com/Sealdot/focus-garden/actions/runs/52086215003) 使用相同源码，通过 96 项单元测试、隔离桌面提醒与计时测试，并从 1.5.0 公开包验证升级。压缩时间等信息会影响 ZIP 的校验值。解压后 270 个文件的路径和内容均一致。
+
 | 对象 | SHA-256 |
 | --- | --- |
-| FocusGarden-Windows-1.6.0-win-x64.zip（70,501,056 字节） | `df70225e05977bc6a9839219adeda970959ebd735432eb90abb7817e6d074ad0` |
+| GitHub 下载包 FocusGarden-Windows-1.6.0-win-x64.zip | `6ddbd9c77653f56fa648e6124db9f2885d01b7943edfd4b133ef4f5881646630` |
+| 原机验收 ZIP（70,501,056 字节） | `df70225e05977bc6a9839219adeda970959ebd735432eb90abb7817e6d074ad0` |
 | 270 个文件的总清单 | `ff098606e69e1b4a9e8bd83739c86b0cfee0477556c3cd0415c65d83be4659e3` |
 | FocusGarden.Windows.exe | `04dfbf10a287eb1745931994e970fc4017071d1e28137d4fa19bd6e197d48921` |
 | FocusGarden.Core.dll | `41b8ef9ef690a2c18d896427b6a76deff5f257acf4c24e5e5be26ba5826c83a6` |
@@ -59,11 +62,13 @@ Windows 11 x64，单屏 1920 × 1080，96 DPI。.NET SDK 10.0.405，.NET 与 Win
 
 本机 `review` 目录保留原 ZIP、同名校验文件和隔离截图。重点检查 `low-zh.png`、`reset-zh.png`、`quota-detail-zh.png`、`routine-zh.png` 及 `mixed-en.png`。未读为零时的首页和计时页中文截图与 1.5 对应截图 SHA-256 相同。
 
-**未实测**　真实账户额度及限额服务、个人会话、真实 Codex 故障和中断、实体键鼠、输入法、读屏、Explorer 与 Win+B、虚拟桌面、多屏与物理 DPI 切换、实际睡眠锁屏及系统重启、开启来源后的长期负载、其他机器和签名发行。额度请求是否成功还取决于安装渠道、上游版本、登录和网络。未运行 Mac 工程。
+**未实测**　真实账户额度及限额服务、个人会话、真实 Codex 故障和中断、实体键鼠、输入法、读屏、Explorer 与 Win+B、虚拟桌面、多屏与物理 DPI 切换、实际睡眠锁屏及系统重启、开启来源后的长期负载、其他用户的桌面环境和签名发行。额度请求是否成功还取决于安装渠道、上游版本、登录和网络。未运行 Mac 工程。
 
 ## 复跑命令
 
-准备 .NET 10 SDK，进入 `Windows/`。每轮使用新的隔离目录，避开用户正在使用的客户端。以下命令使用已安装的兼容 Codex 和临时合成轮次。额度仅在 `sync` 中用内存响应测试。不要为自动化测试启用个人账号。
+复核发布包时，使用 .NET SDK 10.0.405 并保留 LF 换行。可以用 `git -c core.autocrlf=false clone --branch windows-v1.6.0 https://github.com/Sealdot/focus-garden.git` 新建副本。检查 `dotnet --version`，确认实际使用的 SDK。
+
+进入 `Windows/`。每轮使用新的隔离目录，避开用户正在使用的客户端。以下命令使用已安装的兼容 Codex 和临时合成轮次。额度仅在 `sync` 中用内存响应测试。不要为自动化测试启用个人账号。
 
 ```powershell
 $ErrorActionPreference = "Stop"

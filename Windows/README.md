@@ -9,7 +9,9 @@
 
 [当前进度](STATUS.md) · [产品与交互](PRODUCT.md) · [技术与源码](PORTING.md) · [验收用例](ACCEPTANCE.md)
 
-## Windows 1.6.0 本地试用
+## Windows 1.6.0 试用版
+
+[下载 Windows 11 x64](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.6.0/FocusGarden-Windows-1.6.0-win-x64.zip) · [更新说明](../docs/releases/windows-v1.6.0.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.6.0/SHA256SUMS.txt)
 
 左键爪印开始专注，右键爪印使用快捷操作，右键栗子直达桌面设置。任务提醒在「更多」里。所有来源默认关闭，不影响离线计时。
 
@@ -18,6 +20,11 @@
 点气泡上的 × 或打开一条普通提醒，只把这一条标为已读。打开后可继续看详情。收起首页只清已展示的普通完成和额度轻提示。错过气泡、隐藏栗子或只看到了数量时，未读还在。待确认和验收项在详情里逐条处理，不代为批准。
 
 「Codex 额度提醒」独立于轮次读取。启用后由本机 Codex 使用已有登录定期联网查询。剩余不超过 15% 时提醒一次，降至 0% 可单独提醒。专注区下方只有一行，点开看余额和重置预估。无需此功能时关闭即可。
+
+<p align="center">
+  <img src="../docs/screenshots/paw/windows-quota.png" width="340" alt="模拟 Codex 额度剩余 2% 的 Windows 首页"><br>
+  <sub>模拟额度 · 点这一行看重置时间。点过气泡上的 × 后，这一行也会消失。</sub>
+</p>
 
 Codex 使用已安装的 Windows 应用提供的轮次状态接口。脚本通过零字节状态文件报信，支持待确认。两种来源都不代为执行任务、批准操作或请求模型。接入步骤、可用范围和 PowerShell 示例见 [试用指南](TRIAL.txt)。
 

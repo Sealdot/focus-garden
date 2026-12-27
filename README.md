@@ -12,8 +12,9 @@
 
 <p align="center">
   <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.14.1/FocusGarden-3.14.1-Mac.zip">Mac 3.14.1 · 下载</a></strong>
-  · <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.10.1/FocusGarden-Windows-1.5.0-win-x64.zip">Windows 1.5.0 x64 · 下载</a></strong>
-  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.14.1">Release notes · 版本说明</a><br>
+  · <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/windows-v1.6.0/FocusGarden-Windows-1.6.0-win-x64.zip">Windows 1.6.0 x64 · 下载</a></strong>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/v3.14.1">Mac 更新说明</a>
+  · <a href="https://github.com/Sealdot/focus-garden/releases/tag/windows-v1.6.0">Windows 更新说明</a><br>
   <a href="docs/focus-companion.md">Mac 使用指南</a>
   · <a href="Windows/README.md">Windows 使用与构建</a>
   · <a href="#install-on-mac">Install on Mac</a>
@@ -47,7 +48,7 @@ Both apps work offline in English and Simplified Chinese. Choose **Duration** to
 
 **Windows** · 解压整个 ZIP，保留所有文件，运行 **FocusGarden.Windows.exe**。首次运行可能遇到系统对未签名应用的提示。电脑提醒和手机连接目前仅在 Mac 上提供。查看 [Windows 测试与已知限制](Windows/STATUS.md)。
 
-Windows 用户更新前请先退出旧版，备份并复制 **Data** 到新程序旁。
+Windows 用户更新前请先退出旧版，备份并复制 **Data** 到新程序旁。[更新说明](docs/releases/windows-v1.6.0.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.6.0/SHA256SUMS.txt)
 
 <details>
 <summary>查看 Windows「更多」菜单和计时中的手记示例</summary>
@@ -80,7 +81,9 @@ Open **To-dos** at the bottom of the paw menu. Press **⌘ Return** to save a ta
 | [Mac](docs/mac-ai-wait.md#哪些事会打扰我) | 更多 → 提醒与聊天 → 任务提醒 | 在「正在关注」中点「完成时提醒」 | 静默完成 |
 | [Windows](Windows/TRIAL.txt) | 更多 → 任务提醒 → 选择来源 | 本轮设置 → 完成时提醒 → 保存本轮设置 | 最近记录 |
 
-Mac 可以关注 Codex 和 Devin Local。Codex 的自动任务和额度提醒共用一个后台读取进程。只开额度提醒时，检查完就释放。待确认提醒需另行授权。Windows 支持本机 Codex 和本机脚本，两个来源默认关闭，只有脚本可以报告待确认。
+Mac 可以关注 Codex 和 Devin Local。Codex 的自动任务和额度提醒共用一个后台读取进程。只开额度提醒时，检查完就释放。待确认提醒需另行授权。Windows 的任务来源有本机 Codex 和本机脚本，两者默认关闭。只有脚本可以报告待确认。
+
+**Windows 1.6.0**　可单独开启本机 Codex 额度提醒。点掉栗子的额度气泡，托盘里那条未读也会消失。气泡自己收起时，低额度和重置提醒会在专注区下方留一行。看完收起小卡即可。待确认和写了验收项的任务仍留给你处理。
 
 <p align="center">
   <img src="docs/screenshots/paw/mac-alerts.png" width="274" alt="Mac 示例，只有一条待确认消息，12 轮普通完成已折叠">
@@ -88,7 +91,7 @@ Mac 可以关注 Codex 和 Devin Local。Codex 的自动任务和额度提醒共
   <sub>两端使用示例任务。12 轮普通完成都能回看，只有 Mac 示例中的待确认事项计入未读。</sub>
 </p>
 
-Choose **Notify when done** for one running turn. Routine results stay in **Quiet completions** on Mac and **Recent turns** on Windows. On Mac, enable Codex or Devin Local in **More → Alerts & chat → Task alerts**. On Windows, open **More → Task alerts** to select local Codex or scripts. Choose **This turn** to set and save a reminder.
+Choose **Notify when done** for one running turn. Routine results stay in **Quiet completions** on Mac and **Recent turns** on Windows. On Mac, enable Codex or Devin Local in **More → Alerts & chat → Task alerts**. On Windows, open **More → Task alerts** to select local Codex or scripts. Choose **This turn** to set and save a reminder. Codex allowance alerts are optional and separate from task alerts. Close an allowance bubble once to clear its unread notice in the tray.
 
 ## Volume protection on Mac · 音量保护
 
