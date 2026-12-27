@@ -31,6 +31,10 @@ struct WaitGate {
 
 struct WaitingPreferences: Codable {
     var enabled = false
+    // Optional so that older library preferences decode without opting in.
+    var frontier: Bool?
+    var seenStories: [String]?
+    var invites: Bool { enabled || frontier == true }
     var labels = false
     enum Style: String, Codable, CaseIterable {
         case natural, short, example, question
@@ -78,6 +82,12 @@ struct WaitingPreferences: Codable {
         preferred.removeAll { $0 == topic }
         less.removeAll { $0 == topic }
         if more { preferred.append(topic) } else { less.append(topic) }
+    }
+
+    static func isAI(_ name: String) -> Bool {
+        let words = name.lowercased()
+        return ["人工智能", "大模型", "机器学习", "深度学习"].contains(where: words.contains)
+            || words.range(of: "(?<![a-z])ai(?![a-z])", options: .regularExpression) != nil
     }
 
     var candidates: [String] {
@@ -186,10 +196,10 @@ struct WaitingIdea: Equatable {
             q = variant % 2 == 0
                 ? tr("朋友约你喝咖啡，怎么用 “rain check” 说改天再约？", "How would you take a rain check on a coffee invitation?")
                 : tr("“Call it a day” 是今天就到这儿。试着用它写一句轻松的收工消息？", "“Call it a day” means to stop working for now. Write a friendly sign-off using it.")
-        } else if ["ai","人工智能","大模型"].contains(where: t.contains) {
+        } else if WaitingPreferences.isAI(t) {
             q = variant % 2 == 0
-                ? tr("即使 AI 记得你的偏好，做什么之前还得先问你？", "When should an AI ask again instead of relying on a remembered preference?")
-                : tr("AI 答对了，却用了你不想分享的资料。你怎么看？", "What if an AI gets the answer right using data you didn’t mean to share? How would you score it?")
+                ? tr("模型读得下整本书，为什么还会漏掉中间的一句话？", "Why can a model read a whole book and still miss a sentence in the middle?")
+                : tr("同样是大模型，为什么有的能装进手机，有的要用机房？", "Why can some models run on a phone while others need a data center?")
         } else if ["阅读","书","book"].contains(where: t.contains) {
             q = variant % 2 == 0
                 ? tr("读《清单革命》时想想，越熟练的事，哪一步越容易漏？", "Try Atul Gawande’s The Checklist Manifesto. Which step do you skip when a task feels familiar?")
@@ -214,7 +224,7 @@ struct WaitingIdea: Equatable {
         if ["英语","english","俚语"].contains(where: t.contains) {
             q = tr("用 “I’ll sign off once…” 说出你的验收条件，怎么接？",
                    "Try describing the check below with “I’ll sign off once…”. How would you finish it?")
-        } else if ["ai","人工智能","大模型"].contains(where: t.contains) {
+        } else if WaitingPreferences.isAI(t) {
             q = tr("如果让 AI 再查一次，什么证据能说服你？",
                    "If a second AI had to verify this check independently, what evidence would you require?")
         } else if ["阅读","书","book"].contains(where: t.contains) {

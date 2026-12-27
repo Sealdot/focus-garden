@@ -4,13 +4,17 @@ import Combine
 import CryptoKit
 
 /// One optional label per eligible project invitation or chosen task.
-/// No title, note or user-entered topic on the desktop. Only send() asks a model.
+/// No task title, note or private interest on the desktop. Model requests
+/// always start with a user action, independent of the public news reader.
 @MainActor final class WaitingGuide: ObservableObject {
     static let shared = WaitingGuide()
     @Published var visible = false
     @Published var prefs = WaitingPreferences() {
         didSet {
-            if prefs.enabled != oldValue.enabled { updateInvitations() }
+            if prefs.frontier != oldValue.frontier || prefs.enabled != oldValue.enabled {
+                if oldValue.frontier == true && prefs.frontier != true { clearFeed() }
+                updateInvitations()
+            }
             guard let key, let data = try? JSONEncoder().encode(prefs) else { return }
             defaults.set(data, forKey: key)
         }
@@ -22,7 +26,22 @@ import CryptoKit
     @Published var reply = ""
     @Published var preview: String?
     @Published private(set) var offer: ChatOffer?
-    @Published private(set) var answer = ""
+    struct Exchange: Identifiable {
+        let id = UUID()
+        let question: String
+        let answer: String
+    }
+    @Published private(set) var exchanges = [Exchange]()
+    var answer: String { exchanges.last?.answer ?? "" }
+    @Published private(set) var story: FrontierStory?
+    @Published private(set) var readingNews = false
+    @Published private(set) var newsIssue: String?
+    private let fetchNews: FrontierNews.Fetch
+    private var feedTask: Task<Void, Never>?
+    private var stories = [FrontierStory]()
+    private var refreshAfter = Date.distantPast
+    private var newsFailed = false
+    private var invitedStory: FrontierStory?
     @Published private(set) var issue = ""
     @Published private(set) var busy = false
     @Published private(set) var sending = false
@@ -42,7 +61,10 @@ import CryptoKit
     private var observer: AnyCancellable?
     private var expiry: Task<Void, Never>?
 
-    init(defaults: UserDefaults = LibraryProfile.defaults, client: (() -> TaskStatusReading)? = nil) {
+    init(defaults: UserDefaults = LibraryProfile.defaults,
+         news: @escaping FrontierNews.Fetch = { try await FrontierNews.fetch() },
+         client: (() -> TaskStatusReading)? = nil) {
+        fetchNews = news
         self.defaults = defaults
         makeClient = client ?? { StatusClient() }
     }
@@ -55,7 +77,7 @@ import CryptoKit
     }
 
     private func updateInvitations() {
-        guard prefs.enabled else {
+        guard prefs.invites else {
             timer?.cancel()
             timer = nil
             invitationRead?.close()
@@ -78,6 +100,7 @@ import CryptoKit
     func load(_ scope: String) {
         invitationRead?.close()
         invitationRead = nil
+        clearFeed()
         discard()
         pins = [:]
         visible = false
@@ -116,7 +139,7 @@ import CryptoKit
     }
 
     private func tick(prepared: WaitingWork? = nil) {
-        guard prefs.enabled, let studio else { return }
+        guard prefs.invites, let studio else { return }
         let inbox = LiveInbox.shared, desk = TaskDesk.shared, pet = DesktopCompanion.shared
         let now = Date()
         let rows = choices.filter { row in
@@ -134,14 +157,21 @@ import CryptoKit
         let urgent = inbox.feed.updates.contains { $0.kind == .decision || now.timeIntervalSince($0.time) < 90 }
         let busy = desk.pending || desk.muted || urgent || pet.panelHidden || pet.mouseThrough ||
             pet.environment == .meeting || studio.active?.phase == .running ||
-            MenuPresentation.shared.popover?.isShown == true || visible || self.busy || !reply.isEmpty || preview != nil
-        guard gate.ready(now: now, began: target.started, idle: DesktopCompanion.inputIdle, allowed: prefs.enabled,
+            MenuPresentation.shared.popover?.isShown == true || visible || self.busy || !reply.isEmpty ||
+            !check.isEmpty || preview != nil || readingNews
+        guard gate.ready(now: now, began: target.started, idle: DesktopCompanion.inputIdle, allowed: prefs.invites,
                          quietUntil: prefs.quietUntil, last: prefs.last, busy: busy),
               let session = CGSessionCopyCurrentDictionary() as? [String:Any],
               session["CGSSessionScreenIsLocked"] as? Bool != true,
               session["kCGSSessionOnConsoleKey"] as? Bool != false,
               CGDisplayIsAsleep(CGMainDisplayID()) == 0 else { return }
-        let pool = prefs.candidates
+        // Return through the full idle/quiet gate after the network completes.
+        // Do not read a task label or call a model to choose a story.
+        if inviteFrontier(at: now, target: target.id, batch: batch, present: {
+            desk.invite(personal: true, story: $0)
+        }) { return }
+        guard prefs.enabled, answer.isEmpty else { return }
+        let pool = prefs.candidates.filter { prefs.frontier != true || !WaitingPreferences.isAI($0) }
         let topic = prefs.rotation % 2 == 1 && !pool.isEmpty ? pool[(prefs.rotation / 2) % pool.count] : nil
         guard invitationRead == nil, prepared == nil || prepared?.id == target.id else { return }
         if topic == nil, prefs.labels, prepared == nil, let source = target.source, let id = target.session {
@@ -167,6 +197,7 @@ import CryptoKit
         }
         guard desk.invite(personal: topic != nil, question: question) else { return }
         prefs.recentBatch = batch
+        invitedStory = nil
         invitation = (target.id, topic)
         gate.consumed()
         prefs.last = now
@@ -179,20 +210,39 @@ import CryptoKit
         if today { TaskDesk.shared.dismissBubble() }
     }
 
-    func open(_ studio: Studio, invited: Bool = false) {
+    func open(_ studio: Studio, invited: Bool = false, explainStoryID: String? = nil) {
         self.studio = studio
         if key == nil { load(studio.systemLibraryID) }
         visible = true
         let rows = choices
         gate.observe(Set(rows.map(\.id)), now: Date())
         gate.consumed()
-        let selection = invited && prefs.enabled ? invitation : nil
+        let selection = invited && prefs.invites ? invitation : nil
+        let feature = selection != nil && prefs.frontier == true ? invitedStory : nil
+        invitedStory = nil
         invitation = nil
         let target = rows.first { $0.id == selection?.id } ?? rows.first ?? .init(
             id: "free-" + (studio.selected?.id ?? ""), source: nil, session: nil, started: Date())
-        if !reply.isEmpty || preview != nil || busy || !answer.isEmpty { return }
-        if !invited, let work, rows.contains(where: { $0.id == work.id }) || work.id == target.id { return }
-        choose(target, topic: selection?.topic)
+        if !reply.isEmpty || preview != nil || busy || readingNews { return }
+        if let feature, feature.recent(at: Date()), check.isEmpty {
+            work = target
+            show(feature)
+            // The shortcut is tied to the story the user actually clicked.
+            if explainStoryID == feature.id { post() }
+            return
+        }
+        if !answer.isEmpty || !check.isEmpty { return }
+        if !invited, let work, rows.contains(where: { $0.id == work.id }) || work.id == target.id {
+            if let story {
+                if story.recent(at: Date()) && Date() < refreshAfter { return }
+            } else if prefs.frontier != true { return }
+        }
+        if !invited && prefs.frontier == true {
+            work = target
+            readFrontier()
+        } else {
+            choose(target, topic: selection?.topic)
+        }
     }
 
     func choose(_ row: WaitingWork, topic: String? = nil) {
@@ -242,6 +292,97 @@ import CryptoKit
         check = ""
     }
 
+    private func clearFeed() {
+        feedTask?.cancel()
+        feedTask = nil
+        stories = []
+        refreshAfter = .distantPast
+        newsFailed = false
+        invitedStory = nil
+    }
+
+    /// Called only once the normal waiting, idle, mute and batch gates pass.
+    /// Keep the exact story attached to the bubble until it is opened.
+    func inviteFrontier(at now: Date, target: String, batch: [String], present: (FrontierStory) -> Bool) -> Bool {
+        guard prefs.frontier == true else { return false }
+        if now >= refreshAfter {
+            fetchStories()
+            return true
+        }
+        guard let item = unseenStory(at: now) else { return false }
+        guard present(item) else { return true }
+        invitedStory = item
+        remember(item)
+        prefs.recentBatch = batch
+        invitation = (target, nil)
+        gate.consumed()
+        prefs.last = now
+        return true
+    }
+
+    func unseenStory(at now: Date) -> FrontierStory? {
+        let seen = Set(prefs.seenStories ?? [])
+        return stories.first { $0.recent(at: now) && !seen.contains($0.id) }
+    }
+
+    private func remember(_ item: FrontierStory) {
+        guard prefs.frontier == true else { return }
+        var seen = prefs.seenStories ?? []
+        guard !seen.contains(item.id) else { return }
+        seen.append(item.id)
+        prefs.seenStories = Array(seen.suffix(80))
+    }
+
+    private func fetchStories() {
+        guard feedTask == nil else { return }
+        let fetch = fetchNews
+        feedTask = Task { [weak self] in
+            let result = try? await fetch()
+            guard !Task.isCancelled, let self else { return }
+            let now = Date()
+            self.feedTask = nil
+            self.newsFailed = result == nil
+            if let result { self.stories = FrontierNews.ranked(result, now: now) }
+            self.refreshAfter = now.addingTimeInterval(result == nil ? 900 : 4 * 3600)
+            if self.readingNews { self.displayNews() }
+            else if self.prefs.frontier == true { self.tick() }
+        }
+    }
+
+    func readFrontier(refresh: Bool = false) {
+        guard !busy, work != nil else { return }
+        reset()
+        work?.label = nil
+        readingNews = true
+        if refresh || Date() >= refreshAfter { fetchStories() }
+        else { displayNews() }
+    }
+
+    private func displayNews() {
+        readingNews = false
+        let now = Date()
+        if let item = unseenStory(at: now) ?? stories.first(where: { $0.recent(at: now) }) {
+            show(item)
+        } else {
+            newsIssue = newsFailed
+                ? tr("暂时连不上技术来源，稍后再试。", "Can’t reach the feeds. Try again later.")
+                : tr("近两周没找到合适的新文章。", "No matching stories in the last two weeks.")
+        }
+    }
+
+    private func show(_ item: FrontierStory) {
+        reset()
+        work?.label = nil
+        story = item
+        remember(item)
+        idea = WaitingIdea(topic: tr("AI 前沿", "AI news"), question: item.angle.question,
+                           check: "", reason: item.source.rawValue + " · " + item.dateLabel)
+    }
+
+    var hasNextStory: Bool {
+        stories.contains { $0.url != story?.url && $0.recent(at: Date()) }
+    }
+
     func personal(_ topic: String? = nil) {
         let old = idea?.topic
         reset()
@@ -249,6 +390,7 @@ import CryptoKit
         let pool = prefs.candidates
         guard let chosen = topic ?? (pool.isEmpty ? nil : pool[index % pool.count]) else { return }
         index += 1
+        if prefs.frontier == true && WaitingPreferences.isAI(chosen) { readFrontier(); return }
         variant = old == chosen ? variant + 1 : prefs.rotation / max(1, 2 * pool.count + 1)
         idea = .personal(chosen, variant: variant, preferred: prefs.preferred.contains(chosen))
     }
@@ -262,7 +404,12 @@ import CryptoKit
     }
 
     func another() {
-        if let previous = idea?.topic {
+        if let story {
+            let recent = stories.filter { $0.recent(at: Date()) }
+            if let i = recent.firstIndex(of: story), recent.count > 1 {
+                show(recent[(i + 1) % recent.count])
+            } else { readFrontier(refresh: true) }
+        } else if let previous = idea?.topic {
             personal(prefs.candidates.dropFirst(index % max(1, prefs.candidates.count)).first(where: { $0 != previous })
                      ?? prefs.candidates.first(where: { $0 != previous }) ?? previous)
         } else {
@@ -305,14 +452,22 @@ import CryptoKit
         context?.close()
         context = nil
         loading = false
+        if readingNews {
+            feedTask?.cancel()
+            feedTask = nil
+        }
+        readingNews = false
+        story = nil
+        newsIssue = nil
         cancel()
-        answer = ""
+        exchanges.removeAll()
         reply = ""
         check = ""
         idea = nil
     }
 
     func cancel() {
+        requestID = UUID()
         expiry?.cancel()
         expiry = nil
         chat?.close()
@@ -329,60 +484,131 @@ import CryptoKit
         return (!idea.openEnded && answer.isEmpty) || !reply.trimmed.isEmpty
     }
 
-    func prepare() {
-        guard canPrepare, let work, let idea else { return }
-        var shown = idea
-        shown.check = idea.topic == nil ? check : ""
-        let prompt = answer.isEmpty ? reply : tr("上一条回答：", "Previous answer: ") + String(answer.prefix(450)) + "\n" + reply
-        let extra = prefs.style?.instruction.map { "\n" + $0 } ?? ""
-        let draft = preview ?? (shown.preview(work: work, reply: prompt) + extra)
-        prepareOnce(draft)
+    // Only a deliberate review can send project data, a note or a reminder.
+    // A personal starter is never silently prepended to the user's own question.
+    var needsReview: Bool {
+        guard answer.isEmpty, idea?.topic == nil, let work else { return false }
+        if !reply.trimmed.isEmpty && check.isEmpty { return false }
+        return !work.project.isEmpty || !work.title.isEmpty || !check.isEmpty ||
+            !work.note.isEmpty || work.projectKey.flatMap { prefs.reminders[$0] } != nil
     }
 
-    /// Preview only. No project metadata, remembered interests or hidden context
-    /// are appended to drafts supplied by the computer care panel.
+    private var question: String {
+        if !reply.trimmed.isEmpty { return reply }
+        if let story {
+            return story.angle.question
+        }
+        return idea?.question ?? ""
+    }
+
+    private func message() -> String {
+        guard let work, var idea else { return "" }
+        var lines = [String]()
+        if needsReview {
+            idea.check = check
+            lines.append(idea.preview(work: work, reply: reply))
+        } else {
+            if let story { lines.append(story.material) }
+            lines.append(question)
+            if story != nil && reply.trimmed.isEmpty {
+                lines.append(tr("结合这篇资料，用一个例子讲清原理。", "Explain the idea with one example using this source."))
+            }
+        }
+        if let style = prefs.style?.instruction { lines.append(style) }
+        let body = lines.joined(separator: "\n")
+        guard !exchanges.isEmpty else { return body }
+
+        // Drop older context first, never trim the user's current message.
+        var available = Self.maxBytes - body.utf8.count
+        var history = ""
+        for turn in exchanges.suffix(2).reversed() {
+            let prefix = tr("上一条回答：", "Previous answer: "), suffix = "\n"
+            let previous = turn.question.isEmpty ? "" : tr("之前的问题：", "Previous question: ") +
+                String(turn.question.prefix(100)) + "\n"
+            let budget = available - (prefix + suffix + previous).utf8.count
+            guard budget >= 60 else { break }
+            var excerpt = String(turn.answer.prefix(450))
+            while excerpt.utf8.count > budget { excerpt.removeLast() }
+            let text = previous + prefix + excerpt + suffix
+            history = text + history
+            available -= text.utf8.count
+        }
+        return history + body
+    }
+
+    /// Called only by the visible Send / Explain button or its key equivalent.
+    func post() {
+        guard canPrepare, preview == nil, !FocusInput.composing else { return }
+        if needsReview { prepare(); return }
+        let text = message()
+        guard text.utf8.count <= Self.maxBytes else { prepare(); return }
+        begin(text, direct: question)
+    }
+
+    func prepare() {
+        guard canPrepare else { return }
+        prepareOnce(preview ?? message())
+    }
+
+    /// Computer care always reviews the exact text, with no hidden additions.
     func prepareOnce(_ draft: String) {
         guard !busy else { return }
+        begin(draft, direct: nil)
+    }
+
+    private var requestID = UUID()
+
+    private func begin(_ draft: String, direct: String?) {
         cancel()
-        // Cancelling a follow-up should bring the previous answer back.
-        preview = draft
+        let id = requestID
+        if direct == nil { preview = draft }
         let client = makeClient()
         chat = client
         busy = true
         client.read(.prepareChat) { [weak self, weak client] result in
-            guard let self, let client, self.chat === client else { return }
-            self.busy = false
-            if case .offer(let ticket) = result {
+            guard let self, let client, self.chat === client, self.requestID == id,
+                  self.busy, !self.sending else { return }
+            guard case .offer(let ticket) = result else { self.fail(result); return }
+            if let direct {
+                self.deliver(draft, question: direct, client: client, offer: ticket)
+            } else {
+                self.busy = false
                 self.offer = ticket
                 self.expiry = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 175_000_000_000)
                     guard !Task.isCancelled, self?.offer == ticket else { return }
                     self?.fail(.expired)
                 }
-            } else { self.fail(result) }
+            }
         }
     }
 
     static let maxBytes = 3200
     var excessBytes: Int { max(0, (preview?.utf8.count ?? 0) - Self.maxBytes) }
+    var needsShortening: Bool { canPrepare && message().utf8.count > Self.maxBytes }
 
     var canSend: Bool {
         guard let preview else { return false }
-        return offer != nil && !busy && excessBytes == 0 &&
-            !preview.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return offer != nil && !busy && excessBytes == 0 && !preview.trimmed.isEmpty
     }
 
     func send() {
-        guard canSend, let draft = preview, let client = chat, let offer else { return }
+        guard canSend, !FocusInput.composing, let draft = preview, let client = chat, let offer else { return }
+        // Edited previews can contain private context. Don't replay it as history.
+        deliver(draft, question: "", client: client, offer: offer)
+    }
+
+    private func deliver(_ text: String, question: String, client: TaskStatusReading, offer: ChatOffer) {
+        let id = requestID
         self.offer = nil
         expiry?.cancel()
         busy = true
         sending = true
-        client.read(.ask(ticket: offer.ticket, preview: draft)) { [weak self, weak client] result in
-            guard let self, let client, self.chat === client else { return }
-            if case .answer(let text) = result {
+        client.read(.ask(ticket: offer.ticket, preview: text)) { [weak self, weak client] result in
+            guard let self, let client, self.chat === client, self.requestID == id else { return }
+            if case .answer(let answer) = result {
                 self.cancel()
-                self.answer = text
+                self.exchanges = Array(self.exchanges.suffix(3)) + [Exchange(question: question, answer: answer)]
                 self.reply = ""
             } else { self.fail(result) }
         }
@@ -394,9 +620,9 @@ import CryptoKit
         preview = saved
         switch result {
         case .exhausted: issue = tr("订阅额度不足。可以先保留草稿。", "No allowance left. Keep the draft for later.")
-        case .expired: issue = tr("确认已过期，请重新检查。", "Confirmation expired. Check again.")
+        case .expired: issue = tr("连接已过期，请重新检查账号。", "Session expired. Check your account.")
         case .missingCLI, .noChatGPT: issue = tr("请先在本机 Codex 登录 ChatGPT。", "Sign into ChatGPT in local Codex.")
-        case .unsupported: issue = tr("本机版本无法隔离工具，请复制问题。", "Tool isolation unavailable. Copy the question.")
+        case .unsupported: issue = tr("本机版本无法隔离工具，可从预览中复制问题。", "No tool isolation. Copy your question from Review.")
         default: issue = tr("未能确认结果。草稿已保留，不会自动重发。", "No confirmed result. Draft kept. No auto-retry.")
         }
     }

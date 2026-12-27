@@ -135,6 +135,7 @@ import SwiftUI
     @MainActor final class OfflineGuide: TaskStatusReading {
         var requests: [StatusRequest] = []
         var sent = [String]()
+        var resultText = "测试回复"
         var unavailable = false
         let key = UUID()
         func close() {}
@@ -146,7 +147,7 @@ import SwiftUI
             case .ask(let ticket, let text):
                 precondition(ticket == key)
                 sent.append(text)
-                reply(.answer("测试回复"))
+                reply(.answer(resultText))
             default: fatalError("Unexpected service call")
             }
         }
@@ -547,6 +548,106 @@ import SwiftUI
         print("PASS paw to-do capture, import, completion, undo, privacy, resumption and 33-minute history")
     }
 
+    static func reviewFrontier(_ studio: Studio, shot: (Host, String) throws -> Void) throws {
+        let lang = AppLanguage.shared
+        let client = OfflineGuide()
+        let now = Date().addingTimeInterval(-300)
+        let first = FrontierStory(source: .paper, url: URL(string:"https://huggingface.co/papers/2601.00001")!,
+                                  published: now, title: "LayerShare: A Shared Cross-Layer KV Cache",
+                                  excerpt: "An offline fixture about sharing cache entries.", angle: .sharedCache)
+        let second = FrontierStory(source: .blog, url: URL(string:"https://huggingface.co/blog/fixture")!,
+                                   published: now.addingTimeInterval(-3600), title: "A closer look at distillation",
+                                   excerpt: "", angle: .distillation)
+        let guide = WaitingGuide(news: { [first, second] in [second, first] }, client: { client })
+        guide.load("fixture-news")
+        guide.choose(.init(id: "test", source: nil, session: nil, started: Date()))
+        let panel = mounted(VStack(alignment: .leading, spacing: 12) { WaitingCard(guide: guide) }
+            .padding(16).frame(width: 348).fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(Color.ink).tint(Color.moss).buttonStyle(.plain), studio: studio, width: 348)
+        defer { lang.choice = .zhHans; panel.close() }
+        try press("waiting.news", in: panel)
+        try shot(panel, "frontier-start")
+        try press("waiting.once", in: panel)
+        guard guide.story == first, !guide.prefs.invites, client.requests.isEmpty else { throw Failure("One-time reading") }
+        try press("waiting.next", in: panel)
+        guard guide.story == second, client.requests.isEmpty else { throw Failure("Read another without AI") }
+        guide.project()
+        tick(panel.contentView!)
+        try press("waiting.news", in: panel)
+        try press("waiting.follow", in: panel)
+        guard guide.story == first, guide.prefs.frontier == true, client.requests.isEmpty,
+              guide.unseenStory(at: Date()) == second else { throw Failure("News opt-in") }
+        try shot(panel, "frontier-story")
+        let batch = ["opaque-batch"]
+        let nowForInvite = Date()
+        var invitationText: String?
+        _ = guide.inviteFrontier(at: nowForInvite, target: "sample", batch: batch) { _ in false }
+        guard guide.prefs.last == nil, guide.unseenStory(at: nowForInvite) == second else {
+            throw Failure("A suppressed bubble should not consume a story")
+        }
+        _ = guide.inviteFrontier(at: nowForInvite, target: "sample", batch: batch) {
+            invitationText = $0.invitation
+            return true
+        }
+        guard guide.prefs.last == nowForInvite, guide.prefs.recentBatch == batch, invitationText == second.invitation,
+              guide.unseenStory(at: nowForInvite) == nil, client.requests.isEmpty else { throw Failure("News invitation") }
+        guide.open(studio, invited: true)
+        guard guide.story == second, client.requests.isEmpty else { throw Failure("The bubble opened another story") }
+        try press("waiting.next", in: panel)
+        try checkAction("waiting.post", in: panel, surface: .menu)
+        let bubble = mounted(BubbleLabel(kind: .interest, desk: TaskDesk.shared, studio: studio,
+                                         close: {}, story: first, guide: guide),
+                             studio: studio, width: 222, height: 150)
+        try shot(bubble, "frontier-invitation")
+        bubble.close()
+        lang.choice = .english
+        let english = mounted(WaitingCard(guide: guide).padding(16).frame(width: 348)
+            .fixedSize(horizontal: false, vertical: true).buttonStyle(.plain), studio: studio, width: 348)
+        try shot(english, "frontier-en")
+        english.close()
+        lang.choice = .zhHans
+        client.resultText = "想象每层都要写一份读书笔记。共用缓存就像只写一份，各层按需读，省下了重复存储的空间。"
+        try press("waiting.post", in: panel)
+        guard client.sent.count == 1, guide.preview == nil, guide.answer == client.resultText,
+              client.sent[0].contains(first.title) else { throw Failure("Explain without preview") }
+        guide.reply = "那会不会丢掉细节？"
+        try shot(panel, "frontier-follow")
+        client.resultText = "有可能。可以把同一段长文交给两种模型，对比它们找回细节的准确率和占用的显存。"
+        try press("waiting.post", in: panel)
+        guard client.sent.count == 2, guide.preview == nil, guide.exchanges.count == 2,
+              client.sent[1].contains("读书笔记"), client.sent[1].hasSuffix("那会不会丢掉细节？")
+              else { throw Failure("Inline follow-up") }
+        try shot(panel, "frontier-answers")
+        guide.reply = "还有哪些方法？"
+        tick(panel.contentView!)
+        try press("waiting.prepare", in: panel)
+        guard client.sent.count == 2, guide.preview?.contains("还有哪些方法") == true else { throw Failure("Optional preview") }
+        try press("waiting.cancel", in: panel)
+        guard guide.reply == "还有哪些方法？", guide.exchanges.count == 2 else { throw Failure("Cancelled preview") }
+        client.unavailable = true
+        try press("waiting.post", in: panel)
+        try shot(panel, "frontier-quota")
+        guard client.sent.count == 2, guide.reply == "还有哪些方法？", guide.preview == nil,
+              !guide.issue.isEmpty else { throw Failure("Keep draft after quota failure") }
+        let other = WaitingGuide(news: { [first, second] in [first, second] }, client: { client })
+        other.load("bubble-shortcut")
+        other.choose(.init(id: "test", source: nil, session: nil, started: Date()))
+        other.prefs.frontier = true
+        other.readFrontier()
+        tick(panel.contentView!)
+        client.unavailable = false
+        _ = other.inviteFrontier(at: Date(), target: "task", batch: batch) { $0 == second }
+        let direct = mounted(BubbleLabel(kind: .interest, desk: TaskDesk.shared, studio: studio, close: {},
+                                          story: second, guide: other), studio: studio, width: 222, height: 165)
+        try press("bubble.explain", in: direct)
+        try press("bubble.explain", in: direct)
+        direct.close()
+        guard client.sent.count == 3, client.sent.last?.contains(second.title) == true,
+              other.story == second, other.preview == nil else { throw Failure("Explain exact invitation once") }
+        print("PASS bubble direct explanation bound to one story, second click ignored")
+        print("PASS offscreen one-time reading, opt-in, local next story, direct explanation, inline follow-up and retry safety")
+    }
+
     static func main() throws {
         let args = CommandLine.arguments
         guard args.count == 5, args[1] == "--profile", args[3] == "--library",
@@ -598,6 +699,7 @@ import SwiftUI
         try check(!uiEnglish && AppLanguage().choice == .zhHans, "Chinese preference did not persist")
         let taskDesk = TaskDesk.shared
         taskDesk.attach(studio)
+        try reviewFrontier(studio, shot: shot)
         try reviewLongLists(dir)
         try reviewInput(dir)
         try reviewTodos(dir, shot: shot)
@@ -677,7 +779,7 @@ import SwiftUI
             try shot(greeting, "pet-chat")
             try press("bubble.open", in: greeting)
             try check(WaitingGuide.shared.visible && !greeting.isKeyWindow, "Pet chat opens the card")
-            _ = try button("waiting.prepare", in: entry)
+            _ = try button("waiting.news", in: entry)
             greeting.close()
             WaitingGuide.shared.visible = false
             bubble.close()
@@ -761,6 +863,7 @@ import SwiftUI
             try press("waiting.back", in: panel22)
             guide.prefs.style = .short
             guide.reply = "再给我一个例子"
+            tick(panel22.contentView!)
             try press("waiting.prepare", in: panel22)
             try check(guide.canSend && mock.sent.isEmpty && guide.preview?.contains("时景") == false && guide.preview?.contains("只回一句") == true, "Preview, no send")
             try shot(panel22, "waiting-preview")

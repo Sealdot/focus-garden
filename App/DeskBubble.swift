@@ -20,7 +20,7 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
     }
 
     @discardableResult
-    func present(_ kind: Kind, desk: TaskDesk, alert: TaskAlert? = nil, question: String? = nil) -> Bool {
+    func present(_ kind: Kind, desk: TaskDesk, alert: TaskAlert? = nil, question: String? = nil, story: FrontierStory? = nil) -> Bool {
         if kind == .report || kind == .automatic || kind == .invitation || kind == .interest || kind == .computer {
             guard DesktopCompanion.shared.studio?.active?.phase != .running else { return false }
         }
@@ -32,7 +32,7 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
         if menu && kind != .report && kind != .automatic && kind != .preview { return false }
         let parent = menu ? MenuPresentation.shared.paw?.window : pet.window
         guard let parent, parent.isVisible, parent.isOnActiveSpace, let screen = parent.screen else { return false }
-        let view = BubbleLabel(kind: kind, desk: desk, studio: studio, close: { [weak self] in self?.dismiss() }, alert: alert, question: question)
+        let view = BubbleLabel(kind: kind, desk: desk, studio: studio, close: { [weak self] in self?.dismiss() }, alert: alert, question: question, story: story)
         let host = BubbleHost(rootView: view)
         let size = host.fittingSize
         let origin = Self.position(size, anchor: parent.frame, screen: screen.visibleFrame, below: menu)
@@ -82,14 +82,66 @@ struct BubbleLabel: View {
     let close: () -> Void
     var alert: TaskAlert? = nil
     var question: String? = nil
+    var story: FrontierStory? = nil
+    var guide: WaitingGuide = .shared
 
     var body: some View {
+        Group {
+            if let story { news(story) }
+            else { regular }
+        }
+        .buttonStyle(.plain)
+        .font(.gardenLink)
+        .foregroundStyle(Color.ink)
+        .padding(GardenSpace.related).frame(width: 222)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Color.paper, in: RoundedRectangle(cornerRadius: GardenRadius.card))
+        .overlay(RoundedRectangle(cornerRadius: GardenRadius.card).strokeBorder(Color.ink, lineWidth: 1.5))
+    }
+
+    private func news(_ story: FrontierStory) -> some View {
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
+            Button {
+                close()
+                guide.open(studio, invited: true)
+                MenuPresentation.shared.showTask?()
+            } label: {
+                VStack(alignment: .leading, spacing: GardenSpace.label) {
+                    HStack {
+                        Text(verbatim: story.source.rawValue)
+                        Spacer()
+                        Text(verbatim: String(story.dateLabel.suffix(5)))
+                        Image(systemName: "chevron.right")
+                    }.font(.gardenMeta.weight(.semibold)).foregroundStyle(Color.moss)
+                    Text(verbatim: story.invitation).lineLimit(4).lineSpacing(2).multilineTextAlignment(.leading)
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }.help(tr("查看这条消息和出处", "Read this story and see the source"))
+                .accessibilityIdentifier("bubble.open")
+            HStack(spacing: GardenSpace.label) {
+                Button {
+                    close()
+                    guide.open(studio, invited: true, explainStoryID: story.id)
+                    MenuPresentation.shared.showTask?()
+                } label: {
+                    Label(tr("让 Codex 讲讲", "Ask Codex"), systemImage: "bubble.left")
+                        .font(.gardenDetail.weight(.semibold)).foregroundStyle(Color.moss)
+                        .frame(minHeight: 28).contentShape(Rectangle())
+                }.help(tr("使用订阅额度，直接在小卡里回答", "Uses your allowance to reply in the card"))
+                    .accessibilityIdentifier("bubble.explain")
+                Spacer(minLength: 0)
+                quiet
+                dismiss
+            }
+        }
+    }
+
+    private var regular: some View {
         HStack(alignment: .top, spacing: GardenSpace.related) {
             Button {
                 close()
                 if kind == .preview { return }
-                if kind == .chat { WaitingGuide.shared.open(studio) }
-                if kind == .invitation || kind == .interest { WaitingGuide.shared.open(studio, invited: true) }
+                if kind == .chat { guide.open(studio) }
+                if kind == .invitation || kind == .interest { guide.open(studio, invited: true) }
                 if alert != nil { WaitingGuide.shared.visible = false; LiveInbox.shared.open() }
                 if kind == .report { WaitingGuide.shared.visible = false }
                 if kind == .computer { MenuPresentation.shared.showPage?(.care) }
@@ -99,7 +151,9 @@ struct BubbleLabel: View {
                     if kind == .computer {
                         Text(question ?? tr("电脑有点忙，点这里看看。", "Your Mac is busy. Check details."))
                     } else if kind == .chat {
-                        Text(tr("还在等？我在呢。", "Still waiting? I’m here."))
+                        Text(guide.prefs.frontier == true
+                             ? tr("有空？来聊聊 AI 前沿。", "Got a moment for some AI news?")
+                             : tr("还在等？我在呢。", "Still waiting? I’m here."))
                     } else if kind == .invitation {
                         Text(question ?? tr("结果出来，你最想先看什么？", "While we wait, what should we check first?"))
                     } else if kind == .interest {
@@ -129,12 +183,7 @@ struct BubbleLabel: View {
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .accessibilityIdentifier("bubble.open")
-            if kind == .invitation || kind == .interest {
-                Button { close(); WaitingGuide.shared.quiet(today: true) } label: {
-                    Image(systemName: "moon").frame(width: 28, height: 28).contentShape(Rectangle())
-                }.help(tr("今天安静", "Quiet today")).accessibilityLabel(tr("今天安静", "Quiet today"))
-                    .accessibilityIdentifier("waiting.quiet")
-            }
+            if kind == .invitation || kind == .interest { quiet }
             if kind == .cup && !desk.pending && !DeskCoffee.shared.hasCoffee {
                 Button {
                     close()
@@ -147,17 +196,21 @@ struct BubbleLabel: View {
                 .help(DeskCoffee.shared.title)
                 .accessibilityIdentifier("bubble.brew")
             }
-            Button(action: close) { Image(systemName: "xmark").frame(width: 28, height: 28).contentShape(Rectangle()) }
-                .accessibilityLabel(tr("关闭气泡", "Dismiss bubble"))
-                .accessibilityIdentifier("bubble.dismiss")
+            dismiss
         }
-        .buttonStyle(.plain)
-        .font(.gardenLink)
-        .foregroundStyle(Color.ink)
-        .padding(GardenSpace.related).frame(width: 222)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(Color.paper, in: RoundedRectangle(cornerRadius: GardenRadius.card))
-        .overlay(RoundedRectangle(cornerRadius: GardenRadius.card).strokeBorder(Color.ink, lineWidth: 1.5))
+    }
+
+    private var quiet: some View {
+        Button { close(); guide.quiet(today: true) } label: {
+            Image(systemName: "moon").frame(width: 28, height: 28).contentShape(Rectangle())
+        }.help(tr("今天安静", "Quiet today")).accessibilityLabel(tr("今天安静", "Quiet today"))
+            .accessibilityIdentifier("waiting.quiet")
+    }
+
+    private var dismiss: some View {
+        Button(action: close) { Image(systemName: "xmark").frame(width: 28, height: 28).contentShape(Rectangle()) }
+            .accessibilityLabel(tr("关闭气泡", "Dismiss bubble"))
+            .accessibilityIdentifier("bubble.dismiss")
     }
 }
 #endif

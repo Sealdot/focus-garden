@@ -12,10 +12,10 @@ struct WaitingButton: View {
 }
 
 struct WaitingCard: View {
-    private enum Page { case chat, options, note, settings }
+    private enum Page { case chat, options, note, settings, frontier }
     private enum Change {
         case another, project, personal(String?), bridge(String), work(WaitingWork), less(String), clear
-        case labels(Bool), remove(String)
+        case labels(Bool), remove(String), frontier(follow: Bool)
     }
 
     @EnvironmentObject private var studio: Studio
@@ -33,6 +33,7 @@ struct WaitingCard: View {
     private var previewing: Bool { guide.preview != nil }
     private var personal: Bool { guide.idea?.topic != nil }
     private var context: String? {
+        if guide.story != nil { return tr("AI 前沿", "AI news") }
         if let topic = guide.idea?.topic { return topic }
         guard let row = guide.work else { return nil }
         if !row.project.isEmpty { return row.project }
@@ -42,6 +43,7 @@ struct WaitingCard: View {
     private var heading: String {
         if previewing { return tr("发送预览", "Review message") }
         switch page {
+        case .frontier: return tr("AI 前沿", "AI news")
         case .chat: return DesktopCompanion.shared.catName
         case .options: return tr("聊天选项", "Chat options")
         case .note: return tr("检查提醒", "Review note")
@@ -54,7 +56,7 @@ struct WaitingCard: View {
             let chatting = page == .chat && !previewing
             PawHeader(title: heading, identifier: previewing ? "waiting.cancel" : "waiting.back", back: back,
                       pet: chatting, context: chatting ? context : nil) {
-                if chatting {
+                if chatting && !guide.busy && !guide.readingNews {
                     if desk.pending || inbox.badge > 0 {
                         Button {
                             guide.visible = false
@@ -87,6 +89,7 @@ struct WaitingCard: View {
             } else {
                 switch page {
                 case .chat: conversation
+                case .frontier: introduction
                 case .options: options
                 case .note: noteEditor
                 case .settings: PawList { preferences }
@@ -99,7 +102,7 @@ struct WaitingCard: View {
         if pending != nil { pending = nil }
         else if previewing { guide.cancel() }
         else if page == .chat { guide.visible = false }
-        else { page = page == .options ? .chat : .options }
+        else { page = page == .options || page == .frontier ? .chat : .options }
     }
 
     private func change(_ action: Change) {
@@ -111,6 +114,9 @@ struct WaitingCard: View {
         pending = nil
         page = .chat
         switch action {
+        case .frontier(let follow):
+            if follow { guide.prefs.frontier = true }
+            guide.readFrontier()
         case .another: guide.another()
         case .project: guide.project()
         case .personal(let topic): guide.personal(topic)
@@ -135,43 +141,168 @@ struct WaitingCard: View {
         Text(text).font(.gardenDetail).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
     }
 
+    private func openFrontier() {
+        if guide.prefs.frontier == true { change(.frontier(follow: false)) }
+        else { page = .frontier }
+    }
+
+    private var introduction: some View {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
+            Text(tr("想听听模型最近有什么新招？", "Curious what’s new in AI?"))
+                .font(.gardenQuestion).fixedSize(horizontal: false, vertical: true)
+            Text(tr("我会从 Hugging Face 和 NVIDIA 的公开文章、论文里挑一条，跟你聊聊模型架构和推理技术。",
+                    "I’ll pick a recent paper or post on model design and inference from Hugging Face and NVIDIA."))
+                .fixedSize(horizontal: false, vertical: true)
+            caption(tr("关注后，等 AI 满 5 分钟且你空闲时，我会主动搭话。只在本机筛选，读新闻不占 Codex 额度。",
+                       "Follow for an invitation during idle moments after a five-minute wait. Local selection. Reading uses no Codex quota."))
+            Button(tr("关注并看一条", "Follow and read")) { change(.frontier(follow: true)) }
+                .buttonStyle(ActionStyle()).accessibilityIdentifier("waiting.follow")
+            Button(tr("只看这一次", "Just this time")) { change(.frontier(follow: false)) }
+                .frame(maxWidth: .infinity, minHeight: 28).foregroundStyle(accent)
+                .accessibilityIdentifier("waiting.once")
+        }
+    }
+
     @ViewBuilder private var conversation: some View {
-        if guide.loading {
+        if guide.readingNews {
+            HStack {
+                ProgressView().controlSize(.small)
+                caption(tr("在找近两周的技术文章…", "Looking for recent AI stories…"))
+                Spacer()
+                Button(tr("取消", "Cancel")) { guide.project() }.foregroundStyle(accent)
+            }.frame(minHeight: 60)
+        } else if let issue = guide.newsIssue {
+            caption(issue)
+            HStack {
+                Button(tr("随便聊聊", "Chat instead")) { guide.project() }.fixedSize()
+                Button(tr("重新查找", "Try again")) { guide.readFrontier(refresh: true) }
+                    .buttonStyle(ActionStyle()).accessibilityIdentifier("waiting.retryNews")
+            }
+        } else if guide.loading {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 66)
         } else if let idea = guide.idea {
+            if let story = guide.story {
+                Link(destination: story.url) {
+                    HStack {
+                        Text(verbatim: story.source.rawValue + " · " + story.dateLabel)
+                        Spacer()
+                        Label(tr("原文", "Source"), systemImage: "arrow.up.right").labelStyle(.titleAndIcon)
+                    }.font(.gardenDetail.weight(.medium)).frame(minHeight: 24).contentShape(Rectangle())
+                }.foregroundStyle(accent).help(story.title).accessibilityIdentifier("waiting.source")
+            }
             if guide.answer.isEmpty {
-                Text(verbatim: idea.question)
-                    .font(.gardenQuestion).lineSpacing(3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                    .padding(.horizontal, GardenSpace.label).padding(.vertical, GardenSpace.related)
-                    .accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: GardenSpace.related) {
+                    Text(verbatim: guide.story?.angle.question ?? idea.question)
+                        .font(.gardenQuestion).lineSpacing(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .accessibilityAddTraits(.isHeader)
+                    if let story = guide.story {
+                        Text(verbatim: story.title).lineLimit(3).lineSpacing(2)
+                            .foregroundStyle(secondary).font(.gardenBody).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true).help(story.title)
+                    }
+                }.padding(.horizontal, GardenSpace.label).padding(.vertical, GardenSpace.label)
                 if !guide.check.isEmpty && !personal {
                     Button(action: openNote) {
                         Label(guide.check, systemImage: "checklist").lineLimit(2).font(.gardenDetail)
                     }.foregroundStyle(secondary).help(guide.check)
                 }
             } else {
-                PawList(limit: 220) {
-                    Text(tr("Codex 回复", "Codex reply")).font(.gardenDetail.weight(.semibold)).foregroundStyle(accent)
-                    Text(verbatim: guide.answer).font(.gardenInput).lineSpacing(3)
-                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                ScrollViewReader { reader in
+                    PawList(limit: 226) {
+                        ForEach(guide.exchanges) { turn in
+                            if !turn.question.isEmpty {
+                                Text(verbatim: turn.question)
+                                    .font(.gardenBody).lineLimit(3).textSelection(.enabled)
+                                    .padding(GardenSpace.related)
+                                    .background(GardenPalette(scheme).secondary, in: RoundedRectangle(cornerRadius: GardenRadius.control))
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
+                            Text(verbatim: turn.answer).font(.gardenInput).lineSpacing(3)
+                                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                .id(turn.id)
+                        }
+                    }.onChange(of: guide.exchanges.last?.id, initial: true) { _, id in
+                        if let id { DispatchQueue.main.async { reader.scrollTo(id, anchor: .top) } }
+                    }
                 }
             }
-            let placeholder = guide.answer.isEmpty ? tr("说说你的想法…", "Your thoughts…") : tr("接着问…", "Ask a follow-up…")
-            GardenTextField(placeholder, text: $guide.reply, axis: .vertical)
-                .lineLimit(1...4).gardenField()
-                .accessibilityLabel(placeholder).accessibilityIdentifier("waiting.reply")
-            HStack(spacing: GardenSpace.section) {
-                Button { change(.another) } label: {
-                    Label(tr("换一句", "New prompt"), systemImage: "shuffle")
-                        .font(.gardenDetail.weight(.medium)).frame(minHeight: 34).padding(.horizontal, GardenSpace.label)
-                        .contentShape(Rectangle())
-                }.fixedSize().foregroundStyle(secondary).accessibilityIdentifier("waiting.next")
-                Button(guide.answer.isEmpty ? tr("预览提问", "Preview question") : tr("预览追问", "Preview follow-up")) {
-                    guide.prepare()
-                }.buttonStyle(ActionStyle()).disabled(!guide.canPrepare).accessibilityIdentifier("waiting.prepare")
-                    .help(tr("发送给 Codex 前可编辑", "Edit before sending to Codex"))
+            composer
+        }
+    }
+
+    private var sendLabel: String {
+        if guide.needsReview || guide.needsShortening { return tr("预览提问", "Review") }
+        if !guide.reply.trimmed.isEmpty || guide.idea?.openEnded == true || !guide.answer.isEmpty {
+            return tr("发送", "Send")
+        }
+        return guide.story == nil ? tr("聊聊这句", "Discuss") : tr("讲讲原理", "Explain it")
+    }
+
+    @ViewBuilder private var composer: some View {
+        let news = guide.story != nil
+        let placeholder = !guide.answer.isEmpty ? tr("接着问…", "Ask a follow-up…") :
+            news ? tr("想深挖哪一点？", "What interests you about this?") : tr("写下你的问题…", "Ask a question…")
+        GardenTextField(placeholder, text: $guide.reply, axis: .vertical)
+            .lineLimit(1...4).gardenField().disabled(guide.busy)
+            .accessibilityLabel(placeholder).accessibilityIdentifier("waiting.reply")
+        if guide.busy {
+            HStack {
+                ProgressView().controlSize(.small)
+                caption(guide.sending ? tr("等 Codex 回复…", "Waiting for Codex…") :
+                        tr("检查订阅和连接…", "Checking subscription…"))
+                Spacer()
+                Button(guide.sending ? tr("停止等待", "Stop waiting") : tr("取消", "Cancel")) { guide.cancel() }
+                    .foregroundStyle(accent).accessibilityIdentifier("waiting.stop")
+            }.frame(minHeight: 36)
+        } else {
+            if !guide.issue.isEmpty {
+                caption(guide.issue)
+            }
+            HStack(spacing: GardenSpace.group) {
+                let shortcut = !news && guide.answer.isEmpty && guide.reply.trimmed.isEmpty
+                if !news || guide.hasNextStory {
+                    Button { change(.another) } label: {
+                        Label(news ? tr("换一条", "Next story") : tr("换一句", "New prompt"), systemImage: "shuffle")
+                            .font(.gardenDetail.weight(.medium)).frame(minHeight: 34)
+                            .contentShape(Rectangle())
+                    }.fixedSize().foregroundStyle(secondary).accessibilityIdentifier("waiting.next")
+                }
+                if shortcut && guide.idea?.openEnded == true {
+                    Button(action: openFrontier) {
+                        Label(tr("看看 AI 前沿", "Explore AI news"), systemImage: "newspaper")
+                    }.buttonStyle(ActionStyle()).accessibilityIdentifier("waiting.news")
+                } else {
+                    if shortcut {
+                        Button(action: openFrontier) {
+                            Label(tr("AI 前沿", "AI news"), systemImage: "newspaper")
+                                .font(.gardenDetail.weight(.medium)).frame(minHeight: 34)
+                        }.fixedSize().foregroundStyle(accent).accessibilityIdentifier("waiting.news")
+                    }
+                    Button(sendLabel) { guide.post() }
+                        .buttonStyle(ActionStyle()).disabled(!guide.canPrepare)
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .accessibilityIdentifier("waiting.post")
+                        .help(tr("⌘ 回车。使用 Codex 订阅，不执行操作。", "⌘ Return. Uses Codex quota, no actions."))
+                }
+            }
+            if guide.canPrepare || !guide.answer.isEmpty {
+                HStack(spacing: GardenSpace.related) {
+                    Text(guide.needsReview ? tr("含项目资料，确认后发送", "Review project details before sending") :
+                         news && !guide.answer.isEmpty ? tr("Codex 订阅 · 附文章和最近对话", "Codex plan · Story and recent chat") :
+                         news ? tr("Codex 订阅 · 带上这条资料", "Codex plan · Includes this story") :
+                         guide.answer.isEmpty ? tr("使用 Codex 订阅额度", "Uses your Codex allowance") :
+                            tr("Codex 订阅 · 带上最近对话", "Codex plan · Includes recent chat"))
+                        .foregroundStyle(secondary)
+                    Spacer(minLength: 0)
+                    if !guide.needsReview {
+                        Button(tr("查看内容", "Review")) { guide.prepare() }
+                            .disabled(!guide.canPrepare).foregroundStyle(guide.canPrepare ? accent : secondary)
+                            .accessibilityIdentifier("waiting.prepare")
+                            .help(tr("查看、修改或复制将发给 Codex 的内容", "Review, edit or copy the message"))
+                    }
+                }.font(.gardenDetail)
             }
         }
     }
@@ -207,6 +338,9 @@ struct WaitingCard: View {
         let labels = guide.prefs.topics.filter { !guide.prefs.less.contains($0) }
         PawList {
             if let idea = guide.idea, !idea.openEnded { caption(idea.reason) }
+            if guide.story == nil {
+                option(tr("AI 前沿", "AI news"), "newspaper", "waiting.frontier", action: openFrontier)
+            }
             if let work = guide.work, !personal {
                 if !work.title.isEmpty { caption(work.title) }
                 if rows.contains(where: { $0.id != work.id }) {
@@ -235,6 +369,9 @@ struct WaitingCard: View {
                 option(tr("聊点自己的", "My interests"), "bubble.left", "waiting.personal") {
                     if labels.isEmpty { page = .settings } else { change(.personal(nil)) }
                 }
+            } else if guide.story != nil {
+                option(tr("回到项目", "Back to project"), "folder", "waiting.project") { change(.project) }
+                newsPreference
             } else if let name = guide.idea?.topic {
                 option(tr("回到项目", "Back to project"), "folder", "waiting.project") { change(.project) }
                 Menu(name) {
@@ -253,7 +390,7 @@ struct WaitingCard: View {
             }
             Divider()
             option(tr("聊天偏好", "Chat preferences"), "slider.horizontal.3", "waiting.settings") { page = .settings }
-            if guide.prefs.enabled {
+            if guide.prefs.invites {
                 let quiet = (guide.prefs.quietUntil ?? .distantPast) > Date()
                 Button {
                     guide.quiet(today: !quiet)
@@ -299,11 +436,20 @@ struct WaitingCard: View {
         }
     }
 
+    @ViewBuilder private var newsPreference: some View {
+        Toggle(isOn: Binding(get: { guide.prefs.frontier == true }, set: { guide.prefs.frontier = $0 })) {
+            Text(tr("等 AI 时聊 AI 前沿", "AI news while waiting")).frame(maxWidth: .infinity, alignment: .leading)
+        }.toggleStyle(.switch).accessibilityIdentifier("waiting.frontierEnabled")
+        caption(tr("从 Hugging Face 和 NVIDIA 公开信息中挑选，不自动问 Codex。",
+                   "Picks from public Hugging Face and NVIDIA feeds. Never asks Codex automatically."))
+    }
+
     @ViewBuilder private var preferences: some View {
+        newsPreference
         Toggle(isOn: $guide.prefs.enabled) {
-            Text(tr("等 AI 时主动搭话", "Invite me while waiting")).frame(maxWidth: .infinity, alignment: .leading)
+            Text(tr("等 AI 时聊项目和兴趣", "Projects and interests while waiting")).frame(maxWidth: .infinity, alignment: .leading)
         }.toggleStyle(.switch).accessibilityIdentifier("waiting.enabled")
-        if guide.prefs.enabled {
+        if guide.prefs.invites {
             caption(tr("已开启。等待 5 分钟且空闲时，每批只问一次。", "On. Once per batch after five minutes and a short idle spell."))
         } else {
             caption(tr("已关闭。你随时可以点桌宠聊天。", "Off. You can still click the pet to chat."))

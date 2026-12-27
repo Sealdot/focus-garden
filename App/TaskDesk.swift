@@ -304,7 +304,7 @@ extension CodexTurn {
     func petGreeting(cup: Bool) {
         guard MenuPresentation.shared.popover?.isShown != true else { return }
         if !cup && !pending && LiveInbox.shared.badge == 0 &&
-            (isWaiting || !LiveInbox.shared.feed.running.isEmpty) {
+            (isWaiting || !LiveInbox.shared.feed.running.isEmpty || WaitingGuide.shared.prefs.frontier == true) {
             bubbles.present(.chat, desk:self)
         } else {
             bubbles.present(cup ? .cup : .hello, desk:self)
@@ -326,9 +326,9 @@ extension CodexTurn {
         bubbles.present(.automatic, desk: self, alert: alert)
     }
 
-    func invite(personal: Bool, question: String?) -> Bool {
+    func invite(personal: Bool, question: String? = nil, story: FrontierStory? = nil) -> Bool {
         guard !muted, !pending else { return false }
-        return bubbles.present(personal ? .interest : .invitation, desk: self, question: question)
+        return bubbles.present(personal ? .interest : .invitation, desk: self, question: question, story: story)
     }
 
     func computerNotice(_ text: String) {
