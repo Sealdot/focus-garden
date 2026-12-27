@@ -142,7 +142,7 @@ extension CodexTurn {
 
     func openMenu() {
         bubbles.dismiss()
-        if WaitingGuide.shared.visible { return }
+        if WaitingGuide.shared.visible || LiveInbox.shared.visible { return }
         if LiveInbox.shared.badge > 0 && (!pending || LiveInbox.shared.top?.kind == .decision) {
             LiveInbox.shared.open()
         } else if pending { go(.review) }

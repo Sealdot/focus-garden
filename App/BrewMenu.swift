@@ -3,7 +3,8 @@ import SwiftUI
 import Combine
 
 /// Use the same binding for the real status item and an offscreen AppKit button.
-@MainActor func bindPawStatus(_ button: NSButton, studio: Studio) -> AnyCancellable {
+@MainActor func bindPawStatus(_ button: NSButton, studio: Studio, inbox: LiveInbox? = nil) -> AnyCancellable {
+    let inbox = inbox ?? .shared
     let paw = NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: nil)
     button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
     paw?.isTemplate = true
@@ -16,7 +17,7 @@ import Combine
     return Publishers.CombineLatest4(clocks, studio.$paws, BrewStyle.shared.$iconOnly, FocusGuide.shared.$notice)
         .combineLatest(TaskDesk.shared.$pending, TaskDesk.shared.$round.map { $0 != nil }.removeDuplicates(),
                        TaskDesk.shared.$disconnected)
-        .combineLatest(LiveInbox.shared.$badge.removeDuplicates())
+        .combineLatest(inbox.$feed.map { $0.unread.count }.removeDuplicates())
         .combineLatest(ComputerCare.shared.$hasNotice.removeDuplicates())
         .sink { [weak button] taskState, careNotice in
             let (deskState, count) = taskState
@@ -263,7 +264,7 @@ struct MenuContent: View {
     @ObservedObject private var rest = CoffeeBreak.shared
     @ObservedObject private var coffee = DeskCoffee.shared
     @ObservedObject private var desk = TaskDesk.shared
-    @ObservedObject private var inbox = LiveInbox.shared
+    @ObservedObject private var inbox: LiveInbox
     @ObservedObject private var waiting = WaitingGuide.shared
     @ObservedObject private var startup = MacStartup.shared
     @ObservedObject private var care = ComputerCare.shared
@@ -275,7 +276,8 @@ struct MenuContent: View {
     @State private var wardrobeSection = 0
     @State private var dressing: Bool
 
-    init(dressing: Bool = false, page: PawPage = .home) {
+    init(dressing: Bool = false, page: PawPage = .home, inbox: LiveInbox? = nil) {
+        self.inbox = inbox ?? .shared
         _route = State(initialValue: page)
         _dressing = State(initialValue: dressing)
     }
@@ -389,7 +391,7 @@ struct MenuContent: View {
 
     private var restorePet: Bool { companion.meetingHidden || companion.petHidden || companion.mouseThrough }
 
-    private var hasMessage: Bool { inbox.badge > 0 || desk.pending }
+    private var hasMessage: Bool { !inbox.feed.homeMessages.isEmpty || desk.pending }
 
     private var todayText: String {
         let day = studio.paws.current
@@ -490,6 +492,21 @@ struct MenuContent: View {
         }
         if desk.isWaiting {
             WaitProgress(desk: desk)
+        }
+        if let hint = inbox.feed.quotaHint {
+            Button { inbox.open(hint) } label: {
+                HStack(spacing: GardenSpace.related) {
+                    Text(hint.source.rawValue + " · " + (hint.brief ?? hint.message))
+                        .lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                }
+                .font(.gardenDetail).foregroundStyle(muted)
+                .frame(minHeight: 28).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("menu.quotaHint")
+            .help(hint.source.rawValue + " · " + hint.message)
+            .readOnMenuClose(hint, inbox: inbox)
         }
         saveNotice
         Divider()

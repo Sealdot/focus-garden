@@ -37,7 +37,7 @@ struct TodoCheck: View {
         switch alert.kind {
         case .completion, .routine, .problem:
             return fingerprint(alert.source == .codex ? alert.id.lowercased() : alert.id)
-        case .decision, .low, .reset:
+        case .decision, .low, .exhausted, .reset:
             return nil
         }
     }

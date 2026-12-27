@@ -11,7 +11,7 @@ extension LocalTurn {
 
 struct TaskAlert: Identifiable, Equatable {
     // The first new item in this order gets the bubble for a polling batch.
-    enum Kind: Int { case decision, problem, low, completion, reset, routine }
+    enum Kind: Int { case decision, problem, exhausted, completion, low, reset, routine }
     let id: String
     let source: WatchSource
     let kind: Kind
@@ -19,6 +19,19 @@ struct TaskAlert: Identifiable, Equatable {
     let message: String
     let time: Date
     var decisionTurnID: String? = nil
+    var brief: String? = nil
+
+    var isQuietQuota: Bool { kind == .low || kind == .reset }
+    var isQuota: Bool { isQuietQuota || kind == .exhausted }
+    var readOnClose: Bool { isQuietQuota || kind == .routine }
+
+    // A quota slot reuses its ID across cycles. Its first notification time
+    // stays fixed while a percentage or an estimated reset time changes.
+    struct Notice: Hashable {
+        let id: String
+        let time: Date
+    }
+    var notice: Notice { Notice(id: id, time: time) }
 }
 
 struct ActivityFeed {
@@ -35,6 +48,13 @@ struct ActivityFeed {
     private var dismissed = Set<String>()
     private var quotas: [WatchSource: UsageSample] = [:]
     private(set) var updates = [TaskAlert]()
+    // Keep the opened row available for reading and follow-up actions, but
+    // remove it from every unread surface immediately.
+    private(set) var reading: TaskAlert.Notice?
+    var opened: TaskAlert? { updates.first { $0.notice == reading } }
+    var unread: [TaskAlert] { updates.filter { $0.notice != reading } }
+    var homeMessages: [TaskAlert] { unread.filter { !$0.isQuietQuota } }
+    var quotaHint: TaskAlert? { unread.first(where: \.isQuietQuota) }
     private(set) var quiet = [TaskAlert]()
     private(set) var reminders = Set<String>()
     private(set) var notifyAll = false
@@ -93,12 +113,26 @@ struct ActivityFeed {
 
     mutating func stopQuota(_ source: WatchSource = .codex) {
         quotas[source] = nil
-        updates.removeAll { $0.source == source && ($0.kind == .low || $0.kind == .reset) }
+        updates.removeAll { $0.source == source && $0.isQuota }
+    }
+
+    mutating func beginReading(_ note: TaskAlert) {
+        guard note.kind != .decision, reading != note.notice,
+              updates.contains(where: { $0.notice == note.notice }) else { return }
+        endReading()
+        reading = note.notice
+    }
+
+    mutating func endReading() {
+        if let opened { dismiss(opened.id) }
+        reading = nil
     }
 
     mutating func dismiss(_ id: String) {
-        if updates.contains(where: { $0.id == id && $0.kind == .decision }) { dismissed.insert(id) }
-        updates.removeAll { $0.id == id }
+        guard let index = updates.firstIndex(where: { $0.id == id }) else { return }
+        let note = updates.remove(at: index)
+        if note.kind == .decision { dismissed.insert(id) }
+        if note.kind == .routine { remember(note) }
     }
 
     private mutating func add(_ note: TaskAlert) {
@@ -219,14 +253,21 @@ struct ActivityFeed {
                     let reset = window.resets.map { tr(" · 预计 ", " · Est. ") +
                         $0.formatted(date: .abbreviated, time: .shortened) + tr(" 重置", " reset") } ?? ""
                     let status = exhausted ? tr("已用尽", " exhausted") : tr("剩余 ", " remaining ") + String(left) + "%"
-                    add(.init(id: key + (exhausted ? "empty" : "low"), source: source, kind: .low, session: nil,
-                              message: prefix + status + reset, time: notify ? now : pending?.time ?? now))
+                    var brief = tr(prefix + status, label + " " + String(left) + "% left")
+                    if let date = window.resets, Calendar.current.isDate(date, inSameDayAs: now) {
+                        let clock = date.formatted(date: .omitted, time: .shortened)
+                        brief += tr(" · 预计 " + clock + " 重置", " · Est. reset " + clock)
+                    }
+                    add(.init(id: key + (exhausted ? "empty" : "low"), source: source,
+                              kind: exhausted ? .exhausted : .low, session: nil,
+                              message: prefix + status + reset, time: notify ? now : pending?.time ?? now,
+                              brief: exhausted ? nil : brief))
                 }
             } else if rollover {
                 updates.removeAll { $0.id.hasPrefix(key) }
                 add(.init(id: key + "reset", source: source, kind: .reset, session: nil,
                           message: prefix + tr("已重置", " reset"), time: now))
-            } else if pending?.kind == .low {
+            } else if pending?.kind == .low || pending?.kind == .exhausted {
                 updates.removeAll { $0.id.hasPrefix(key) }
             }
         }
@@ -236,7 +277,9 @@ struct ActivityFeed {
 
 @MainActor final class LiveInbox: ObservableObject {
     static let shared = LiveInbox()
-    @Published var visible = false
+    @Published var visible = false {
+        didSet { if !visible, feed.reading != nil { feed.endReading() } }
+    }
     @Published private(set) var feed = ActivityFeed()
     @Published private(set) var sources: Set<WatchSource> = []
     @Published private(set) var permission: Set<WatchSource> = []
@@ -252,7 +295,7 @@ struct ActivityFeed {
     @Published private(set) var checked: [String: Date] = [:]
     @Published private(set) var windows = [CodexWindow]()
     @Published private(set) var permissionError: String?
-    @Published private(set) var badge = 0
+    var badge: Int { feed.unread.count }
     private var jobs = [String: Task<Void, Never>]()
     private var clients = [String: TaskStatusReading]()
     private let makeClient: @MainActor () -> TaskStatusReading
@@ -261,7 +304,7 @@ struct ActivityFeed {
     private static let notifyAllKey = "auto.notifyAllCompletions"
     private var started = false
     private var announce: Task<Void, Never>?
-    private var fresh = Set<String>()
+    private var fresh = Set<TaskAlert.Notice>()
 
     init(defaults: UserDefaults = LibraryProfile.defaults,
          report: @escaping @MainActor (TaskAlert) -> Void = { TaskDesk.shared.reportAutomatic($0) },
@@ -286,24 +329,34 @@ struct ActivityFeed {
         if defaults.bool(forKey: "auto.devinUsage") { toggleUsage(true, source: .devin) }
     }
 
-    var top: TaskAlert? { feed.updates.first }
+    var top: TaskAlert? { feed.unread.first }
     var any: Bool { !sources.isEmpty || usage || devinUsage || !permission.isEmpty }
 
-    func open() {
+    func open(_ note: TaskAlert? = nil) {
         TaskDesk.shared.dismissBubble()
+        if let note, canAcknowledge(note) { feed.beginReading(note) }
         visible = true
     }
 
+    // Closing a notification must never discard an approval or a saved check.
+    func canAcknowledge(_ note: TaskAlert) -> Bool {
+        note.kind != .decision && WaitingGuide.shared.pins[note.id] == nil
+    }
+
+    func acknowledge(_ note: TaskAlert) {
+        guard canAcknowledge(note) else { return }
+        dismiss(note)
+    }
+
     func dismiss(_ note: TaskAlert) {
+        guard feed.updates.contains(where: { $0.notice == note.notice }) else { return }
         if self === LiveInbox.shared { WaitingGuide.shared.forgetPin(note.id) }
         feed.dismiss(note.id)
-        badge = feed.updates.count
     }
 
     func setNotifyAll(_ enabled: Bool) {
         defaults.set(enabled, forKey: Self.notifyAllKey)
         feed.setNotifyAll(enabled)
-        badge = feed.updates.count
     }
 
     func toggleReminder(for row: LocalTurn) {
@@ -323,7 +376,6 @@ struct ActivityFeed {
             sources.remove(source)
             feed.stop(source)
             if self === LiveInbox.shared { WaitingGuide.shared.revoke(source) }
-            badge = feed.updates.count
             TaskDesk.shared.dismissBubble()
             if permission.contains(source) { configure(source, false) }
         }
@@ -347,7 +399,6 @@ struct ActivityFeed {
             defaults.removeObject(forKey: "garden.check." + key)
             feed.stopQuota(source)
             if source == .codex { windows = [] } else { devinWindows = [] }
-            badge = feed.updates.count
             TaskDesk.shared.dismissBubble()
             return
         }
@@ -408,7 +459,6 @@ struct ActivityFeed {
             defaults.removeObject(forKey: "events.last." + source.rawValue)
             defaults.removeObject(forKey: "garden.check.inspect." + source.rawValue)
             feed.decisions([], from: source)
-            badge = feed.updates.count
             TaskDesk.shared.dismissBubble()
         }
         client.read(.configureDecisions(source, enabled: enabled)) { [weak self] response in
@@ -456,7 +506,7 @@ struct ActivityFeed {
         func sample() {
             client.read(request) { [weak self, weak client] response in
                 guard let self, let client, self.clients[key] === client else { return }
-                let seen = Set(self.feed.updates.map(\.id))
+                let seen = Set(self.feed.unread.map(\.notice))
                 if accept(response) {
                     self.errors[key] = nil
                     self.checked[key] = Date()
@@ -471,7 +521,6 @@ struct ActivityFeed {
                     }
                     client.close()
                 }
-                self.badge = self.feed.updates.count
                 if key == "usage" || key == "devinUsage" {
                     self.defaults.set(self.errors[key] == nil ? "ready" : "unavailable", forKey: "garden.check." + key)
                     self.defaults.set(Date(), forKey: "garden.sample." + key)
@@ -493,8 +542,8 @@ struct ActivityFeed {
         sample()
     }
 
-    private func queueNotice(excluding old: Set<String>) {
-        let arrived = Set(feed.updates.map(\.id)).subtracting(old)
+    private func queueNotice(excluding old: Set<TaskAlert.Notice>) {
+        let arrived = Set(feed.unread.map(\.notice)).subtracting(old)
         if arrived.isEmpty { return }
         fresh.formUnion(arrived)
         guard announce == nil else { return }
@@ -503,7 +552,7 @@ struct ActivityFeed {
             guard let self else { return }
             self.announce = nil
             defer { self.fresh.removeAll() }
-            if let alert = self.feed.updates.first(where: { self.fresh.contains($0.id) }) {
+            if let alert = self.feed.unread.first(where: { self.fresh.contains($0.notice) }) {
                 self.report(alert)
             }
         }

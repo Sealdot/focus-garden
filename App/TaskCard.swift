@@ -1,6 +1,18 @@
 #if os(macOS)
 import SwiftUI
 
+extension View {
+    /// Only the message actually shown on Home is eligible. A badge, a count
+    /// of additional items or an offscreen inbox row is not a read receipt.
+    func readOnMenuClose(_ note: TaskAlert?, inbox: LiveInbox) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: NSPopover.willCloseNotification)) { event in
+            guard let popover = event.object as? NSPopover, popover === MenuPresentation.shared.popover,
+                  let note, note.readOnClose else { return }
+            inbox.acknowledge(note)
+        }
+    }
+}
+
 /// Prioritize decisions, without sending the user away from an unfinished draft.
 struct TaskSummary: View {
     @Environment(\.colorScheme) private var scheme
@@ -8,11 +20,12 @@ struct TaskSummary: View {
     @ObservedObject var inbox: LiveInbox
 
     var body: some View {
-        let message = inbox.top
+        let messages = inbox.feed.homeMessages
+        let message = messages.first
         let fromInbox = message?.kind == .decision || !desk.pending
-        let total = inbox.badge + (desk.pending ? 1 : 0)
+        let total = messages.count + (desk.pending ? 1 : 0)
         Button {
-            if fromInbox { inbox.open() } else { desk.go(.review) }
+            if fromInbox { inbox.open(message) } else { desk.go(.review) }
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: GardenSpace.label) {
@@ -33,6 +46,7 @@ struct TaskSummary: View {
                 .background(GardenPalette(scheme).accent.opacity(0.12), in: RoundedRectangle(cornerRadius: GardenRadius.control))
                 .contentShape(Rectangle())
         }.accessibilityIdentifier("menu.message")
+            .readOnMenuClose(fromInbox ? message : nil, inbox: inbox)
     }
 }
 

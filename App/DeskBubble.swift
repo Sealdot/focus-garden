@@ -6,7 +6,8 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
 }
 
 /// A transient, non-key panel. Only explicit clicks open the existing popover.
-/// No dismissal path acknowledges or alters the underlying turn.
+/// Only the explicit close button acknowledges an informational alert.
+/// Timeouts, replacement, and window management are passive.
 @MainActor final class DeskBubble {
     enum Kind { case hello, cup, report, automatic, preview, invitation, interest, chat, computer }
     private var panel: CompanionWindow?
@@ -55,7 +56,7 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled, let window else { return }
                 if kind == .computer && (!ComputerCare.shared.enabled || ComputerCare.shared.hasNotice != wasBusy) { break }
-                if let alert, !LiveInbox.shared.feed.updates.contains(where: { $0.id == alert.id }) { break }
+                if let alert, !LiveInbox.shared.feed.unread.contains(where: { $0.notice == alert.notice }) { break }
                 if !window.frame.contains(NSEvent.mouseLocation) { remaining -= 1 }
             }
             self?.dismiss()
@@ -84,6 +85,7 @@ struct BubbleLabel: View {
     var question: String? = nil
     var story: FrontierStory? = nil
     var guide: WaitingGuide = .shared
+    var inbox: LiveInbox = .shared
 
     var body: some View {
         Group {
@@ -142,7 +144,7 @@ struct BubbleLabel: View {
                 if kind == .preview { return }
                 if kind == .chat { guide.open(studio) }
                 if kind == .invitation || kind == .interest { guide.open(studio, invited: true) }
-                if alert != nil { WaitingGuide.shared.visible = false; LiveInbox.shared.open() }
+                if let alert { guide.visible = false; inbox.open(alert) }
                 if kind == .report { WaitingGuide.shared.visible = false }
                 if kind == .computer { MenuPresentation.shared.showPage?(.care) }
                 else { MenuPresentation.shared.showTask?() }
@@ -208,8 +210,14 @@ struct BubbleLabel: View {
     }
 
     private var dismiss: some View {
-        Button(action: close) { Image(systemName: "xmark").frame(width: 28, height: 28).contentShape(Rectangle()) }
-            .accessibilityLabel(tr("关闭气泡", "Dismiss bubble"))
+        let label = alert.map { inbox.canAcknowledge($0) } == true
+            ? tr("知道了，关闭这条提醒", "Mark as read and close")
+            : tr("关闭气泡", "Dismiss bubble")
+        return Button {
+            if let alert { inbox.acknowledge(alert) }
+            close()
+        } label: { Image(systemName: "xmark").frame(width: 28, height: 28).contentShape(Rectangle()) }
+            .help(label).accessibilityLabel(label)
             .accessibilityIdentifier("bubble.dismiss")
     }
 }

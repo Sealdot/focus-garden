@@ -109,6 +109,10 @@ import SwiftUI
     @MainActor final class OfflineInbox: TaskStatusReading {
         // Repeated polls read the same request until the source clears it.
         private let requested = Date()
+        private let owner = UUID()
+        var completed: Date?
+        var daily = 92
+        var weekly = 61
         func close() {}
         func read(_ request: StatusRequest, reply: @escaping (StatusResult) -> Void) {
             switch request {
@@ -117,19 +121,127 @@ import SwiftUI
                 reply(.activity((0..<(codex ? 1 : 12)).map { index in
                     LocalTurn(source: source, session: codex ? "test-b40318" : "test-87ce64",
                               turn: codex ? "sample" : "auto-\(index)", started: requested.addingTimeInterval(-36),
-                              changed: requested, state: codex ? .running : .done)
+                              changed: completed ?? requested, state: codex ? .running : .done)
                 }))
             case .decisions(let source):
                 reply(.signals([.init(source: source, session: "test-b40318", turn: "sample", requested: requested)]))
             case .configureDecisions(_, let enabled): reply(.configured(enabled))
             case .devinAllowance:
-                let time = Date().addingTimeInterval(18 * 3600)
-                reply(.sample(.init(continuity: UUID(), windows: [.init(percentLeft: 92, minutes: 1440, resets: time),
-                    .init(percentLeft: 61, minutes: 10080, resets: time.addingTimeInterval(86400))])))
+                let time = requested.addingTimeInterval(1200)
+                reply(.sample(.init(continuity: owner, windows: [.init(percentLeft: daily, minutes: 1440, resets: time),
+                    .init(percentLeft: weekly, minutes: 10080, resets: time.addingTimeInterval(86400))])))
             case .inspect(let source): reply(.inspection(.init(state: source == .codex ? .trusted : .registered, automatic: true)))
             default: fatalError("Unexpected service call")
             }
         }
+    }
+
+    static func reviewAlertReading(_ studio: Studio, shot: (Host, String) throws -> Void) throws {
+        let suite = "studio.alert-ui." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        let client = OfflineInbox()
+        let inbox = LiveInbox(defaults: defaults, report: { _ in }, makeClient: { client })
+        let status = NSButton()
+        let binding = bindPawStatus(status, studio: studio, inbox: inbox)
+        let originalTitle = status.title
+        let popover = NSPopover()
+        let previous = MenuPresentation.shared.popover
+        MenuPresentation.shared.popover = popover
+        let home = mounted(MenuContent(inbox: inbox).fixedSize(horizontal: false, vertical: true),
+                           studio: studio, width: 348)
+        defer {
+            binding.cancel()
+            home.close()
+            MenuPresentation.shared.popover = previous
+            inbox.toggleUsage(false, source: .devin)
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let root = home.contentView!
+        let compact = root.fittingSize.height
+        func sample(_ daily: Int, _ weekly: Int = 61) {
+            client.daily = daily
+            client.weekly = weekly
+            inbox.toggleUsage(true, source: .devin)
+            tick(root)
+        }
+        func bubble(_ note: TaskAlert) -> Host {
+            mounted(BubbleLabel(kind: .automatic, desk: .shared, studio: studio, close: {},
+                                alert: note, inbox: inbox), studio: studio, width: 222, height: 120)
+        }
+        func closeMenu() {
+            NotificationCenter.default.post(name: NSPopover.willCloseNotification, object: popover)
+            tick(root)
+        }
+        AppLanguage.shared.choice = .english
+        sample(3)
+        try shot(home, "quota-unread-en")
+        AppLanguage.shared.choice = .zhHans
+        sample(2)
+        let low = inbox.top!
+        let expired = bubble(low)
+        expired.close()
+        try shot(home, "quota-unread-zh")
+        _ = try button("menu.start", in: home)
+        _ = try button("menu.quotaHint", in: home)
+        guard inbox.badge == 1, status.title.hasSuffix("1"), (try? button("menu.message", in: home)) == nil,
+              root.fittingSize.height - compact <= 42 else { throw Failure("Low quota took over Home") }
+        let alert = bubble(low)
+        try press("bubble.dismiss", in: alert)
+        alert.close()
+        try shot(home, "quota-dismissed-zh")
+        guard inbox.badge == 0, status.title == originalTitle, inbox.devinWindows.first?.percentLeft == 2,
+              root.fittingSize.height == compact else { throw Failure("Dismissal must restore compact Home") }
+        sample(1)
+        guard inbox.badge == 0 else { throw Failure("Replayed acknowledged low quota") }
+        sample(0, 12)
+        _ = try button("menu.message", in: home)
+        _ = try button("menu.quotaHint", in: home)
+        try shot(home, "quota-exhausted-zh")
+        guard inbox.badge == 2, inbox.feed.homeMessages.map(\.kind) == [.exhausted] else {
+            throw Failure("Keep distinct quota windows and severity")
+        }
+        closeMenu()
+        guard inbox.badge == 1, inbox.top?.kind == .exhausted else { throw Failure("Only mark the visible hint") }
+        let exhausted = bubble(inbox.top!)
+        try press("bubble.open", in: exhausted)
+        exhausted.close()
+        try shot(home, "quota-open-zh")
+        guard inbox.visible, inbox.badge == 0, status.title == originalTitle, inbox.feed.reading != nil,
+              (try? button("alerts.dismiss." + inbox.feed.reading!.id, in: home)) == nil else {
+            throw Failure("Opening the alert must show the balance without a second confirmation")
+        }
+        try press("alerts.back", in: home)
+        guard !inbox.visible, inbox.feed.updates.isEmpty else { throw Failure("Read alert came back on Home") }
+        sample(80, 75)
+        sample(6, 8)
+        try press("menu.more", in: home)
+        closeMenu()
+        guard inbox.badge == 2 else { throw Failure("A hidden hint was marked read") }
+        try press("menu.back", in: home)
+        let shown = inbox.feed.quotaHint!
+        try press("menu.quotaHint", in: home)
+        guard inbox.badge == 1, inbox.feed.reading == shown.notice else { throw Failure("Wrong window opened") }
+        try press("alerts.back", in: home)
+        closeMenu()
+        guard inbox.badge == 0 else { throw Failure("Visible hint did not clear on close") }
+        client.completed = Date().addingTimeInterval(1)
+        inbox.setNotifyAll(true)
+        inbox.toggle(.devin, true)
+        tick(root)
+        _ = try button("menu.message", in: home)
+        guard inbox.badge == 12, status.title.hasSuffix("12") else { throw Failure("Routine batch") }
+        let first = inbox.top!
+        closeMenu()
+        guard inbox.badge == 11, status.title.hasSuffix("11"), inbox.feed.quiet == [first] else {
+            throw Failure("Closing Home should archive only the displayed completion")
+        }
+        try press("menu.message", in: home)
+        guard inbox.badge == 10, inbox.feed.opened?.kind == .routine else { throw Failure("Open one result") }
+        try press("alerts.back", in: home)
+        guard inbox.badge == 10, inbox.feed.quiet.count == 2 else { throw Failure("Keep read results available") }
+        inbox.toggle(.devin, false)
+        print("PASS native status item and visible-only reading for a batch of 12 completions")
+        print("PASS passive bubble, explicit X, compact Home, 2→1→0, unseen window, one-click balance and close")
     }
 
     @MainActor final class OfflineGuide: TaskStatusReading {
@@ -699,6 +811,7 @@ import SwiftUI
         try check(!uiEnglish && AppLanguage().choice == .zhHans, "Chinese preference did not persist")
         let taskDesk = TaskDesk.shared
         taskDesk.attach(studio)
+        try reviewAlertReading(studio, shot: shot)
         try reviewFrontier(studio, shot: shot)
         try reviewLongLists(dir)
         try reviewInput(dir)
@@ -963,12 +1076,14 @@ import SwiftUI
         _ = try button("alerts.remind.Codex/test-b40318/sample", in: inboxPanel)
         try shot(inboxPanel, "auto-inbox-zh")
         let note = fixture.top!
-        let alert = mounted(BubbleLabel(kind: .automatic, desk: taskDesk, studio: studio, close: {}, alert: note),
+        let alert = mounted(BubbleLabel(kind: .automatic, desk: taskDesk, studio: studio, close: {}, alert: note, inbox: fixture),
                             studio: studio, width: 222, height: 96)
         try shot(alert, "auto-bubble-zh")
+        try press("bubble.dismiss", in: alert)
+        try check(fixture.badge == 1 && fixture.top == note, "Closing a bubble cannot ignore approval")
         try press("bubble.open", in: alert)
-        try check(LiveInbox.shared.visible && !alert.isKeyWindow, "Automatic bubble to inbox")
-        LiveInbox.shared.visible = false
+        try check(fixture.visible && fixture.badge == 1 && !alert.isKeyWindow, "Reading still needs a decision")
+        fixture.visible = false
         alert.close()
         try press("alerts.dismiss." + note.id, in: inboxPanel)
         try check(fixture.badge == 0 && fixture.feed.quiet.count == 12 && notices.map(\.kind) == [.decision],

@@ -255,10 +255,14 @@ struct InboxCard: View {
 
     @ViewBuilder private var messages: some View {
         let running = inbox.feed.runningWithoutApproval
-        if inbox.badge == 0 && running.isEmpty {
+        let opened = inbox.feed.opened
+        let showBalancesFirst = opened?.isQuota == true
+        if showBalancesFirst { balances }
+        if inbox.feed.updates.isEmpty && running.isEmpty {
             Text(tr("暂无新消息", "No new updates")).foregroundStyle(secondary)
         }
-        ForEach(inbox.feed.updates) { note in
+        let first = showBalancesFirst ? [] : opened.map { [$0] } ?? []
+        ForEach(first + inbox.feed.unread) { note in
             VStack(alignment: .leading, spacing: GardenSpace.related) {
                 HStack {
                     Text(note.source.rawValue).fontWeight(.semibold)
@@ -281,7 +285,9 @@ struct InboxCard: View {
                 HStack {
                     if let id = note.session { target(note.source, id) }
                     Spacer()
-                    Button(tr("知道了", "Dismiss")) { inbox.dismiss(note) }.accessibilityIdentifier("alerts.dismiss." + note.id)
+                    if note.notice != inbox.feed.reading {
+                        Button(tr("知道了", "Dismiss")) { inbox.dismiss(note) }.accessibilityIdentifier("alerts.dismiss." + note.id)
+                    }
                 }.foregroundStyle(accent)
             }.padding(GardenSpace.group).background(accent.opacity(0.09), in: RoundedRectangle(cornerRadius: GardenRadius.control))
         }
@@ -338,9 +344,9 @@ struct InboxCard: View {
                 Text(source.rawValue + " · " + issue).font(.gardenDetail).foregroundStyle(secondary)
             }
         }
-        if inbox.usage || inbox.devinUsage {
+        if !showBalancesFirst && (inbox.usage || inbox.devinUsage) {
             if inbox.errors["devinUsage"] != nil || inbox.errors["usage"] != nil ||
-                inbox.feed.updates.contains(where: { $0.kind == .low }) {
+                inbox.feed.updates.contains(where: { $0.kind == .low || $0.kind == .exhausted }) {
                 balances
             } else {
                 DisclosureGroup(tr("剩余额度", "Remaining usage")) { balances }
@@ -380,6 +386,7 @@ struct InboxCard: View {
                 }
             }
         }.padding(GardenSpace.group).background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: GardenRadius.control))
+            .accessibilityIdentifier("alerts.balances")
     }
 
     private func target(_ source: WatchSource, _ id: String) -> some View {

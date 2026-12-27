@@ -154,7 +154,7 @@ import CryptoKit
             if gate.invited && prefs.recentBatch != batch { prefs.recentBatch = batch }
         }
         guard let target = rows.first(where: { now.timeIntervalSince($0.started) >= 300 }) else { return }
-        let urgent = inbox.feed.updates.contains { $0.kind == .decision || now.timeIntervalSince($0.time) < 90 }
+        let urgent = inbox.feed.unread.contains { $0.kind == .decision || now.timeIntervalSince($0.time) < 90 }
         let busy = desk.pending || desk.muted || urgent || pet.panelHidden || pet.mouseThrough ||
             pet.environment == .meeting || studio.active?.phase == .running ||
             MenuPresentation.shared.popover?.isShown == true || visible || self.busy || !reply.isEmpty ||

@@ -1,4 +1,4 @@
-# 时景 Mac 3.14.0（30）· 专注陪伴
+# 时景 Mac 3.14.1（31）· 专注陪伴
 
 点菜单栏爪印，直接开始 25 分钟，或先点「改时长」。点「接着做」可带回上次的待办和下一步。只想读会儿书，也可以留空并选「正计时」。
 
@@ -10,7 +10,7 @@
 
 **照看电脑**在「更多 → 提醒与聊天」里，默认关闭。开启后电脑持续繁忙时，时景会减少自己的动画，方便打扰时再提醒你。[查看它能看到什么](mac-ai-wait.md#照看电脑)。
 
-[下载 3.14.0 Mac 版](https://github.com/Sealdot/focus-garden/releases/download/v3.14.0/FocusGarden-3.14.0-Mac.zip) · [3.14.0 版本说明与校验文件](https://github.com/Sealdot/focus-garden/releases/tag/v3.14.0)
+[下载 3.14.1 Mac 版](https://github.com/Sealdot/focus-garden/releases/download/v3.14.1/FocusGarden-3.14.1-Mac.zip) · [3.14.1 版本说明与校验文件](https://github.com/Sealdot/focus-garden/releases/tag/v3.14.1)
 
 ## 我的待办
 
