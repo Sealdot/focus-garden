@@ -11,6 +11,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -136,14 +137,94 @@ def locks(paths):
         yield tuple(held) if acquired else None
 
 
+# The launcher knows the command. Export only a short display name and fixed
+# categories, never a path, device ID, command line or arbitrary build setting.
+GENERIC = {"src", "sources", "source", "code", "源码", "源代码", "代码", "工程",
+           "app", "apps", "apple", "macos", "ios", "mac", "client", "build",
+           "output", "release", "project", "projects", "workspace", "windows"}
+VERSION = re.compile(r"^(.+?)[ _-]+[vV]?(\d+(?:\.\d+){1,3})$")
+
+
+def option(args, key):
+    for i, arg in enumerate(args[:-1]):
+        if arg == key and not args[i+1].startswith("-"):
+            return args[i+1]
+    return ""
+
+
+def display_project(cwd, args):
+    def safe(value):
+        name = "".join(c if c.isalpha() or c.isdecimal() or c in " ._-" else "_"
+                       for c in value).strip(" ._-")
+        if not name or name.casefold() in GENERIC:
+            return ""
+        version = VERSION.match(name)
+        if version and version[1].casefold() not in GENERIC:
+            return version[1].rstrip(" _-") + " " + version[2]
+        return name
+
+    # Only ascend through known source containers. Do not name a task after
+    # the user, their home, or a system staging directory.
+    root = cwd
+    stop = {Path.home(), Path.home() / "Documents", Path.home() / "Desktop",
+            Path.home() / "Downloads", Path("/"), Path("/Users"), Path("/tmp"),
+            Path("/private/tmp"), Path("/Volumes")}
+    for _ in range(2):
+        if root in stop or root.name.casefold() not in GENERIC:
+            break
+        root = root.parent
+    folder = "" if root in stop or root.name.startswith(".") else safe(root.name)
+    project = ""
+    for key, suffix in [("-workspace", ".xcworkspace"), ("-project", ".xcodeproj")]:
+        part = Path(option(args, key))
+        if part.suffix.casefold() == suffix:
+            project = safe(part.stem)
+            if project:
+                break
+    # Versioned deliveries commonly contain a generic leaf and an English
+    # Xcode name. Prefer the delivery label, e.g. 星河-3.2.5/源码.
+    if folder and VERSION.match(folder):
+        name = folder
+    else:
+        name = project or folder or safe(Path(option(args, "-scheme")).name)
+    if not name:
+        return "UnknownProject"
+    return name if len(name) <= 36 else name[:21] + "..." + name[-12:]
+
+
+def build_detail(args):
+    config = {"release": "release", "debug": "debug"}.get(option(args, "-configuration").casefold())
+    destination = option(args, "-destination")
+    match = re.search(r"(?:^|[,/])\s*platform=([^,]+)", destination)
+    platform = {"macos": "mac", "ios": "ios", "ios simulator": "iosSimulator",
+                "watchos simulator": "watchSimulator", "tvos simulator": "tvSimulator",
+                "visionos simulator": "visionSimulator"}.get(match.group(1).strip().casefold()) if match else None
+    if not destination:
+        platform = {"macosx": "mac", "iphonesimulator": "iosSimulator",
+                    "iphoneos": "ios"}.get(option(args, "-sdk").casefold())
+    # Do not confuse a scheme named "test" or a path named "archive" with an action.
+    values = {"-scheme", "-destination", "-workspace", "-configuration", "-project", "-target",
+              "-derivedDataPath", "-archivePath", "-sdk", "-resultBundlePath", "-xcconfig",
+              "-testPlan", "-exportPath", "-exportOptionsPlist", "-clonedSourcePackagesDirPath"}
+    actions = {a for i, a in enumerate(args) if not i or args[i-1] not in values}
+    kinds = [("-exportArchive", "export"), ("archive", "archive"), ("test", "test"),
+             ("test-without-building", "testOnly"), ("build-for-testing", "prepareTests"),
+             ("analyze", "analyze"), ("-resolvePackageDependencies", "packages"),
+             ("build", "compile"), ("clean", "clean")]
+    work = next((kind for command, kind in kinds if command in actions), "compile")
+    return {"work": work, "configuration": config, "platform": platform}
+
+
 class Ticket:
-    def __init__(self, folder, tool, action, cwd):
+    def __init__(self, folder, tool, action, cwd, args=()):
         self.root = folder
         self.id = str(uuid.uuid4())
         self.file = folder / (self.id + ".job") if folder else None
-        name = "".join(c if c.isalpha() or c.isdecimal() or c in " ._-" else "_" for c in cwd.name)[:36]
-        self.base = dict(id=self.id, tool=tool, action=action, project=name or "Mac",
+        name = display_project(cwd, args)
+        self.base = dict(id=self.id, tool=tool, action=action, project=name,
                          folder=hashlib.sha256(os.fsencode(cwd)).hexdigest(), created=time.time())
+        if action == "build" and args:
+            self.base["detail"] = build_detail(args)
         self.last = None
 
     def report(self, stage, reason):
@@ -242,7 +323,8 @@ def main():
     if not 1 <= options.timeout <= 3600:
         parser.error("timeout must be 1...3600 seconds")
     args = options.command
-    action, command = command_for(args[1:] if args[:1] == ["--"] else args)
+    args = args[1:] if args[:1] == ["--"] else args
+    action, command = command_for(args)
     os.nice(12)
     cwd = Path.cwd().resolve()
     base = private_folder(Path.home() / "Library/Application Support/FocusGarden/WorkGate")
@@ -254,7 +336,7 @@ def main():
                     path.unlink()
             except (OSError, ValueError):
                 continue
-    ticket = Ticket(folder, options.tool, action, cwd)
+    ticket = Ticket(folder, options.tool, action, cwd, args)
     try:
         return run(ticket, command, [base / "heavy.lock", workspace_lock(cwd)], options.timeout, Monitor())
     except (OSError, ValueError, StopIteration, subprocess.SubprocessError):

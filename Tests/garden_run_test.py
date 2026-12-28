@@ -41,6 +41,36 @@ class GateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gate.command_for(bad)
 
+    def test_explains_release_without_exporting_command(self):
+        path = Path("/fake/private/output/星河-3.2.5/源码")
+        args = ["xcodebuild", "-project", "apple/Star.xcodeproj", "-scheme", "StarMac",
+                "-configuration", "Release", "-destination", "generic/platform=macOS",
+                "-derivedDataPath", "/secret/build", "TOKEN=hidden", "build"]
+        ticket = gate.Ticket(self.root, "Codex", "build", path, args)
+        ticket.report("waiting", "memory")
+        raw = ticket.file.read_text()
+        row = json.loads(raw)
+        self.assertEqual(row["project"], "星河 3.2.5")
+        self.assertEqual(row["detail"], {"work": "compile", "platform": "mac", "configuration": "release"})
+        for value in ["/fake", "/secret", "hidden", "TOKEN", "StarMac", "apple/", "xcodebuild"]:
+            self.assertNotIn(value, raw)
+
+    def test_project_and_work_fallbacks(self):
+        self.assertEqual(gate.display_project(Path("/Demo/src"), []), "Demo")
+        self.assertEqual(gate.display_project(Path("/repo/src"), ["-project", "sub/Notes.xcodeproj"]), "Notes")
+        self.assertEqual(gate.display_project(Path("/"), ["-workspace", "/tmp/Reader.xcworkspace"]), "Reader")
+        self.assertEqual(gate.display_project(Path.home() / "src", []), "UnknownProject")
+        self.assertEqual(gate.display_project(Path("/"), ["-scheme", "Mini"]), "Mini")
+        self.assertTrue(gate.display_project(Path("/" + "A"*60 + "-1.2.3/src"), []).endswith("1.2.3"))
+        for action, kind in [("test", "test"), ("archive", "archive"), ("clean", "clean"),
+                             ("build-for-testing", "prepareTests"), ("test-without-building", "testOnly"),
+                             ("-resolvePackageDependencies", "packages"), ("build", "compile")]:
+            details = gate.build_detail(["xcodebuild", "-scheme", "archive", "-configuration",
+                                         "Debug", "-destination", "platform=iOS Simulator,name=Private", action])
+            self.assertEqual(details, dict(work=kind, platform="iosSimulator", configuration="debug"))
+        self.assertEqual(gate.build_detail(["xcodebuild", "-scheme", "test", "-configuration", "secret"]),
+                         dict(work="compile", configuration=None, platform=None))
+
     def test_receipt_privacy_and_freshness(self):
         t=gate.Ticket(self.root,"RunSlip","build",self.root)
         t.report("waiting","ready")

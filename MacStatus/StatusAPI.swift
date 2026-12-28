@@ -111,6 +111,17 @@ struct GateJob: Identifiable, Codable, Equatable {
     enum Reason: String, Codable { case approval, memory, cpu, paging, disk, settling, lock, unknown, ready }
     enum Action: String, Codable { case build, simulator }
     enum Tool: String, Codable { case codex = "Codex", devin = "Devin", antigravity = "Antigravity", runSlip = "RunSlip", terminal = "Terminal" }
+    struct Detail: Codable, Equatable {
+        enum Work: String, Codable {
+            case compile, archive, test, testOnly, prepareTests, analyze, clean, packages
+            case exportArchive = "export"
+        }
+        enum Platform: String, Codable { case mac, ios, iosSimulator, watchSimulator, tvSimulator, visionSimulator }
+        enum Configuration: String, Codable { case release, debug }
+        let work: Work
+        var configuration: Configuration?
+        var platform: Platform?
+    }
     let id: UUID
     let tool: Tool
     let action: Action
@@ -120,11 +131,18 @@ struct GateJob: Identifiable, Codable, Equatable {
     var updated: Double
     var stage: Stage
     var reason: Reason
+    var detail: Detail? = nil
     var pending: Bool { stage == .waiting }
     var rank: Int { pending ? 0 : stage == .running ? 1 : 2 }
-    var scope: String { [folder, project, tool.rawValue, action.rawValue].joined(separator: "/") }
+    var scope: String {
+        var fields = [folder, project, tool.rawValue, action.rawValue]
+        if let detail {
+            fields += [detail.work.rawValue, detail.configuration?.rawValue ?? "", detail.platform?.rawValue ?? ""]
+        }
+        return fields.joined(separator: "/")
+    }
     var valid: Bool {
-        created <= updated && updated.isFinite && created.isFinite &&
+        (action == .build || detail == nil) && created <= updated && updated.isFinite && created.isFinite &&
         folder.count == 64 && folder.allSatisfy { $0.isASCII && $0.isHexDigit } &&
         (1...36).contains(project.count) && project.allSatisfy { $0.isLetter || $0.isNumber || " ._-".contains($0) }
     }

@@ -12,6 +12,8 @@ import Foundation
         precondition(rows.count == 3 && rows.allSatisfy { $0.valid && $0.pending })
         precondition(rows.map(\.tool) == [.codex, .devin, .antigravity])
         precondition(rows[0].scope != rows[2].scope)
+        precondition(rows[0].project == "星河 3.2.5" && rows[0].detail == .init(work: .compile, configuration: .release, platform: .mac))
+        precondition(rows[1].detail == nil && rows[2].detail == nil)
         let grants = rows.prefix(2).map { GatePolicy.Grant(id: $0.id, scope: $0.scope, until: now + 7) }
         let policy = GatePolicy(issued: now, grants: grants, returned: [rows[1].id])
         let encoded = try JSONEncoder().encode(StatusRequest.gate(policy))

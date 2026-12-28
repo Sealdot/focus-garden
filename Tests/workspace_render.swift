@@ -11,9 +11,10 @@ import SwiftUI
     }
 
     @MainActor final class QueueFixture: TaskStatusReading {
-        let request = GateJob(id: UUID(), tool: .codex, action: .build, project: "见想",
+        var request = GateJob(id: UUID(), tool: .codex, action: .build, project: "星河 3.2.5",
                               folder: String(repeating: "a", count: 64), created: 10, updated: 12,
-                              stage: .waiting, reason: .memory)
+                              stage: .waiting, reason: .memory,
+                              detail: .init(work: .compile, configuration: .release, platform: .mac))
         func read(_ request: StatusRequest, reply: @escaping (StatusResult) -> Void) {
             if case .gate = request { reply(.jobs([self.request])) } else { reply(.unsupported) }
         }
@@ -53,14 +54,30 @@ import SwiftUI
         else { throw Failure("Tip actions did not persist") }
         tip.close()
         queue.setEnabled(true)
-        let body = VStack(alignment: .leading, spacing: GardenSpace.group) {
-            Text(tr("安排重任务", "Coordinate jobs")).font(.gardenSection)
-            CoordinationPanel(queue: queue, care: .shared)
-        }.padding(16).frame(width: 348).fixedSize(horizontal: false, vertical: true)
-            .background(Color.paper).font(.gardenBody).buttonStyle(.plain)
+        func page(_ scheme: ColorScheme = .light) -> some View {
+            let colors = GardenPalette(scheme)
+            return VStack(alignment: .leading, spacing: GardenSpace.group) {
+                Text(tr("安排重任务", "Coordinate jobs")).font(.gardenSection)
+                CoordinationPanel(queue: queue, care: .shared)
+            }.padding(16).frame(width: 348).fixedSize(horizontal: false, vertical: true)
+                .background(colors.paper).font(.gardenBody).buttonStyle(.plain)
+                .foregroundStyle(colors.ink).tint(colors.accent).environment(\.colorScheme, scheme)
+        }
+        let body = page()
         let panel = mounted(body, studio: studio, width: 348)
+        guard client.request.taskTitle == "编译 Mac 发布版", client.request.impact.contains("优化代码"),
+              client.request.status.contains("内存吃紧") else { throw Failure("Missing job explanation") }
         try shot(panel, "care-queue-request")
+        for id in ["queue.once", "queue.day", "queue.return"] {
+            let item = try button(id, in: panel)
+            guard let frame = item.accessibilityFrame?(), frame.height >= GardenSurface.menu.tapHeight
+            else { throw Failure("Small job action " + id) }
+        }
+        let dark = mounted(page(.dark), studio: studio, width: 348)
+        try shot(dark, "care-queue-dark")
+        dark.close()
         try press("queue.once", in: panel)
+        try shot(panel, "care-queue-once")
         guard queue.plan.allowed(client.request, now: Date()), queue.plan.today.isEmpty else { throw Failure("Bad scope") }
         try press("queue.reserve", in: panel)
         guard queue.plan.reservedUntil != nil else { throw Failure("No reserve") }
@@ -78,12 +95,54 @@ import SwiftUI
             tick(root)
         }
         try press("queue.day", in: panel)
+        guard queue.plan.today.isEmpty, !queue.plan.allowed(client.request, now: Date()) else { throw Failure("Preview granted access") }
+        try shot(panel, "care-queue-confirm")
+        try press("queue.day.cancel", in: panel)
+        guard queue.plan.today.isEmpty, !queue.plan.allowed(client.request, now: Date()) else { throw Failure("Back granted access") }
+        try press("queue.day", in: panel)
+        try press("queue.day.confirm", in: panel)
         guard queue.plan.today.count == 1 else { throw Failure("Missing daily scope") }
         try shot(panel, "care-queue-day")
-        queue.revoke(client.request.scope)
+        try press("queue.revoke", in: panel)
         guard !queue.plan.allowed(client.request, now: Date()) else { throw Failure("Day scope not revoked") }
+        try press("queue.day", in: panel)
+        client.request.detail?.configuration = .debug
+        queue.refresh()
+        if let root = panel.contentView { tick(root) }
+        _ = try button("queue.once", in: panel)
+        guard queue.plan.today.isEmpty else { throw Failure("Scope change kept confirmation") }
+        client.request.stage = .running
+        queue.refresh()
+        try shot(panel, "care-queue-running")
+        client.request = GateJob(id: UUID(), tool: .devin, action: .simulator, project: "星河 2.0",
+                                 folder: String(repeating: "b", count: 64), created: 20, updated: 21,
+                                 stage: .waiting, reason: .lock)
+        queue.invalidate()
+        queue.refresh()
+        try shot(panel, "care-queue-simulator")
+        client.request = GateJob(id: UUID(), tool: .antigravity, action: .build, project: "星河笔记多窗口工作区体验版 3.2.5",
+                                 folder: String(repeating: "c", count: 64), created: 30, updated: 31,
+                                 stage: .waiting, reason: .cpu,
+                                 detail: .init(work: .test, configuration: .debug, platform: .iosSimulator))
+        queue.invalidate()
+        queue.refresh()
+        try shot(panel, "care-queue-test")
+        AppLanguage.shared.choice = .english
+        queue.invalidate()
+        queue.refresh()
+        let english = mounted(page(), studio: studio, width: 348)
+        try shot(english, "care-queue-english")
+        english.close()
+        AppLanguage.shared.choice = .zhHans
+        client.request = GateJob(id: UUID(), tool: .codex, action: .build, project: "源码",
+                                 folder: String(repeating: "d", count: 64), created: 40, updated: 41,
+                                 stage: .waiting, reason: .paging)
+        guard client.request.displayProject == "项目未识别" else { throw Failure("Generic folder used as project") }
+        queue.invalidate()
+        queue.refresh()
+        try shot(panel, "care-queue-legacy")
         panel.close()
-        print("PASS offscreen tip view/later/hide, queue one-off, reserve and handback")
+        print("PASS offscreen tip view/later/hide, queue one-off, reserve, handback, scope preview, back, confirm, revoke and scope change")
     }
 
     final class Host: NSPanel {

@@ -56,6 +56,22 @@ import Foundation
         }
         let a = job(), b = job(), other = job(.devin), sim = job(.codex, .simulator), unrelated = job(.codex,.build,"Other")
         var plan = GatePlan()
+        var release = a
+        release.detail = .init(work: .compile, configuration: .release, platform: .mac)
+        var tests = release
+        tests.detail = .init(work: .test, configuration: .release, platform: .mac)
+        var debug = release
+        debug.detail?.configuration = .debug
+        var ios = release
+        ios.detail?.platform = .ios
+        var scoped = GatePlan()
+        scoped.allow(release, forDay: true, now: now)
+        precondition(scoped.allowed(release, now: now))
+        precondition(![tests, debug, ios, a].contains { scoped.allowed($0, now: now) })
+        precondition(release.impact != tests.impact && tests.impact != sim.impact)
+        precondition(release.taskTitle != debug.taskTitle && release.taskTitle != ios.taskTitle)
+        precondition(scoped.policy([release], now: now, clear: true).reply(to: [tests], now: now.timeIntervalSince1970).permit.isEmpty)
+        print("PASS per-operation permissions and disclosure")
         let jobs = [a,b,other,sim,unrelated]
         func permitted(_ clear: Bool = true, _ offset: Double = 0) -> [UUID] {
             plan.policy(jobs, now: now, clear: clear).reply(to: jobs, now: now.timeIntervalSince1970 + offset).permit

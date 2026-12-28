@@ -2,9 +2,83 @@
 import SwiftUI
 
 extension GateJob {
-    var label: String {
-        let kind = action == .build ? tr("编译", "Build") : tr("启动模拟器", "Boot simulator")
-        return tool.rawValue + " · " + project + " · " + kind
+    var displayProject: String {
+        let generic = ["unknownproject", "源码", "源代码", "代码", "src", "sources", "source", "code"]
+        return generic.contains(project.lowercased()) ? tr("项目未识别", "Unknown project") : project
+    }
+
+    var taskTitle: String {
+        if action == .simulator { return tr("启动模拟器", "Start a simulator") }
+        guard let detail else { return tr("执行 Xcode 构建", "Run an Xcode build") }
+        let platform: String
+        switch detail.platform {
+        case .mac: platform = "Mac"
+        case .ios: platform = "iOS"
+        case .iosSimulator: platform = tr("iOS 模拟器", "iOS Simulator")
+        case .watchSimulator: platform = tr("手表模拟器", "watchOS Simulator")
+        case .tvSimulator: platform = tr("电视模拟器", "tvOS Simulator")
+        case .visionSimulator: platform = tr("visionOS 模拟器", "visionOS Simulator")
+        case nil: platform = ""
+        }
+        let config: String
+        switch detail.configuration {
+        case .debug: config = tr("调试版", "Debug")
+        case .release: config = tr("发布版", "Release")
+        case nil: config = ""
+        }
+        let variant = [platform, config].filter { !$0.isEmpty }.joined(separator: " ")
+        let operation: String
+        switch detail.work {
+        case .compile:
+            if variant.isEmpty { return tr("编译项目", "Compile the project") }
+            return tr("编译 ", "Build for ") + variant
+        case .archive: operation = tr("归档应用", "Archive the app")
+        case .test: operation = tr("编译并运行测试", "Build and run tests")
+        case .testOnly: operation = tr("运行已有测试", "Run existing tests")
+        case .prepareTests: operation = tr("编译测试版本", "Build for testing")
+        case .analyze: operation = tr("分析源代码", "Analyze source code")
+        case .clean: return tr("清理构建产物", "Clean build products")
+        case .packages: return tr("解析项目依赖", "Resolve dependencies")
+        case .exportArchive: return tr("导出应用安装包", "Export the app package")
+        }
+        return variant.isEmpty ? operation : operation + " · " + variant
+    }
+
+    var impact: String {
+        if action == .simulator {
+            return tr("要加载一套模拟系统，运行期间会持续占用内存。",
+                      "Loading a simulated device uses memory until it shuts down.")
+        }
+        guard let detail else {
+            return tr("旧请求未提供具体步骤。构建可能占用处理器和内存，放行前请在原工具核对。",
+                      "No step details. Builds can use CPU and memory. Check the original tool first.")
+        }
+        switch detail.work {
+        case .test, .testOnly:
+            return tr("运行测试可能同时启动应用或模拟器，增加处理器和内存占用。",
+                      "Tests may start an app or simulator, increasing CPU and memory use.")
+        case .archive:
+            return tr("要编译并打包应用，可能同时占用处理器、内存和磁盘。",
+                      "Compiling and packaging the app can use CPU, memory and disk.")
+        case .analyze:
+            return tr("要逐个检查源文件，分析代码时可能占用较多处理器和内存。",
+                      "Checking source files can use substantial CPU and memory.")
+        case .clean:
+            return tr("要删除旧构建文件，文件多时磁盘会忙，通常比编译轻。",
+                      "Removing old build files uses disk, usually less work than a build.")
+        case .packages:
+            return tr("可能需要下载并解压依赖，主要占用网络和磁盘。",
+                      "Downloading and extracting packages can use network and disk.")
+        case .exportArchive:
+            return tr("要读取归档并压缩文件，可能占用处理器和磁盘。",
+                      "Reading and compressing the archive can use CPU and disk.")
+        case .compile where detail.configuration == .release:
+            return tr("发布版通常要优化代码，可能占用较多处理器和内存。",
+                      "Release builds usually optimize code, which can use more CPU and memory.")
+        case .compile, .prepareTests:
+            return tr("要编译并链接多个文件，可能短时占用较多处理器和内存。",
+                      "Compiling and linking files may briefly use substantial CPU and memory.")
+        }
     }
 
     var status: String {
@@ -17,7 +91,7 @@ extension GateJob {
         case .waiting: break
         }
         switch reason {
-        case .memory: return tr("等内存缓过来", "Waiting for memory")
+        case .memory: return tr("内存吃紧，等恢复后再启动", "Low memory · waiting for recovery")
         case .cpu: return tr("等处理器空下来", "Waiting for CPU")
         case .paging: return tr("内存正在频繁换出", "Heavy memory swapping")
         case .disk: return tr("磁盘空间不足", "Low disk space")
@@ -33,14 +107,20 @@ extension GateJob {
 /// command, locks, pressure recheck and final start/finish receipts.
 struct GatePlan {
     private(set) var once = [UUID: String]()
-    private(set) var today = [String: Date]()
+    struct DailyGrant {
+        let expires: Date
+        let job: GateJob
+    }
+    private(set) var today = [String: DailyGrant]()
     private(set) var returned = Set<UUID>()
     var reservedUntil: Date?
 
     mutating func allow(_ job: GateJob, forDay: Bool, now: Date) {
         guard job.pending, !returned.contains(job.id) else { return }
         if forDay {
-            today[job.scope] = Calendar.current.dateInterval(of: .day, for: now)?.end
+            if let end = Calendar.current.dateInterval(of: .day, for: now)?.end {
+                today[job.scope] = DailyGrant(expires: end, job: job)
+            }
         } else { once[job.id] = job.scope }
     }
 
@@ -55,13 +135,13 @@ struct GatePlan {
         let ids = Set(jobs.filter(\.pending).map(\.id))
         once = once.filter { ids.contains($0.key) }
         returned.formIntersection(ids)
-        today = today.filter { $0.value > now }
+        today = today.filter { $0.value.expires > now }
         if let end = reservedUntil, end <= now { reservedUntil = nil }
     }
 
     func allowed(_ job: GateJob, now: Date) -> Bool {
         job.pending && !returned.contains(job.id) &&
-            (once[job.id] == job.scope || (today[job.scope] ?? .distantPast) > now)
+            (once[job.id] == job.scope || (today[job.scope]?.expires ?? .distantPast) > now)
     }
 
     func policy(_ jobs: [GateJob], now: Date, clear: Bool) -> GatePolicy {
@@ -69,7 +149,7 @@ struct GatePlan {
         var policy = GatePolicy(issued: time, returned: Array(returned))
         guard clear, (reservedUntil ?? .distantPast) <= now else { return policy }
         policy.grants = jobs.filter { allowed($0, now: now) }.map { job in
-            .init(id: job.id, scope: job.scope, until: today[job.scope]?.timeIntervalSince1970 ?? time + 7)
+            .init(id: job.id, scope: job.scope, until: today[job.scope]?.expires.timeIntervalSince1970 ?? time + 7)
         }
         return policy
     }
@@ -160,7 +240,7 @@ struct GatePlan {
 
     var headline: String {
         if unavailable || lost { return tr("没收到回执，请查看原工具", "No receipt · check the original tool") }
-        if needsDecision != nil { return tr("有工作在等你安排", "A job needs your decision") }
+        if let job = needsDecision { return job.displayProject + " · " + job.taskTitle }
         if let job = jobs.first { return job.pending ? (restriction ?? job.status) : job.status }
         return tr("暂无接入的任务", "No connected jobs")
     }
@@ -189,7 +269,7 @@ struct GatePlan {
                 if rows != self.jobs { self.jobs = rows }
                 if LibraryProfile.name == nil, let job = self.needsDecision, job.id != self.askID,
                    ComputerCare.shared.canSpeak, !ComputerCare.shared.hasNotice,
-                   TaskDesk.shared.computerNotice(tr("有工作在等。要我帮你错开时间吗？", "Want me to stagger a waiting job?"), queue: true) {
+                   TaskDesk.shared.computerNotice(job.displayProject + " · " + job.taskTitle + tr("，要我安排吗？", " · Schedule it?"), queue: true) {
                     self.askID = job.id
                 }
                 if let id = self.lastStarted {
@@ -217,81 +297,181 @@ struct CoordinationPanel: View {
     @ObservedObject var queue: CareCoordination
     @ObservedObject var care: ComputerCare
     @Environment(\.colorScheme) private var scheme
-    private var tint: Color { GardenPalette(scheme).accent }
+    private var colors: GardenPalette { GardenPalette(scheme) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: GardenSpace.related) {
-            Toggle(tr("协调本机重任务", "Coordinate local jobs"), isOn: Binding(
-                get: { queue.enabled }, set: { queue.setEnabled($0) }))
-                .toggleStyle(.switch).disabled(!care.enabled || LibraryProfile.name != nil)
-                .accessibilityIdentifier("queue.enabled")
-            Text(LibraryProfile.name != nil && queue === CareCoordination.shared
-                 ? tr("只在默认资料库接入本机任务。", "Available in the default library only.")
-                 : tr("只安排通过 garden_run.py 接入的编译和模拟器启动。原工具保留命令和执行权。", "Only builds and simulator boots using garden_run.py. Commands stay with the original tool."))
-                .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
             if queue.enabled {
-                Divider()
-                HStack {
-                    Text(queue.headline).font(.gardenSection).fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    Button(queue.plan.reservedUntil == nil ? tr("留给我 10 分钟", "Reserve 10 min") : tr("结束预留", "Release")) {
-                        queue.reserve()
-                    }.foregroundStyle(tint).accessibilityIdentifier("queue.reserve")
+                if queue.lost || queue.unavailable {
+                    Text(queue.headline).font(.gardenLink).foregroundStyle(colors.warning)
+                } else if queue.jobs.isEmpty {
+                    Text(queue.headline).font(.gardenSection)
                 }
-                if let end = queue.plan.reservedUntil {
-                    Text(tr("新任务等到 ", "New jobs wait until ") + end.formatted(date: .omitted, time: .shortened)).font(.gardenMeta)
-                }
-                if queue.jobs.isEmpty {
-                    Text(tr("接入后，在这里选「只排这次」或「今天同类」。已有任务会继续运行。", "Choose once or today when a request arrives. Running work continues."))
-                        .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: GardenSpace.group) {
-                            ForEach(queue.jobs) { job in row(job) }
-                        }
-                    }.frame(height: min(CGFloat(queue.jobs.count) * 130, 245))
-                }
-                if !queue.plan.today.isEmpty {
-                    PawList(limit: 90) {
-                        ForEach(queue.plan.today.keys.sorted(), id: \.self) { scope in
-                            let fields = scope.components(separatedBy: "/")
-                            HStack {
-                                Text(fields[1] + " · " + fields[2] + " · " + (fields[3] == "build" ? tr("编译", "Build") : tr("模拟器", "Simulator")))
-                                    .lineLimit(2).font(.gardenMeta)
-                                Spacer()
-                                Button(tr("撤回今天授权", "Revoke today")) { queue.revoke(scope) }.foregroundStyle(tint)
-                            }
+                if !queue.jobs.isEmpty {
+                    PawList(limit: 326) {
+                        // Keep the mailbox order so approving a job doesn't move another button under the pointer.
+                        ForEach(queue.jobs) { job in
+                            JobDecisionCard(queue: queue, job: job)
+                                .id(job.id.uuidString + job.scope)
                         }
                     }
                 }
-                Text(tr("今天同类仅限同一目录、工具和动作，午夜或退出失效。关闭会交还等待项，不中断已启动的工作。",
-                        "Today covers the same directory, tool and action until midnight or quit. Turning off returns pending work."))
-                    .font(.gardenMeta).fixedSize(horizontal: false, vertical: true)
+                if !queue.plan.today.isEmpty { dailyGrants }
+                if queue.jobs.isEmpty {
+                    Text(tr("接入的编译和模拟器启动会在这里等你放行。正在运行的任务不受影响。",
+                            "Connected builds and simulator launches wait here for approval. Running work continues."))
+                        .font(.gardenDetail).foregroundStyle(colors.muted)
+                }
+            }
+            HStack(spacing: GardenSpace.related) {
+                Toggle(tr("协调本机重任务", "Coordinate jobs"), isOn: Binding(
+                    get: { queue.enabled }, set: { queue.setEnabled($0) }))
+                    .toggleStyle(.switch).controlSize(.small)
+                    .disabled(!care.enabled || LibraryProfile.name != nil)
+                    .accessibilityIdentifier("queue.enabled")
+                    .help(tr("关闭会取消排队，不会停止运行中的工作。", "Turning this off cancels waiting jobs. Running work continues."))
+                Spacer(minLength: 0)
+                if queue.enabled {
+                    Button(queue.plan.reservedUntil == nil ? tr("留给我 10 分钟", "Reserve 10 min") : tr("结束预留", "End reservation")) {
+                        queue.reserve()
+                    }.foregroundStyle(colors.accent).frame(minHeight: GardenSurface.menu.tapHeight)
+                        .accessibilityIdentifier("queue.reserve")
+                }
+            }.font(.gardenDetail).foregroundStyle(colors.muted)
+            if let end = queue.plan.reservedUntil {
+                Text(tr("新任务等到 ", "New jobs wait until ") + end.formatted(date: .omitted, time: .shortened))
+                    .font(.gardenDetail).foregroundStyle(colors.muted)
+            }
+            if !queue.enabled {
+                Text(LibraryProfile.name != nil && queue === CareCoordination.shared
+                     ? tr("只在默认资料库接入本机任务。", "Available in the default library only.")
+                     : tr("接入的编译和模拟器启动会先等你放行，再等电脑稳定。", "Connected builds and simulator launches wait for approval and a stable Mac."))
+                    .font(.gardenDetail).foregroundStyle(colors.muted)
+            }
+        }.foregroundStyle(colors.ink)
+    }
+
+    private var dailyGrants: some View {
+        PawList(limit: 90) {
+            ForEach(queue.plan.today.keys.sorted(), id: \.self) { scope in
+                if let job = queue.plan.today[scope]?.job {
+                    HStack {
+                        Text(verbatim: job.displayProject + " · " + job.tool.rawValue + " · " + job.taskTitle)
+                            .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button(tr("撤回今天授权", "Revoke today")) { queue.revoke(scope) }
+                            .font(.gardenDetail).foregroundStyle(colors.accent).fixedSize()
+                            .accessibilityIdentifier("queue.revoke")
+                    }
+                }
             }
         }
     }
+}
 
-    private func row(_ job: GateJob) -> some View {
-        VStack(alignment: .leading, spacing: GardenSpace.label) {
-            Text(verbatim: job.label).font(.gardenLink).lineLimit(2)
-            if queue.plan.returned.contains(job.id) {
-                Text(tr("正在交还，等原工具确认", "Returning · awaiting confirmation")).font(.gardenDetail)
-            } else {
-                Text(job.pending && job.reason == .ready ? (queue.restriction ?? job.status) : job.status)
-                    .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
-                if job.pending {
-                    HStack(spacing: GardenSpace.group) {
-                        if !queue.plan.allowed(job, now: Date()) {
-                            Button(tr("只排这次", "Once")) { queue.approve(job, forDay: false) }.accessibilityIdentifier("queue.once")
-                            Button(tr("今天同类", "Today")) { queue.approve(job, forDay: true) }.accessibilityIdentifier("queue.day")
-                        } else { Text(tr("已托付", "Scheduled")).font(.gardenMeta) }
-                        Spacer()
-                        Button(tr("交还", "Return")) { queue.handBack(job) }.accessibilityIdentifier("queue.return")
-                    }.foregroundStyle(tint).frame(minHeight: 32)
+private struct JobDecisionCard: View {
+    @ObservedObject var queue: CareCoordination
+    let job: GateJob
+    @Environment(\.colorScheme) private var scheme
+    @State private var confirmingDay = false
+    private var colors: GardenPalette { GardenPalette(scheme) }
+    private var approved: Bool { queue.plan.allowed(job, now: Date()) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
+            VStack(alignment: .leading, spacing: GardenSpace.label) {
+                HStack(alignment: .firstTextBaseline, spacing: GardenSpace.related) {
+                    Text(verbatim: job.displayProject).font(.gardenQuestion)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    Text(verbatim: job.tool.rawValue).font(.gardenDetail).foregroundStyle(colors.muted).fixedSize()
+                }
+                Text(job.taskTitle).font(.gardenSection)
+                if job.pending && !approved && !queue.plan.returned.contains(job.id) {
+                    Text(job.impact).font(.gardenDetail).foregroundStyle(colors.muted)
+                        .padding(.top, GardenSpace.label)
                 }
             }
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(9)
-            .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: GardenRadius.control))
+            if queue.unavailable {
+                Text(tr("暂时无法更新任务状态", "Job status unavailable")).font(.gardenLink)
+            } else if queue.plan.returned.contains(job.id) {
+                Text(tr("正在取消排队，等原工具确认", "Cancelling · awaiting confirmation")).font(.gardenLink)
+            } else if job.pending {
+                Divider()
+                if approved {
+                    HStack(spacing: GardenSpace.label) {
+                        Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
+                        Text(queue.plan.today[job.scope] == nil
+                             ? tr("本次已放行，尚未启动", "Approved once · not started")
+                             : tr("今天同类已放行，尚未启动", "Approved today · not started"))
+                            .font(.gardenSection)
+                    }.foregroundStyle(colors.accent)
+                    HStack {
+                        Text(progress).font(.gardenDetail).foregroundStyle(colors.muted)
+                        Spacer(minLength: 0)
+                        cancelWait
+                    }
+                } else if confirmingDay {
+                    dayConfirmation
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: GardenSpace.label) {
+                        Image(systemName: "clock").accessibilityHidden(true)
+                        Text(progress)
+                    }.font(.gardenLink).foregroundStyle(colors.warning)
+                    HStack(spacing: GardenSpace.related) {
+                        Button(tr("只排这次", "Allow once")) { queue.approve(job, forDay: false) }
+                            .buttonStyle(ActionStyle(compact: true)).accessibilityIdentifier("queue.once")
+                        Button(tr("今天同类…", "Today…")) { confirmingDay = true }
+                            .buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier("queue.day")
+                        Spacer(minLength: 0)
+                        cancelWait
+                    }
+                }
+            } else {
+                Text(job.status).font(.gardenLink)
+                    .foregroundStyle(job.stage == .failed || job.stage == .expired ? colors.warning : colors.accent)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(GardenSpace.group)
+        .background(colors.field, in: RoundedRectangle(cornerRadius: GardenRadius.card))
+        .overlay(RoundedRectangle(cornerRadius: GardenRadius.card).strokeBorder(colors.rule))
+        .onChange(of: approved) { _, _ in confirmingDay = false }
+    }
+
+    private var progress: String {
+        if queue.plan.reservedUntil != nil, let restriction = queue.restriction { return restriction }
+        if job.reason == .ready || job.reason == .approval {
+            if let reason = queue.restriction { return reason }
+            if !approved { return tr("电脑已就绪，等你放行", "Ready · waiting for approval") }
+        }
+        return job.status
+    }
+
+    private var cancelWait: some View {
+        Button { queue.handBack(job) } label: {
+            Text(tr("取消排队", "Cancel wait")).font(.gardenDetail).foregroundStyle(colors.muted)
+                .frame(minHeight: GardenSurface.menu.tapHeight).contentShape(Rectangle())
+        }.fixedSize().accessibilityIdentifier("queue.return")
+    }
+
+    private var dayConfirmation: some View {
+        VStack(alignment: .leading, spacing: GardenSpace.related) {
+            Text(tr("今天也放行同类任务？", "Allow matching jobs today?")).font(.gardenSection)
+            Text(tr("仅限同一目录下 ", "Only in this folder for ") + job.tool.rawValue
+                 + tr(" 发起的「", " · ") + job.taskTitle
+                 + tr("」。到午夜或退出时景时失效。", ". Ends at midnight or on quit."))
+                .font(.gardenDetail).foregroundStyle(colors.muted)
+            HStack {
+                Button(tr("返回", "Back")) { confirmingDay = false }
+                    .buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier("queue.day.cancel")
+                Spacer()
+                Button(tr("放行今天同类", "Allow for today")) {
+                    confirmingDay = false
+                    queue.approve(job, forDay: true)
+                }.buttonStyle(ActionStyle(compact: true)).accessibilityIdentifier("queue.day.confirm")
+            }
+        }
     }
 }
 #endif
