@@ -18,6 +18,8 @@ final class StatusEndpoint: NSObject, GardenStatusAPI {
                 guard request.count <= 8192 else { throw ReaderError.invalid }
                 let operation = try JSONDecoder().decode(StatusRequest.self, from: request)
                 switch operation {
+                case .gate(let policy):
+                    result = .jobs(try TaskMailbox().exchange(policy))
                 case .context(let source, let session):
                     result = .context(try ActivityIndex().label(source, session: session))
                 case .prepareChat:

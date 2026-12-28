@@ -1,0 +1,114 @@
+"""Isolated pressure, crossing-lock and no-relaunch checks. No real compiles."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from Scripts import garden_run as gate
+
+
+class GateTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.ok = gate.Sample(1, .35, 0, 30_000_000_000)
+
+    def test_recovery_resets_even_on_brief_rebound(self):
+        guard = gate.Stability()
+        for t in range(0, 61, 2):
+            self.assertEqual(guard.observe(gate.Sample(2, .2, 100, self.ok.disk), t), "memory")
+        for t in range(62, 122, 2):
+            self.assertEqual(guard.observe(self.ok, t), "settling")
+        self.assertEqual(guard.observe(gate.Sample(1, .85, 0, self.ok.disk), 122), "cpu")
+        for t in range(124, 184, 2):
+            self.assertEqual(guard.observe(self.ok, t), "settling")
+        self.assertEqual(guard.observe(self.ok, 184), "ready")
+        self.assertEqual(guard.observe(self.ok, 200), "settling")
+        for reason, value in [("disk", (1,.1,0,5)), ("cpu",(1,.99,0,self.ok.disk)),
+                              ("paging",(1,.2,30*1024**2,self.ok.disk)), ("memory",(4,.1,0,self.ok.disk)),
+                              ("unknown",(0,.1,0,self.ok.disk))]:
+            self.assertEqual(guard.observe(gate.Sample(*value), 201), reason)
+
+    def test_concurrency_and_direct_only(self):
+        action, cmd = gate.command_for(["xcodebuild","-scheme","GardenMac","build"])
+        self.assertEqual(action,"build")
+        self.assertEqual(cmd[cmd.index("-jobs")+1],"1")
+        self.assertIn("-j1 -num-threads 1",cmd[-1])
+        for bad in [["bash","-c","echo bad"],["xcodebuild","-jobs","8"],["xcodebuild","OTHER_SWIFT_FLAGS=-j8"], ["xcrun","simctl","erase","all"]]:
+            with self.assertRaises(ValueError):
+                gate.command_for(bad)
+
+    def test_receipt_privacy_and_freshness(self):
+        t=gate.Ticket(self.root,"RunSlip","build",self.root)
+        t.report("waiting","ready")
+        self.assertNotIn(str(self.root),t.file.read_text())
+        self.assertEqual(t.decision(),"hold")
+        for until,permit,cancel,expected in [(9,True,False,"hold"),(15,False,False,"hold"),(15,True,False,"go"),(15,True,True,"cancel")]:
+            reply=dict(until=until,permit=[t.id.upper()] if permit else [],cancel=[t.id.upper()] if cancel else [])
+            (self.root/"reply.json").write_text(json.dumps(reply))
+            with patch.object(gate.time,"time",return_value=10):
+                self.assertEqual(t.decision(),expected)
+
+    def test_locks(self):
+        files=[self.root/"global",self.root/".heavy-task.lock"]
+        with gate.locks(files) as acquired:
+            self.assertTrue(acquired)
+            self.assertEqual(gate.workspace_lock(self.root),files[1])
+            with gate.locks(files[::-1]) as second:
+                self.assertFalse(second)
+        with gate.locks(files) as acquired:
+            self.assertTrue(acquired)
+
+    def test_cancel_between_lock_and_start(self):
+        t=gate.Ticket(self.root,"Devin","simulator",self.root)
+        with patch.object(gate.time,"sleep"), patch.object(gate.time,"monotonic",side_effect=range(100)), \
+             patch.object(t,"decision",side_effect=["go","go","go","go","cancel"]), \
+             patch.object(gate.subprocess,"Popen") as popen, patch.object(gate.Monitor,"sample",return_value=self.ok):
+            self.assertEqual(gate.run(t,["/usr/bin/false"],[self.root/"heavy"],60,object.__new__(gate.Monitor)),75)
+            self.assertEqual(t.last[0],"returned")
+            popen.assert_not_called()
+
+    def test_driver_thread_count(self):
+        if not sys.platform.startswith("darwin"):
+            self.skipTest("macOS driver only")
+        import subprocess
+        src = Path(__file__).resolve().parents[1] / "App"
+        _, args = gate.command_for(["xcodebuild","build"])
+        flags=args[-1].split()[1:]
+        commands=subprocess.check_output(["xcrun","swiftc","-###",*flags,"-c",str(src/"FeatureTips.swift"),str(src/"ComputerCare.swift")],text=True)
+        self.assertEqual(commands.count("-num-threads 1"),2)
+        self.assertNotIn("-num-threads 8",commands)
+
+    def test_wait_and_launch(self):
+        class Clock:
+            now=0
+            def sleep(self,seconds): self.now+=seconds
+            def monotonic(self): return self.now
+        clock=Clock()
+        t=gate.Ticket(self.root,"Codex","build",self.root)
+        marker=self.root/"started"
+        class Read:
+            def sample(reader):
+                if clock.now < 12:
+                    return gate.Sample(2,.3,0,self.ok.disk)
+                return self.ok
+        def respond():
+            self.assertFalse(marker.exists())
+            return "go" if clock.now >= 80 else "hold"
+        with patch.object(gate.time,"sleep",clock.sleep), patch.object(gate.time,"monotonic",clock.monotonic):
+            with patch.object(t,"decision",respond):
+                self.assertEqual(gate.run(t,["/usr/bin/touch",str(marker)],[self.root/"heavy"],120,Read()),0)
+            self.assertTrue(marker.is_file())
+            self.assertEqual(json.loads(t.file.read_text())["stage"],"done")
+            for decision in ("hold","cancel"):
+                another=gate.Ticket(self.root,"Devin","build",self.root)
+                with patch.object(another,"decision",return_value=decision):
+                    self.assertEqual(gate.run(another,["/usr/bin/false"],[],9,Read()),75)
+                    self.assertEqual(another.last[0],"returned" if decision=="cancel" else "expired")
+
+
+if __name__ == "__main__":
+    unittest.main()

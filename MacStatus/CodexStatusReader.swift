@@ -284,7 +284,7 @@ final class CodexStatusReader {
         case .prepareChat:
             do { return try prepareChat() } catch ReaderError.rejected { return .unsupported }
         case .ask(let ticket, let text): return try ask(ticket: ticket, text: text)
-        case .context: throw ReaderError.invalid
+        case .context, .gate: throw ReaderError.invalid
         case .recent:
             var turns = [CodexTurn]()
             let ids = recentIDs()

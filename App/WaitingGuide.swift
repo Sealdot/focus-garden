@@ -33,6 +33,12 @@ import CryptoKit
     }
     @Published private(set) var exchanges = [Exchange]()
     var answer: String { exchanges.last?.answer ?? "" }
+    // A bookmark belongs to this transcript only. Scrolling shouldn't redraw
+    // the rest of the menu or write to the library.
+    var readingProgress: CGFloat?
+    var canResume: Bool {
+        !exchanges.isEmpty || story != nil || busy || preview != nil || !reply.trimmed.isEmpty
+    }
     @Published private(set) var story: FrontierStory?
     @Published private(set) var readingNews = false
     @Published private(set) var newsIssue: String?
@@ -460,6 +466,7 @@ import CryptoKit
         story = nil
         newsIssue = nil
         cancel()
+        readingProgress = nil
         exchanges.removeAll()
         reply = ""
         check = ""
@@ -608,6 +615,7 @@ import CryptoKit
             guard let self, let client, self.chat === client, self.requestID == id else { return }
             if case .answer(let answer) = result {
                 self.cancel()
+                self.readingProgress = nil
                 self.exchanges = Array(self.exchanges.suffix(3)) + [Exchange(question: question, answer: answer)]
                 self.reply = ""
             } else { self.fail(result) }

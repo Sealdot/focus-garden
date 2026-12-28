@@ -52,7 +52,7 @@ while IFS= read -r object; do
         *.o) objects+=("$object") ;;
     esac
 done < "$obj/FocusGarden.LinkFileList"
-for test in companion_window menu_render menu_residency workspace_render task_desk auto_alerts frontier care_signals todo_acceptance todo_import volume_acceptance; do
+for test in companion_window menu_render menu_residency workspace_render task_desk auto_alerts frontier care_signals care_coordination todo_acceptance todo_import volume_acceptance; do
     xcrun swiftc -parse-as-library -O -target "$arch-apple-macos14.0" \
         -I "$products/Acceptance" "Tests/$test.swift" "${objects[@]}" -o "$run/$test"
 done
@@ -62,6 +62,11 @@ xcrun swiftc -parse-as-library MacStatus/{StatusAPI,LocalActivity,CodexStatusRea
 "$run/auto_alerts" | tee "$run/alerts.log"
 "$run/frontier" --library "qa-$(uuidgen)" | tee "$run/frontier.log"
 "$run/care_signals" | tee "$run/care.log"
+"$run/care_coordination" --library "qa-$(uuidgen)" | tee "$run/coordination.log"
+python3 -B Tests/garden_run_test.py
+python3 -B Tests/garden_agent_test.py
+xcrun swiftc -j1 -parse-as-library MacStatus/{StatusAPI,TaskMailbox}.swift Tests/gate_mailbox.swift -o "$run/mailbox"
+python3 -B Tests/gate_mailbox_test.py "$run/mailbox"
 "$run/task_desk" --library "qa-$(uuidgen)" | tee "$run/desk.log"
 for test in todo_acceptance todo_import volume_acceptance; do
     "$run/$test" --profile "$run/$test-data" --library "qa-$(uuidgen)" | tee "$run/$test.log"

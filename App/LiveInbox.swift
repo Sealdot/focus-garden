@@ -131,6 +131,7 @@ struct ActivityFeed {
     mutating func dismiss(_ id: String) {
         guard let index = updates.firstIndex(where: { $0.id == id }) else { return }
         let note = updates.remove(at: index)
+        if reading == note.notice { reading = nil }
         if note.kind == .decision { dismissed.insert(id) }
         if note.kind == .routine { remember(note) }
     }

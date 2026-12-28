@@ -9,7 +9,7 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
 /// Only the explicit close button acknowledges an informational alert.
 /// Timeouts, replacement, and window management are passive.
 @MainActor final class DeskBubble {
-    enum Kind { case hello, cup, report, automatic, preview, invitation, interest, chat, computer }
+    enum Kind { case hello, cup, report, automatic, preview, invitation, interest, chat, computer, suggestion, queue }
     private var panel: CompanionWindow?
     private var expiry: Task<Void, Never>?
 
@@ -21,11 +21,11 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
     }
 
     @discardableResult
-    func present(_ kind: Kind, desk: TaskDesk, alert: TaskAlert? = nil, question: String? = nil, story: FrontierStory? = nil) -> Bool {
-        if kind == .report || kind == .automatic || kind == .invitation || kind == .interest || kind == .computer {
+    func present(_ kind: Kind, desk: TaskDesk, alert: TaskAlert? = nil, question: String? = nil, story: FrontierStory? = nil, tip: FeatureTip? = nil) -> Bool {
+        if kind == .report || kind == .automatic || kind == .invitation || kind == .interest || kind == .computer || kind == .suggestion || kind == .queue {
             guard DesktopCompanion.shared.studio?.active?.phase != .running else { return false }
         }
-        if (kind == .invitation || kind == .interest || kind == .computer) && panel != nil { return false }
+        if (kind == .invitation || kind == .interest || kind == .computer || kind == .suggestion || kind == .queue) && panel != nil { return false }
         dismiss()
         let pet = DesktopCompanion.shared
         guard let studio = pet.studio, pet.environment != .meeting else { return false }
@@ -33,7 +33,7 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
         if menu && kind != .report && kind != .automatic && kind != .preview { return false }
         let parent = menu ? MenuPresentation.shared.paw?.window : pet.window
         guard let parent, parent.isVisible, parent.isOnActiveSpace, let screen = parent.screen else { return false }
-        let view = BubbleLabel(kind: kind, desk: desk, studio: studio, close: { [weak self] in self?.dismiss() }, alert: alert, question: question, story: story)
+        let view = BubbleLabel(kind: kind, desk: desk, studio: studio, close: { [weak self] in self?.dismiss() }, alert: alert, question: question, story: story, tip: tip)
         let host = BubbleHost(rootView: view)
         let size = host.fittingSize
         let origin = Self.position(size, anchor: parent.frame, screen: screen.visibleFrame, below: menu)
@@ -51,11 +51,15 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
         panel = window
         let wasBusy = kind == .computer && ComputerCare.shared.hasNotice
         expiry = Task { [weak self, weak window] in
-            var remaining = kind == .report || kind == .automatic ? 12 : 8
+            var remaining = kind == .report || kind == .automatic || kind == .suggestion ? 12 : 8
             while remaining > 0 {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled, let window else { return }
                 if kind == .computer && (!ComputerCare.shared.enabled || ComputerCare.shared.hasNotice != wasBusy) { break }
+                if let tip, !FeatureTips.shared.eligible(tip) || pet.environment == .meeting ||
+                    pet.panelHidden || pet.mouseThrough || studio.active != nil || !ComputerCare.screenAvailable ||
+                    CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) < 1 { break }
+                if kind == .queue && !CareCoordination.shared.hasLiveJobs { break }
                 if let alert, !LiveInbox.shared.feed.unread.contains(where: { $0.notice == alert.notice }) { break }
                 if !window.frame.contains(NSEvent.mouseLocation) { remaining -= 1 }
             }
@@ -84,12 +88,14 @@ struct BubbleLabel: View {
     var alert: TaskAlert? = nil
     var question: String? = nil
     var story: FrontierStory? = nil
+    var tip: FeatureTip? = nil
     var guide: WaitingGuide = .shared
     var inbox: LiveInbox = .shared
 
     var body: some View {
         Group {
-            if let story { news(story) }
+            if let tip { FeatureSuggestion(tip: tip, close: close, tips: .shared) }
+            else if let story { news(story) }
             else { regular }
         }
         .buttonStyle(.plain)
@@ -146,11 +152,12 @@ struct BubbleLabel: View {
                 if kind == .invitation || kind == .interest { guide.open(studio, invited: true) }
                 if let alert { guide.visible = false; inbox.open(alert) }
                 if kind == .report { WaitingGuide.shared.visible = false }
-                if kind == .computer { MenuPresentation.shared.showPage?(.care) }
+                if kind == .queue { MenuPresentation.shared.showPage?(.queue) }
+                else if kind == .computer { MenuPresentation.shared.showPage?(.care) }
                 else { MenuPresentation.shared.showTask?() }
             } label: {
                 VStack(alignment: .leading, spacing: GardenSpace.label) {
-                    if kind == .computer {
+                    if kind == .computer || kind == .queue {
                         Text(question ?? tr("电脑有点忙，点这里看看。", "Your Mac is busy. Check details."))
                     } else if kind == .chat {
                         Text(guide.prefs.frontier == true

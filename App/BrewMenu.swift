@@ -106,13 +106,14 @@ private struct MenuWindowProbe: NSViewRepresentable {
 }
 
 enum PawPage: String {
-    case home, more, duration, todos, records, desktop, help, settings, preferences, care, volume, volumeRules, volumeHistory, quit
+    case home, more, duration, todos, records, desktop, help, settings, preferences, care, queue, volume, volumeRules, volumeHistory, quit
 
     var parent: Self {
         switch self {
         case .home, .duration, .todos, .more: return .home
         case .preferences, .quit: return .settings
         case .care: return .help
+        case .queue: return .care
         case .volumeRules, .volumeHistory: return .volume
         case .records, .desktop, .help, .settings, .volume: return .more
         }
@@ -129,6 +130,7 @@ enum PawPage: String {
         case .help: return tr("提醒与聊天", "Alerts & chat")
         case .settings: return tr("设置", "Settings")
         case .preferences: return tr("专注与陪伴", "Focus & companion")
+        case .queue: return tr("安排重任务", "Coordinate jobs")
         case .care: return tr("照看电脑", "Computer care")
         case .volume: return tr("音量保护", "Volume protection")
         case .volumeRules: return tr("应用与设备规则", "App & output rules")
@@ -265,9 +267,10 @@ struct MenuContent: View {
     @ObservedObject private var coffee = DeskCoffee.shared
     @ObservedObject private var desk = TaskDesk.shared
     @ObservedObject private var inbox: LiveInbox
-    @ObservedObject private var waiting = WaitingGuide.shared
+    @ObservedObject private var waiting: WaitingGuide
     @ObservedObject private var startup = MacStartup.shared
     @ObservedObject private var care = ComputerCare.shared
+    @ObservedObject private var queue = CareCoordination.shared
     @ObservedObject private var volume = VolumeCare.shared
     @State private var route = PawPage.home
     @State private var returnPage = PawPage.home
@@ -276,8 +279,9 @@ struct MenuContent: View {
     @State private var wardrobeSection = 0
     @State private var dressing: Bool
 
-    init(dressing: Bool = false, page: PawPage = .home, inbox: LiveInbox? = nil) {
+    init(dressing: Bool = false, page: PawPage = .home, inbox: LiveInbox? = nil, waiting: WaitingGuide? = nil) {
         self.inbox = inbox ?? .shared
+        self.waiting = waiting ?? .shared
         _route = State(initialValue: page)
         _dressing = State(initialValue: dressing)
     }
@@ -455,11 +459,12 @@ struct MenuContent: View {
         if hasMessage {
             TaskSummary(desk: desk, inbox: inbox)
         }
-        if care.hasNotice {
-            Button { returnPage = .home; route = .care } label: {
+        if waiting.canResume { resumeChat }
+        if care.hasNotice || queue.hasLiveJobs || queue.lost {
+            Button { returnPage = .home; route = care.hasNotice ? .care : .queue } label: {
                 HStack {
                     Image(systemName: "desktopcomputer")
-                    Text(care.headline).lineLimit(2)
+                    Text(care.hasNotice ? care.headline : queue.headline).lineLimit(2)
                     Spacer()
                     Image(systemName: "chevron.right").font(.gardenMeta)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(GardenSpace.group)
@@ -519,7 +524,7 @@ struct MenuContent: View {
                     Label(tr("陪我等 AI", "Wait for AI"), systemImage: "hourglass")
                         .frame(minHeight: 28).contentShape(Rectangle())
                 }.accessibilityIdentifier("menu.wait")
-            } else {
+            } else if !waiting.canResume {
                 WaitingButton()
             }
             Spacer(minLength: 0)
@@ -535,6 +540,30 @@ struct MenuContent: View {
                 }.frame(minHeight: 28).contentShape(Rectangle())
             }.accessibilityIdentifier("menu.more")
         }.font(.gardenDetail.weight(.medium)).foregroundStyle(tint)
+    }
+
+    private var resumeChat: some View {
+        // Reveal the existing card without choosing a new task, fetching
+        // another story or showing private text on the paw's home page.
+        Button { waiting.visible = true } label: {
+            HStack(spacing: GardenSpace.related) {
+                let news = waiting.story != nil
+                Image(systemName: news ? "book" : "bubble.left.and.bubble.right")
+                Text(news ? tr("继续阅读", "Continue reading") : tr("继续聊天", "Resume chat"))
+                    .font(.gardenLink)
+                Spacer(minLength: 0)
+                Group {
+                    if waiting.busy { Text(tr("等待回复中", "Waiting for reply")) }
+                    else if waiting.preview != nil || !waiting.reply.trimmed.isEmpty { Text(tr("草稿", "Draft")) }
+                    else if news { Text(tr("AI 前沿", "AI news")) }
+                }.font(.gardenDetail).foregroundStyle(muted)
+                Image(systemName: "chevron.right").font(.gardenMeta)
+            }
+            .padding(.horizontal, GardenSpace.group)
+            .frame(minHeight: GardenSurface.menu.controlHeight)
+            .background(GardenPalette(scheme).secondary, in: RoundedRectangle(cornerRadius: GardenRadius.control))
+            .contentShape(Rectangle())
+        }.foregroundStyle(tint).accessibilityIdentifier("waiting.resume")
     }
 
     private var petAction: some View {
@@ -553,7 +582,7 @@ struct MenuContent: View {
 
     private func entry(_ page: PawPage, _ icon: String, _ hint: String? = nil) -> some View {
         row(page.title, icon, hint, id: "menu." + page.rawValue) {
-            returnPage = route
+            if page != .queue { returnPage = route }
             route = page
         }
     }
@@ -607,9 +636,16 @@ struct MenuContent: View {
                 id: "alerts.open") { inbox.open() }
             row(tr("聊一句", "Chat"), "bubble.left.and.bubble.right", nil,
                 id: "waiting.open") { waiting.open(studio) }
-            entry(.care, "desktopcomputer", care.enabled ? care.headline : nil)
+            entry(.care, "desktopcomputer", care.enabled ? care.headline : tr("未开启", "Off"))
+            Divider()
+            TipPreferences(tips: .shared)
         case .care:
             CarePanel(care: care)
+            if care.enabled && care.question.preview == nil && care.question.answer.isEmpty {
+                entry(.queue, "list.bullet.rectangle", queue.enabled ? queue.headline : tr("未开启", "Off"))
+            }
+        case .queue:
+            CoordinationPanel(queue: queue, care: care)
         case .volume, .volumeRules, .volumeHistory:
             VolumePanel(care: volume, page: route) { route = $0 }
         case .settings:

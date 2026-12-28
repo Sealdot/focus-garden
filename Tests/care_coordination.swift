@@ -1,0 +1,85 @@
+import Foundation
+@testable import FocusGarden
+
+@main enum CareChecks {
+    @MainActor static func main() {
+        var sample = CareReadings(memory: .warning, heat: .normal, busy: 0.3, freeGB: 30, swapMBps: 10)
+        var state = CareState()
+        func tick(_ s: Double) -> Bool { state.observe(sample, at: s, cpuTick: true, diskTick: false) }
+        precondition(tick(15) && state.priority == .paging)
+        sample.memory = .normal
+        sample.swapMBps = nil
+        precondition(!tick(30) && state.recovery == nil)
+        sample.swapMBps = 0
+        for s in [45, 60, 75, 90, 105] { precondition(!tick(Double(s))) }
+        precondition(!state.active)
+        state = CareState()
+        sample.swapMBps = 9
+        precondition(!tick(15) && tick(30) && state.priority == .paging)
+        var swap = SwapCounter()
+        precondition(swap.rate(pages: 200, at: 0) == nil)
+        precondition(swap.rate(pages: 100, at: 15) == nil)
+        precondition(swap.rate(pages: 20000, at: 45) == nil)
+        print("PASS rapid paging, secondary trigger, unavailable sample, recovery and reset")
+
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var tips = TipSchedule()
+        func choose(_ diff: Double, _ idle: Double = 15, _ quiet: Bool = false) -> FeatureTip? {
+            tips.candidate([.care,.tasks,.volume], at: now.addingTimeInterval(diff * 86400), idle: idle, quiet: quiet)
+        }
+        precondition(choose(0, 3) == nil && choose(0, 125) == nil && choose(0, 15, true) == nil)
+        precondition(choose(0) == .care)
+        tips.shown(.care, at: now)
+        precondition(choose(2.99) == nil && choose(3) == .tasks && choose(21) == .care)
+        tips.shown(.care, at: now, later: true)
+        precondition(choose(6.9) == .tasks && choose(7) == .care)
+        tips.hidden.insert("care")
+        precondition(choose(99) == .tasks)
+        tips.enabled = false
+        precondition(choose(100) == nil)
+        let store = "qa-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: store)!
+        defer { defaults.removePersistentDomain(forName: store) }
+        let prefs = FeatureTips(defaults: defaults)
+        prefs.hide(.volume)
+        precondition(FeatureTips(defaults: defaults).schedule.hidden.contains("volume"))
+        prefs.restore(.volume)
+        prefs.later(.care)
+        precondition(FeatureTips(defaults: defaults).schedule.next["care"] != nil)
+        defaults.set(false, forKey: "garden.care.enabled")
+        precondition(!prefs.eligible(.care))
+        print("PASS feature tips idle window, quiet, cooldown, later, never, restore, restart and explicit opt-out")
+
+        func job(_ tool: GateJob.Tool = .codex, _ action: GateJob.Action = .build, _ project: String = "Garden") -> GateJob {
+            GateJob(id: UUID(), tool: tool, action: action, project: project, folder: String(repeating:"a",count:64),
+                    created: now.timeIntervalSince1970, updated: now.timeIntervalSince1970, stage: .waiting, reason: .ready)
+        }
+        let a = job(), b = job(), other = job(.devin), sim = job(.codex, .simulator), unrelated = job(.codex,.build,"Other")
+        var plan = GatePlan()
+        let jobs = [a,b,other,sim,unrelated]
+        func permitted(_ clear: Bool = true, _ offset: Double = 0) -> [UUID] {
+            plan.policy(jobs, now: now, clear: clear).reply(to: jobs, now: now.timeIntervalSince1970 + offset).permit
+        }
+        precondition(permitted().isEmpty)
+        plan.allow(a, forDay: false, now: now)
+        precondition(permitted() == [a.id] && permitted(false).isEmpty && permitted(true,8).isEmpty)
+        precondition(!plan.allowed(b, now: now))
+        plan.reservedUntil = now.addingTimeInterval(5)
+        precondition(permitted().isEmpty)
+        plan.reservedUntil = nil
+        plan.withdraw(a)
+        precondition(permitted().isEmpty)
+        plan.allow(b, forDay: true, now: now)
+        precondition(permitted() == [b.id] && plan.allowed(job(), now: now))
+        precondition(![other,sim,unrelated].contains { plan.allowed($0, now: now) })
+        precondition(!plan.allowed(b, now: now.addingTimeInterval(86400)))
+        var running = b
+        running.stage = .running
+        precondition(plan.policy(jobs, now: now, clear: true).reply(to: [running], now: now.timeIntervalSince1970).permit.isEmpty)
+        plan.forget(b.scope)
+        precondition(permitted().isEmpty)
+        plan.reconcile([], now: now)
+        precondition(plan.returned.isEmpty)
+        print("PASS one-off, scope, daily expiry, foreground reserve, stale permit, withdrawal, running receipt")
+    }
+}

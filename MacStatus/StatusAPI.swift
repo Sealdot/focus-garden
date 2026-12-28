@@ -9,6 +9,7 @@ import Foundation
 
 enum StatusRequest: Codable {
     case recent
+    case gate(GatePolicy)
     case turn(thread: UUID, turn: UUID?)
     case usage
     case discover(WatchSource)
@@ -40,6 +41,7 @@ struct CodexWindow: Codable, Equatable {
 }
 
 enum StatusResult: Codable {
+    case jobs([GateJob])
     case activity([LocalTurn])
     case context(WorkLabel)
     case offer(ChatOffer)
@@ -102,5 +104,57 @@ struct UsageSample: Codable {
     /// A random identifier per continuous local account, not a user identifier.
     let continuity: UUID
     let windows: [CodexWindow]
+}
+
+struct GateJob: Identifiable, Codable, Equatable {
+    enum Stage: String, Codable { case waiting, running, done, failed, returned, expired }
+    enum Reason: String, Codable { case approval, memory, cpu, paging, disk, settling, lock, unknown, ready }
+    enum Action: String, Codable { case build, simulator }
+    enum Tool: String, Codable { case codex = "Codex", devin = "Devin", antigravity = "Antigravity", runSlip = "RunSlip", terminal = "Terminal" }
+    let id: UUID
+    let tool: Tool
+    let action: Action
+    let project: String
+    let folder: String
+    let created: Double
+    var updated: Double
+    var stage: Stage
+    var reason: Reason
+    var pending: Bool { stage == .waiting }
+    var rank: Int { pending ? 0 : stage == .running ? 1 : 2 }
+    var scope: String { [folder, project, tool.rawValue, action.rawValue].joined(separator: "/") }
+    var valid: Bool {
+        created <= updated && updated.isFinite && created.isFinite &&
+        folder.count == 64 && folder.allSatisfy { $0.isASCII && $0.isHexDigit } &&
+        (1...36).contains(project.count) && project.allSatisfy { $0.isLetter || $0.isNumber || " ._-".contains($0) }
+    }
+}
+
+struct GatePolicy: Codable {
+    struct Grant: Codable {
+        let id: UUID
+        let scope: String
+        let until: Double
+    }
+    struct Reply: Codable {
+        let until: Double
+        let permit: [UUID]
+        let cancel: [UUID]
+    }
+    var issued: Double
+    var stopping = false
+    var grants = [Grant]()
+    var returned = [UUID]()
+
+    func reply(to jobs: [GateJob], now: Double) -> Reply {
+        let pending = jobs.filter(\.pending)
+        let cancelled = pending.filter { stopping || returned.contains($0.id) }.map(\.id)
+        let grant = grants.first { grant in
+            grant.until > now && !cancelled.contains(grant.id) &&
+            pending.contains { $0.id == grant.id && $0.scope == grant.scope && $0.reason == .ready }
+        }
+        let expires = min(issued + 7, grant?.until ?? .infinity)
+        return Reply(until: expires, permit: issued <= now + 1 && expires > now ? [grant?.id].compactMap { $0 } : [], cancel: cancelled)
+    }
 }
 #endif

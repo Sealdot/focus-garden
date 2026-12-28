@@ -285,9 +285,8 @@ struct InboxCard: View {
                 HStack {
                     if let id = note.session { target(note.source, id) }
                     Spacer()
-                    if note.notice != inbox.feed.reading {
-                        Button(tr("知道了", "Dismiss")) { inbox.dismiss(note) }.accessibilityIdentifier("alerts.dismiss." + note.id)
-                    }
+                    Button(tr("知道了", "Dismiss")) { inbox.dismiss(note) }
+                        .accessibilityIdentifier("alerts.dismiss." + note.id)
                 }.foregroundStyle(accent)
             }.padding(GardenSpace.group).background(accent.opacity(0.09), in: RoundedRectangle(cornerRadius: GardenRadius.control))
         }

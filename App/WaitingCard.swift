@@ -133,7 +133,7 @@ struct WaitingCard: View {
             guide.prefs.remove(topic)
             guide.project()
             page = .settings
-        case .clear: guide.discard(); guide.open(studio)
+        case .clear: guide.discard(); guide.visible = false
         }
     }
 
@@ -208,25 +208,8 @@ struct WaitingCard: View {
                         Label(guide.check, systemImage: "checklist").lineLimit(2).font(.gardenDetail)
                     }.foregroundStyle(secondary).help(guide.check)
                 }
-            } else {
-                ScrollViewReader { reader in
-                    PawList(limit: 226) {
-                        ForEach(guide.exchanges) { turn in
-                            if !turn.question.isEmpty {
-                                Text(verbatim: turn.question)
-                                    .font(.gardenBody).lineLimit(3).textSelection(.enabled)
-                                    .padding(GardenSpace.related)
-                                    .background(GardenPalette(scheme).secondary, in: RoundedRectangle(cornerRadius: GardenRadius.control))
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-                            Text(verbatim: turn.answer).font(.gardenInput).lineSpacing(3)
-                                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                                .id(turn.id)
-                        }
-                    }.onChange(of: guide.exchanges.last?.id, initial: true) { _, id in
-                        if let id { DispatchQueue.main.async { reader.scrollTo(id, anchor: .top) } }
-                    }
-                }
+            } else if let last = guide.exchanges.last {
+                WaitingTranscript(guide: guide, latest: last.id).id(last.id)
             }
             composer
         }
@@ -238,6 +221,16 @@ struct WaitingCard: View {
             return tr("发送", "Send")
         }
         return guide.story == nil ? tr("聊聊这句", "Discuss") : tr("讲讲原理", "Explain it")
+    }
+
+    private var sendContext: some View {
+        let news = guide.story != nil
+        return Text(guide.needsReview ? tr("含项目资料，确认后发送", "Review project details before sending") :
+                    news && !guide.answer.isEmpty ? tr("Codex 订阅 · 附文章和最近对话", "Codex plan · Story and recent chat") :
+                    news ? tr("Codex 订阅 · 带上这条资料", "Codex plan · Includes this story") :
+                    guide.answer.isEmpty ? tr("使用 Codex 订阅额度", "Uses your Codex allowance") :
+                        tr("Codex 订阅 · 带上最近对话", "Codex plan · Includes recent chat"))
+            .font(.gardenDetail).foregroundStyle(secondary)
     }
 
     @ViewBuilder private var composer: some View {
@@ -269,7 +262,10 @@ struct WaitingCard: View {
                             .contentShape(Rectangle())
                     }.fixedSize().foregroundStyle(secondary).accessibilityIdentifier("waiting.next")
                 }
-                if shortcut && guide.idea?.openEnded == true {
+                if !guide.answer.isEmpty && !guide.canPrepare {
+                    Spacer(minLength: 0)
+                    sendContext
+                } else if shortcut && guide.idea?.openEnded == true {
                     Button(action: openFrontier) {
                         Label(tr("看看 AI 前沿", "Explore AI news"), systemImage: "newspaper")
                     }.buttonStyle(ActionStyle()).accessibilityIdentifier("waiting.news")
@@ -287,18 +283,13 @@ struct WaitingCard: View {
                         .help(tr("⌘ 回车。使用 Codex 订阅，不执行操作。", "⌘ Return. Uses Codex quota, no actions."))
                 }
             }
-            if guide.canPrepare || !guide.answer.isEmpty {
+            if guide.canPrepare {
                 HStack(spacing: GardenSpace.related) {
-                    Text(guide.needsReview ? tr("含项目资料，确认后发送", "Review project details before sending") :
-                         news && !guide.answer.isEmpty ? tr("Codex 订阅 · 附文章和最近对话", "Codex plan · Story and recent chat") :
-                         news ? tr("Codex 订阅 · 带上这条资料", "Codex plan · Includes this story") :
-                         guide.answer.isEmpty ? tr("使用 Codex 订阅额度", "Uses your Codex allowance") :
-                            tr("Codex 订阅 · 带上最近对话", "Codex plan · Includes recent chat"))
-                        .foregroundStyle(secondary)
+                    sendContext
                     Spacer(minLength: 0)
                     if !guide.needsReview {
                         Button(tr("查看内容", "Review")) { guide.prepare() }
-                            .disabled(!guide.canPrepare).foregroundStyle(guide.canPrepare ? accent : secondary)
+                            .foregroundStyle(accent)
                             .accessibilityIdentifier("waiting.prepare")
                             .help(tr("查看、修改或复制将发给 Codex 的内容", "Review, edit or copy the message"))
                     }
@@ -512,6 +503,76 @@ struct WaitingCard: View {
         guide.prefs.add(name)
         topic = ""
         change(.personal(name))
+    }
+}
+
+/// Keep a selectable answer intact, including line breaks and long paragraphs.
+/// The scroller can expand into the menu's right inset without covering text.
+private struct WaitingTranscript: View {
+    @Environment(\.colorScheme) private var scheme
+    let guide: WaitingGuide
+    let latest: UUID
+    private let limit: CGFloat = 320
+    @State private var height: CGFloat?
+    // Freeze the anchor for this mount. Only a new reply or a return to
+    // the card should position the transcript, never a keystroke in the draft.
+    @State private var initialProgress: CGFloat?
+
+    init(guide: WaitingGuide, latest: UUID) {
+        self.guide = guide
+        self.latest = latest
+        _initialProgress = State(initialValue: guide.readingProgress)
+    }
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: GardenSpace.label) {
+                    ForEach(guide.exchanges) { turn in
+                        VStack(alignment: .leading, spacing: GardenSpace.group) {
+                            if !turn.question.isEmpty {
+                                Text(verbatim: turn.question)
+                                    .font(.gardenBody).lineLimit(3).textSelection(.enabled)
+                                    .padding(GardenSpace.related)
+                                    .background(GardenPalette(scheme).secondary, in: RoundedRectangle(cornerRadius: GardenRadius.control))
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
+                            Text(verbatim: turn.answer).font(.gardenInput).lineSpacing(4)
+                                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.top, GardenSpace.related)
+                        .id(turn.id)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, GardenSpace.section + GardenSpace.label)
+                .padding(.bottom, GardenSpace.related)
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .scrollView) }) { frame in
+                    guard guide.exchanges.last?.id == latest else { return }
+                    let measured = ceil(frame.height)
+                    if height != measured { height = measured }
+                    let range = measured - limit
+                    guide.readingProgress = range > 0 ? min(1, max(0, -frame.minY / range)) : 0
+                }
+            }
+            .defaultScrollAnchor(UnitPoint(x: 0, y: initialProgress ?? 0))
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(height ?? limit, limit))
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: GardenSpace.related)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: GardenSpace.related)
+                }
+            }
+            .padding(.trailing, -GardenSpace.group)
+            .onAppear {
+                guard initialProgress == nil, guide.exchanges.count > 1 else { return }
+                DispatchQueue.main.async { reader.scrollTo(latest, anchor: .top) }
+            }
+        }
     }
 }
 

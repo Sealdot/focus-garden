@@ -67,19 +67,21 @@ import Foundation
         precondition(guide.story == live && guide.unseenStory(at: Date()) == nil && client.pending.isEmpty)
         guide.post()
         guide.post()
-        precondition(guide.busy && guide.preview == nil && client.pending.count == 1 && client.sent.isEmpty)
+        precondition(guide.busy && guide.canResume && guide.preview == nil && client.pending.count == 1 && client.sent.isEmpty)
         let first = client.pending[0]
         client.finish(.offer(client.offer))
         first(.offer(client.offer))
         precondition(guide.sending && client.sent.count == 1 && client.sent[0].contains("Public sample"))
         precondition(!client.sent[0].contains("do not send") && !client.sent[0].contains("private-session"))
         client.finish(.answer("reply A"))
+        guide.readingProgress = 0.5
         guide.reply = "my follow-up"
         guide.post()
         client.finish(.offer(client.offer))
         precondition(client.sent[1].contains("reply A") && client.sent[1].hasSuffix("my follow-up") &&
                      client.sent[1].contains("Example paper") && guide.preview == nil)
         client.finish(.answer("reply B"))
+        precondition(guide.readingProgress == nil && guide.canResume)
         guide.reply = "which one?"
         guide.post()
         client.finish(.offer(client.offer))
@@ -90,19 +92,21 @@ import Foundation
         print("PASS public article, no automatic model or project metadata, two direct follow-ups with context")
 
         guide.reply = "unsent draft"
+        guide.readingProgress = 0.75
         guide.post()
         guide.cancel()
         guide.post()
         client.finish(.offer(client.offer))
         precondition(client.sent.count == 3 && guide.busy)
         client.finish(.exhausted)
-        precondition(guide.reply == "unsent draft" && !guide.busy && !guide.issue.isEmpty &&
+        precondition(guide.reply == "unsent draft" && guide.readingProgress == 0.75 && !guide.busy && !guide.issue.isEmpty &&
                      guide.answer == "reply C" && guide.preview == nil && client.pending.isEmpty)
         guide.post()
         client.finish(.offer(client.offer))
         precondition(!client.sent[3].contains("reply A") && client.sent[3].contains("reply B"))
         guide.load("other")
         client.finish(.answer("late response"))
+        precondition(!guide.canResume && guide.readingProgress == nil)
         precondition(guide.answer.isEmpty && guide.story == nil && guide.prefs.seenStories == nil)
         guide.load("local")
         precondition(guide.prefs.frontier == true && guide.prefs.seenStories == [live.id])

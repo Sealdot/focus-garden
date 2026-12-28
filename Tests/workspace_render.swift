@@ -10,6 +10,82 @@ import SwiftUI
         var errorDescription: String? { reason }
     }
 
+    @MainActor final class QueueFixture: TaskStatusReading {
+        let request = GateJob(id: UUID(), tool: .codex, action: .build, project: "见想",
+                              folder: String(repeating: "a", count: 64), created: 10, updated: 12,
+                              stage: .waiting, reason: .memory)
+        func read(_ request: StatusRequest, reply: @escaping (StatusResult) -> Void) {
+            if case .gate = request { reply(.jobs([self.request])) } else { reply(.unsupported) }
+        }
+        func close() {}
+    }
+
+    static func reviewCare(_ studio: Studio, shot: (Host, String) throws -> Void) throws {
+        let suite = "qa-feature-" + UUID().uuidString
+        let prefs = UserDefaults(suiteName: suite)!
+        let tips = FeatureTips(defaults: prefs)
+        let client = QueueFixture()
+        let queue = CareCoordination(client: client, defaults: prefs)
+        defer {
+            queue.setEnabled(false)
+            prefs.removePersistentDomain(forName: suite)
+            AppLanguage.shared.choice = .zhHans
+        }
+        let oldPage = MenuPresentation.shared.showPage
+        var selected: PawPage?
+        MenuPresentation.shared.showPage = { selected = $0 }
+        defer { MenuPresentation.shared.showPage = oldPage }
+        var closed = 0
+        let surface = FeatureSuggestion(tip: .care, close: { closed += 1 }, tips: tips)
+            .buttonStyle(.plain).font(.gardenLink).foregroundStyle(Color.ink)
+            .padding(GardenSpace.related).frame(width: 222)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(Color.paper, in: RoundedRectangle(cornerRadius: GardenRadius.card))
+            .overlay(RoundedRectangle(cornerRadius: GardenRadius.card).strokeBorder(Color.ink, lineWidth: 1.5))
+        let tip = mounted(surface, studio: studio, width: 222, height: 140)
+        if let view = tip.contentView { tip.setContentSize(view.fittingSize) }
+        try shot(tip, "care-feature-tip")
+        try press("tips.view", in: tip)
+        guard selected == .care && !ComputerCare.shared.enabled && closed == 1 else { throw Failure("View opted in") }
+        try press("tips.later", in: tip)
+        try press("tips.hide", in: tip)
+        guard closed == 3, tips.schedule.next["care"] != nil, tips.schedule.hidden.contains("care")
+        else { throw Failure("Tip actions did not persist") }
+        tip.close()
+        queue.setEnabled(true)
+        let body = VStack(alignment: .leading, spacing: GardenSpace.group) {
+            Text(tr("安排重任务", "Coordinate jobs")).font(.gardenSection)
+            CoordinationPanel(queue: queue, care: .shared)
+        }.padding(16).frame(width: 348).fixedSize(horizontal: false, vertical: true)
+            .background(Color.paper).font(.gardenBody).buttonStyle(.plain)
+        let panel = mounted(body, studio: studio, width: 348)
+        try shot(panel, "care-queue-request")
+        try press("queue.once", in: panel)
+        guard queue.plan.allowed(client.request, now: Date()), queue.plan.today.isEmpty else { throw Failure("Bad scope") }
+        try press("queue.reserve", in: panel)
+        guard queue.plan.reservedUntil != nil else { throw Failure("No reserve") }
+        try shot(panel, "care-queue-reserved")
+        try press("queue.reserve", in: panel)
+        guard queue.plan.reservedUntil == nil else { throw Failure("Reserve didn't release") }
+        try press("queue.return", in: panel)
+        guard queue.plan.returned.contains(client.request.id) else { throw Failure("Not withdrawn") }
+        queue.setEnabled(false)
+        guard queue.plan.today.isEmpty && queue.jobs.isEmpty else { throw Failure("Old authorizations") }
+        queue.setEnabled(true)
+        if let root = panel.contentView {
+            tick(root)
+            panel.setContentSize(NSSize(width: 348, height: ceil(root.fittingSize.height)))
+            tick(root)
+        }
+        try press("queue.day", in: panel)
+        guard queue.plan.today.count == 1 else { throw Failure("Missing daily scope") }
+        try shot(panel, "care-queue-day")
+        queue.revoke(client.request.scope)
+        guard !queue.plan.allowed(client.request, now: Date()) else { throw Failure("Day scope not revoked") }
+        panel.close()
+        print("PASS offscreen tip view/later/hide, queue one-off, reserve and handback")
+    }
+
     final class Host: NSPanel {
         var didDismiss = false
         override func orderOut(_ sender: Any?) {
@@ -111,6 +187,7 @@ import SwiftUI
         private let requested = Date()
         private let owner = UUID()
         var completed: Date?
+        var codexState: CodexTurn.State = .running
         var daily = 92
         var weekly = 61
         func close() {}
@@ -121,7 +198,7 @@ import SwiftUI
                 reply(.activity((0..<(codex ? 1 : 12)).map { index in
                     LocalTurn(source: source, session: codex ? "test-b40318" : "test-87ce64",
                               turn: codex ? "sample" : "auto-\(index)", started: requested.addingTimeInterval(-36),
-                              changed: completed ?? requested, state: codex ? .running : .done)
+                              changed: completed ?? requested, state: codex ? codexState : .done)
                 }))
             case .decisions(let source):
                 reply(.signals([.init(source: source, session: "test-b40318", turn: "sample", requested: requested)]))
@@ -239,7 +316,27 @@ import SwiftUI
         guard inbox.badge == 10, inbox.feed.opened?.kind == .routine else { throw Failure("Open one result") }
         try press("alerts.back", in: home)
         guard inbox.badge == 10, inbox.feed.quiet.count == 2 else { throw Failure("Keep read results available") }
+        inbox.setNotifyAll(false)
+        client.codexState = .failed
+        client.completed = Date().addingTimeInterval(1)
+        inbox.toggle(.codex, true)
+        tick(root)
+        try press("menu.message", in: home)
+        guard let failure = inbox.feed.opened, failure.kind == .problem, inbox.badge == 0 else {
+            throw Failure("Opening the failure should mark it read and keep its card visible")
+        }
+        try shot(home, "failure-open-zh")
+        sample(0)
+        try press("alerts.dismiss." + failure.id, in: home)
+        guard inbox.visible, inbox.feed.reading == nil, inbox.feed.updates.map(\.kind) == [.exhausted],
+              inbox.badge == 1, inbox.feed.quiet.count == 12 else {
+            throw Failure("Dismissing the open failure should leave the new alert and quiet history intact")
+        }
+        try press("alerts.back", in: home)
+        guard inbox.badge == 1 else { throw Failure("Back dismissed another alert") }
+        inbox.toggle(.codex, false)
         inbox.toggle(.devin, false)
+        print("PASS dismiss an opened failure without clearing a later alert")
         print("PASS native status item and visible-only reading for a batch of 12 completions")
         print("PASS passive bubble, explicit X, compact Home, 2→1→0, unseen window, one-click balance and close")
     }
@@ -327,6 +424,14 @@ import SwiftUI
         print("PASS native AppKit fields: marked Return and Command-Return, blank capture, Chinese commit and single submit")
     }
 
+    static func scrollView(_ view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView { return scroll }
+        for child in view.subviews {
+            if let scroll = scrollView(child) { return scroll }
+        }
+        return nil
+    }
+
     /// Navigate both lazy lists through the real scroll view, including the rows
     /// that were outside the viewport when the popover first appeared.
     static func reviewLongLists(_ dir: URL) throws {
@@ -349,13 +454,6 @@ import SwiftUI
                             studio: studio, width: 348)
         defer { panel.close() }
         let root = panel.contentView!
-        func scrollView(_ view: NSView) -> NSScrollView? {
-            if let scroll = view as? NSScrollView { return scroll }
-            for child in view.subviews {
-                if let scroll = scrollView(child) { return scroll }
-            }
-            return nil
-        }
         func reach(_ id: String, end: Bool) throws {
             guard let scroll = scrollView(root), let document = scroll.documentView,
                   document.bounds.height > document.visibleRect.height else { throw Failure("Expected scrollable list") }
@@ -660,6 +758,101 @@ import SwiftUI
         print("PASS paw to-do capture, import, completion, undo, privacy, resumption and 33-minute history")
     }
 
+    /// The native transient popover loses its view on an outside click. Reattach
+    /// the same host, as StatusMenu does, without activating a real status item.
+    static func reviewReading(_ studio: Studio, shot: (Host, String) throws -> Void) throws {
+        let client = OfflineGuide()
+        let story = FrontierStory(source: .paper, url: URL(string: "https://huggingface.co/papers/2601.00024")!,
+                                  published: Date().addingTimeInterval(-300), title: "A World Model for Robotic Control",
+                                  excerpt: "", angle: .world)
+        let second = FrontierStory(source: .blog, url: URL(string: "https://huggingface.co/blog/second")!,
+                                   published: Date().addingTimeInterval(-600), title: "Another example",
+                                   excerpt: "", angle: .vision)
+        let guide = WaitingGuide(news: { [story, second] in [story, second] }, client: { client })
+        guide.load("fixture-reading")
+        guide.choose(.init(id: "reading", source: nil, session: nil, started: Date()))
+        guide.visible = true
+        guide.readFrontier()
+        let panel = mounted(MenuContent(waiting: guide).fixedSize(), studio: studio, width: 348)
+        defer { panel.close() }
+        let root = panel.contentView!
+        client.resultText = """
+        想象一只机械臂，面前摆着一只杯子。我们想知道它伸手一推，下一秒会发生什么。
+
+        先让模型看一段短视频，记住杯子在桌面上的位置。再告诉它，机械臂会向右移动两厘米。它就能根据这两条线索，画出自己预测的下一帧。
+
+        现在把刚才预测出来的画面交还给模型，让它继续往下推演。重复几次，就能看到杯子慢慢滑到桌边。
+
+        可是，画面看起来很自然，能说明模型真的懂得这次推动的后果吗？
+
+        我们可以只换一个条件。保持桌面、杯子和光线不变，分别让机械臂向左推、向右推，或者停在原处。
+
+        如果三段预测里杯子都向右滑，那画面即使再逼真，也无法帮我们选择动作。
+
+        反过来，同一个动作重复做几次，结果也可能略有差别。比如杯底的摩擦力，可能很难从画面中看出来。
+
+        我们真正关心的是，改变动作后，杯子的轨迹也会跟着改变。
+        """
+        try press("waiting.post", in: panel)
+        try shot(panel, "reading-start")
+        guard guide.story == story, let first = guide.exchanges.last?.id, client.sent.count == 1,
+              let scroll = scrollView(root), let document = scroll.documentView,
+              scroll.bounds.height >= 300, document.bounds.height > scroll.bounds.height,
+              let bar = scroll.verticalScroller else { throw Failure("Long answer needs a readable viewport") }
+
+        // The long selectable text is the tallest leaf in the scroll document.
+        // Measure it against the expanded native track, even when the thumb fades.
+        func leaves(_ view: NSView) -> [NSView] {
+            view.subviews.isEmpty ? [view] : view.subviews.flatMap(leaves)
+        }
+        guard let text = leaves(document).max(by: { $0.bounds.height < $1.bounds.height }),
+              text.bounds.height > scroll.bounds.height,
+              text.convert(text.bounds, to: scroll).maxX < bar.frame.minX else {
+            throw Failure("The vertical scroller overlaps the selectable answer")
+        }
+        document.scroll(NSPoint(x: 0, y: 181))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        try shot(panel, "reading-middle")
+        let offset = document.visibleRect.minY
+        panel.contentView = nil
+        tick(root)
+        guard !guide.visible, offset > 0 else { throw Failure("Expected dismissed chat mid-answer") }
+        panel.contentView = root
+        try shot(panel, "reading-home")
+        _ = try button("menu.wait", in: panel)
+        _ = try button("menu.start", in: panel)
+        try press("waiting.resume", in: panel)
+        try shot(panel, "reading-resumed")
+        guard let resumed = scrollView(root), let restored = resumed.documentView,
+              abs(restored.visibleRect.minY - offset) <= 1, guide.exchanges.last?.id == first,
+              guide.story == story, client.sent.count == 1, client.requests.count == 2 else {
+            throw Failure("Resume should keep the same text and line without an AI request")
+        }
+        let bottom = restored.bounds.height - restored.visibleRect.height
+        restored.scroll(NSPoint(x: 0, y: bottom))
+        resumed.reflectScrolledClipView(resumed.contentView)
+        try shot(panel, "reading-end")
+        guard restored.visibleRect.maxY >= restored.bounds.maxY - 1 else { throw Failure("Last line unreachable") }
+        guide.reply = "换个例子呢？"
+        tick(root)
+        try press("waiting.back", in: panel)
+        try press("waiting.resume", in: panel)
+        guard guide.reply == "换个例子呢？", let tail = scrollView(root)?.documentView,
+              abs(tail.visibleRect.minY - bottom) <= 1 else { throw Failure("Lost draft or end of answer") }
+        try press("waiting.post", in: panel)
+        tick(root)
+        guard client.sent.count == 2, let next = scrollView(root)?.documentView,
+              next.visibleRect.minY > bottom, next.visibleRect.maxY < next.bounds.maxY else {
+            throw Failure("New follow-up should start at its own question")
+        }
+        try press("waiting.options", in: panel)
+        try press("waiting.clear", in: panel)
+        try press("waiting.confirm", in: panel)
+        guard !guide.canResume, guide.readingProgress == nil, (try? button("waiting.resume", in: panel)) == nil
+        else { throw Failure("Cleared chat still on Home") }
+        print("PASS readable transcript, native scroller clearance, resume at", offset, "pt, draft, follow-up and clear")
+    }
+
     static func reviewFrontier(_ studio: Studio, shot: (Host, String) throws -> Void) throws {
         let lang = AppLanguage.shared
         let client = OfflineGuide()
@@ -811,8 +1004,10 @@ import SwiftUI
         try check(!uiEnglish && AppLanguage().choice == .zhHans, "Chinese preference did not persist")
         let taskDesk = TaskDesk.shared
         taskDesk.attach(studio)
+        try reviewCare(studio, shot: shot)
         try reviewAlertReading(studio, shot: shot)
         try reviewFrontier(studio, shot: shot)
+        try reviewReading(studio, shot: shot)
         try reviewLongLists(dir)
         try reviewInput(dir)
         try reviewTodos(dir, shot: shot)
@@ -822,7 +1017,7 @@ import SwiftUI
             try shot(entry, "paw-home-zh")
             try checkAction("menu.start", in: entry, surface: .menu)
             try check(entry.contentView!.fittingSize.height <= 300, "First screen must fit a compact card")
-            for hidden in ["waiting.open", "alerts.open", "menu.nearby", "menu.brew", "menu.openStudio", "menu.countUp", "menu.resumeTodo", "menu.saveTodo", "menu.continue"] {
+            for hidden in ["waiting.open", "waiting.resume", "alerts.open", "menu.nearby", "menu.brew", "menu.openStudio", "menu.countUp", "menu.resumeTodo", "menu.saveTodo", "menu.continue"] {
                 try check((try? button(hidden, in: entry)) == nil, "Secondary control leaked: " + hidden)
             }
             try press("menu.mute", in: entry)
@@ -861,6 +1056,10 @@ import SwiftUI
             try shot(entry, "paw-care-zh")
             try press("care.enable", in: entry)
             try check(ComputerCare.shared.enabled && ComputerCare.shared.readings.heat != nil, "No thermal reading")
+            try shot(entry, "care-enabled")
+            try press("menu.queue", in: entry)
+            try check(!CareCoordination.shared.enabled, "Viewing the queue must not authorize jobs")
+            try press("menu.back", in: entry)
             try press("care.enable", in: entry)
             try check(!ComputerCare.shared.enabled && ComputerCare.shared.readings.heat == nil &&
                       !ComputerCare.shared.hasNotice && ComputerCare.shared.history.isEmpty, "Care did not stop")

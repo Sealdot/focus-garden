@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Launch one already-authorized local build or simulator boot at low priority.
+
+No daemon, no shell, no command forwarding. Use --local for resource checks
+alone, or --pet to require a live, per-request scheduling permit as well.
+"""
+import argparse
+import contextlib
+import ctypes
+import fcntl
+import hashlib
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass
+class Sample:
+    memory: int
+    cpu: float
+    writes: int
+    disk: int
+
+
+class Monitor:
+    def __init__(self):
+        self.lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+        self.host = self.lib.mach_host_self()
+        self.previous = self.ticks()
+
+    def ticks(self):
+        values = (ctypes.c_uint32 * 4)()
+        count = ctypes.c_uint32(4)
+        if self.lib.host_statistics(self.host, 3, values, ctypes.byref(count)) != 0:
+            raise OSError("CPU unavailable")
+        return list(values)
+
+    def sample(self):
+        current = self.ticks()
+        delta = [(x - y) % (1 << 32) for x, y in zip(current, self.previous)]
+        self.previous = current
+        cpu = 1 - delta[2] / sum(delta) if sum(delta) else 1
+        pressure = int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level"]))
+        lines = subprocess.check_output(["/usr/bin/vm_stat"], text=True).splitlines()
+        writes = next(int(row.split()[1].rstrip(".")) for row in lines if row.startswith("Swapouts:"))
+        return Sample(pressure, cpu, writes * os.sysconf("SC_PAGE_SIZE"), shutil.disk_usage(".").free)
+
+
+class Stability:
+    def __init__(self):
+        self.previous = None
+        self.since = None
+        self.recovering = False
+
+    def observe(self, sample, now):
+        previous = self.previous
+        self.previous = (now, sample.writes)
+        if previous and now - previous[0] > 10:
+            self.since = None
+        reason = None
+        if sample.memory not in (1, 2, 4):
+            reason = "unknown"
+        elif sample.memory != 1:
+            reason = "memory"
+        elif sample.disk < 10_000_000_000:
+            reason = "disk"
+        elif sample.cpu >= (0.75 if self.recovering else 0.90):
+            reason = "cpu"
+        elif previous and sample.writes - previous[1] >= 8 * 1024**2 * max(1, now - previous[0]):
+            reason = "paging"
+        if reason:
+            self.since = None
+            self.recovering = True
+            return reason
+        if self.since is None:
+            self.since = now
+        return "ready" if now - self.since >= (60 if self.recovering else 3) else "settling"
+
+
+def command_for(args):
+    if not args:
+        raise ValueError("expected xcodebuild or xcrun simctl boot <device UUID>")
+    if args[0] == "xcodebuild":
+        if any(a.startswith(("-jobs", "-parallelizeTargets", "-parallel-testing-enabled",
+                             "SWIFT_COMPILATION_MODE=", "SWIFT_ENABLE_BATCH_MODE=",
+                             "SWIFT_NUM_THREADS=", "OTHER_SWIFT_FLAGS=")) for a in args[1:]):
+            raise ValueError("let garden-run set the compiler concurrency")
+        return "build", ["/usr/bin/xcodebuild", *args[1:], "-jobs", "1",
+                         "-parallel-testing-enabled", "NO", "SWIFT_COMPILATION_MODE=incremental",
+                         "SWIFT_ENABLE_BATCH_MODE=NO", "OTHER_SWIFT_FLAGS=$(inherited) -j1 -num-threads 1"]
+    if len(args) == 4 and args[:3] == ["xcrun", "simctl", "boot"]:
+        return "simulator", ["/usr/bin/xcrun", "simctl", "boot", str(uuid.UUID(args[3]))]
+    raise ValueError("only direct xcodebuild and xcrun simctl boot <device UUID> are supported")
+
+
+def private_folder(path):
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    attrs = path.lstat()
+    if attrs.st_uid != os.getuid() or not stat.S_ISDIR(attrs.st_mode) or attrs.st_mode & 0o077:
+        raise OSError("unsafe queue directory")
+    return path
+
+
+def workspace_lock(cwd):
+    for parent in [cwd, *cwd.parents]:
+        candidate = parent / ".heavy-task.lock"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+@contextlib.contextmanager
+def locks(paths):
+    with contextlib.ExitStack() as stack:
+        held = []
+        acquired = True
+        for path in paths:
+            if not path:
+                continue
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+            stack.callback(os.close, fd)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                held.append(fd)
+            except BlockingIOError:
+                acquired = False
+                break
+        yield tuple(held) if acquired else None
+
+
+class Ticket:
+    def __init__(self, folder, tool, action, cwd):
+        self.root = folder
+        self.id = str(uuid.uuid4())
+        self.file = folder / (self.id + ".job") if folder else None
+        name = "".join(c if c.isalpha() or c.isdecimal() or c in " ._-" else "_" for c in cwd.name)[:36]
+        self.base = dict(id=self.id, tool=tool, action=action, project=name or "Mac",
+                         folder=hashlib.sha256(os.fsencode(cwd)).hexdigest(), created=time.time())
+        self.last = None
+
+    def report(self, stage, reason):
+        if self.last != (stage, reason):
+            print("garden-run", self.id[:8], stage, reason, file=sys.stderr, flush=True)
+            self.last = (stage, reason)
+        if self.file:
+            with tempfile.NamedTemporaryFile(dir=self.root, mode="w", delete=False) as target:
+                json.dump(dict(self.base, stage=stage, reason=reason, updated=time.time()), target)
+            os.replace(target.name, self.file)
+
+    def decision(self):
+        if not self.file:
+            return "go"
+        try:
+            with (self.root / "reply.json").open("rb") as f:
+                state = json.loads(f.read(4096))
+            now = time.time()
+            if not (isinstance(state["permit"], list) and isinstance(state["cancel"], list)):
+                return "hold"
+            if not now < state["until"] <= now + 8:
+                return "hold"
+            if self.id.upper() in state["cancel"]:
+                return "cancel"
+            if state["permit"] == [self.id.upper()]:
+                return "go"
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        return "hold"
+
+
+def run(ticket, command, paths, timeout, monitor):
+    deadline = time.monotonic() + timeout
+    stability = Stability()
+    ticket.report("waiting", "settling")
+    if ticket.file:
+        print("时景 · 在「照看电脑 → 安排重任务」确认。未获许可时保持等待，到期不启动。",
+              file=sys.stderr, flush=True)
+    while True:
+        time.sleep(2)
+        if time.monotonic() >= deadline:
+            ticket.report("expired", "approval")
+            return 75
+        if ticket.decision() == "cancel":
+            ticket.report("returned", "approval")
+            return 75
+        reason = stability.observe(monitor.sample(), time.monotonic())
+        if reason != "ready":
+            ticket.report("waiting", reason)
+            continue
+        ticket.report("waiting", "ready")
+        if ticket.decision() != "go":
+            continue
+        with locks(paths) as acquired:
+            if acquired is None:
+                ticket.report("waiting", "lock")
+                continue
+            # No locks held while waiting on the user or a prolonged recovery.
+            time.sleep(0.35)
+            reason = stability.observe(monitor.sample(), time.monotonic())
+            final = ticket.decision()
+            if final == "cancel":
+                ticket.report("returned", "approval")
+                return 75
+            if reason != "ready" or final != "go" or time.monotonic() >= deadline:
+                ticket.report("waiting", reason)
+                continue
+            proc = subprocess.Popen(command, pass_fds=acquired)
+            while True:
+                try:
+                    ticket.report("running", "ready")
+                except OSError:
+                    pass  # Keep ownership until the original command actually exits.
+                try:
+                    result = proc.wait(timeout=5)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            try:
+                ticket.report("done" if result == 0 else "failed", "ready")
+            except OSError:
+                print("garden-run: completion receipt unavailable", file=sys.stderr)
+            return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--local", action="store_true", help="resource checks only")
+    mode.add_argument("--pet", action="store_true", help="require a live Chestnut scheduling permit")
+    parser.add_argument("--edition", choices=["preview", "mac"], default="preview")
+    parser.add_argument("--tool", choices=["Codex", "Devin", "Antigravity", "RunSlip", "Terminal"], default="Terminal")
+    parser.add_argument("--timeout", type=int, default=1200, help="seconds to wait, up to 1 hour")
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    options = parser.parse_args()
+    if not 1 <= options.timeout <= 3600:
+        parser.error("timeout must be 1...3600 seconds")
+    args = options.command
+    action, command = command_for(args[1:] if args[:1] == ["--"] else args)
+    os.nice(12)
+    cwd = Path.cwd().resolve()
+    base = private_folder(Path.home() / "Library/Application Support/FocusGarden/WorkGate")
+    folder = private_folder(base / options.edition) if options.pet else None
+    if folder:
+        for path in folder.glob("*.job"):
+            try:
+                if str(uuid.UUID(path.stem)) == path.stem and time.time() - path.lstat().st_mtime > 180:
+                    path.unlink()
+            except (OSError, ValueError):
+                continue
+    ticket = Ticket(folder, options.tool, action, cwd)
+    try:
+        return run(ticket, command, [base / "heavy.lock", workspace_lock(cwd)], options.timeout, Monitor())
+    except (OSError, ValueError, StopIteration, subprocess.SubprocessError):
+        ticket.report("failed", "unknown")
+        raise
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, StopIteration, subprocess.SubprocessError) as error:
+        print("garden-run:", error, file=sys.stderr)
+        sys.exit(75)

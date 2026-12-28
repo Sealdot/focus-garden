@@ -113,6 +113,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             ComputerCare.shared.start(studio)
             LiveInbox.shared.start()
             WaitingGuide.shared.start(studio)
+            #if !ACCEPTANCE
+            FeatureTips.shared.start()
+            #endif
         }
     }
     func applicationWillTerminate(_ notification: Notification) { VolumeCare.shared.stop() }

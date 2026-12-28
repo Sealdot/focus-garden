@@ -189,7 +189,7 @@ extension CodexTurn {
             case .missingCLI: self.issue = tr("未找到 Codex 客户端或命令行工具。仍可以只计时。", "Codex not found. Manual waiting still works.")
             case .notFound: self.issue = tr("找不到这轮任务，请检查本机对话。", "Turn not found. Check the local chat.")
             case .noChatGPT: self.issue = tr("未确认 ChatGPT 登录。请在 Codex 中检查账号。", "Check your ChatGPT sign-in in Codex.")
-            case .activity, .signals, .configured, .sample, .unavailable, .inspection, .needsDirectoryReview, .offer, .answer, .context, .expired, .unsupported, .exhausted: self.issue = tr("暂时连不上 Codex。可稍后重试或手动等。", "Codex unavailable. Retry later or wait manually.")
+            case .jobs, .activity, .signals, .configured, .sample, .unavailable, .inspection, .needsDirectoryReview, .offer, .answer, .context, .expired, .unsupported, .exhausted: self.issue = tr("暂时连不上 Codex。可稍后重试或手动等。", "Codex unavailable. Retry later or wait manually.")
             }
         }
     }
@@ -331,9 +331,14 @@ extension CodexTurn {
         return bubbles.present(personal ? .interest : .invitation, desk: self, question: question, story: story)
     }
 
-    func computerNotice(_ text: String) {
-        guard !muted, !pending, LiveInbox.shared.badge == 0, MenuPresentation.shared.popover?.isShown != true else { return }
-        bubbles.present(.computer, desk: self, question: text)
+    func suggest(_ tip: FeatureTip) -> Bool {
+        guard !muted, !pending, LiveInbox.shared.badge == 0 else { return false }
+        return bubbles.present(.suggestion, desk: self, tip: tip)
+    }
+
+    @discardableResult func computerNotice(_ text: String, queue: Bool = false) -> Bool {
+        guard !muted, !pending, LiveInbox.shared.badge == 0, MenuPresentation.shared.popover?.isShown != true else { return false }
+        return bubbles.present(queue ? .queue : .computer, desk: self, question: text)
     }
 
     func dismissBubble() { bubbles.dismiss() }

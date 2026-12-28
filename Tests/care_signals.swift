@@ -23,14 +23,18 @@ import Foundation
         precondition(step(125, tick: false) && state.priority == .hot && state.recovery == nil)
         precondition(!step(126, tick: false))
         input.heat = .normal
+        // Recovery now requires uninterrupted observations, including the
+        // intermediate 15 s ticks in these accelerated one-minute scenarios.
         step(130)
+        for t in [145,160,175] { precondition(!step(Double(t)) && state.active) }
         precondition(!step(189) && state.active)
         precondition(!step(190) && !state.active)
         input.heat = .warning
         precondition(!step(250) && state.active, "Cooldown suppresses a bubble, not the status")
         input.heat = .normal
         step(251)
-        step(311)
+        for t in [266,281,296] { precondition(!step(Double(t)) && state.active) }
+        precondition(!step(311) && !state.active)
         input.memory = .warning
         precondition(!step(1100) && !step(1159) && !state.active)
         precondition(step(1160) && state.priority == .memory)
@@ -55,8 +59,17 @@ import Foundation
         precondition(!step(120, disk: true) && state.recovery == nil)
         input.freeGB = 15
         precondition(!step(180, disk: true) && state.recovery == 180)
+        for t in [195,210,225] { precondition(!step(Double(t)) && state.active) }
         step(240)
         precondition(!state.active)
+        state = CareState()
+        input.memory = .critical
+        precondition(step(0))
+        input.memory = .normal
+        precondition(!step(1) && state.recovery == 1)
+        precondition(!step(61) && state.active && state.recovery == 61, "A missing minute is not a healthy minute")
+        for t in [76,91,106] { precondition(!step(Double(t)) && state.active) }
+        precondition(!step(121) && !state.active)
         state = CareState()
         input.busy = 0.99
         for second in [15, 30, 45, 60, 75, 500] { precondition(!step(Double(second))) }
