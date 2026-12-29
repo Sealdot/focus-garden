@@ -111,6 +111,21 @@ public sealed class Focus
         if (data.Active == null) failed = false;
     }
 
+    // The title must be typed here. Never copy the linked to-do or edit a settled session.
+    public bool AddTitle(Guid id,string text)
+    {
+        if (failed || pendingEnd!=null || data.Active is not { Task:"" } a || a.Id!=id ||
+            a.Kind==TimerKind.Break || string.IsNullOrWhiteSpace(text) || text.Length>160 ||
+            text.Any(char.IsControl) || Conversation.Bytes(text)<0) return false;
+        var current=a.At(clock.Read());
+        if (current.ActiveTicks>=current.Duration) return false;
+        var next=data with { Active=current with { Task=text.Trim() } };
+        try { store.Write(next); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        data=next;
+        return true;
+    }
+
     public void WriteNote(string text)
     {
         if (data.Active is not { } a || a.Kind==TimerKind.Break || pendingEnd != null || a.Note == text) return;

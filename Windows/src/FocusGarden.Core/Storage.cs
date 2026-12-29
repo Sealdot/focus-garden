@@ -79,7 +79,10 @@ public sealed class DiskLibrary(string directory) : ILibrary
 }
 
 public sealed record Preferences(bool Hidden = false, bool Through = false, double Scale = 1.6,
-    bool ReducedMotion = false, bool English = false, Placement? Position = null);
+    bool ReducedMotion = false, bool English = false, Placement? Position = null, int FocusMinutes = 25)
+{
+    public int PersonalMinutes => FocusMinutes is >=1 and <=1440 ? FocusMinutes : 25;
+}
 
 public readonly record struct Placement(string Device, double X, double Y)
 {

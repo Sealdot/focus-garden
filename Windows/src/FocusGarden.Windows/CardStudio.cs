@@ -51,6 +51,7 @@ public partial class Card
 
     private void BindStudio()
     {
+        BindPaws();
         ChooseLink.Expanded += (_,_) => { linkLimit=12; ShowOutcome(); };
         ChooseLink.Collapsed += (_,_) =>
         {
@@ -116,13 +117,17 @@ public partial class Card
 
     private void OpenStudio(Button source,DateOnly? selected)
     {
+        paws=weekly=false;
+        studioView=null;
         day=selected;
         recordLimit=5;
         Go(Sheet.Records,source);
     }
 
-    private void SelectDay(DateOnly? selected)
+    private void SelectDay(DateOnly? selected,bool calendar=false)
     {
+        paws=calendar && selected!=null;
+        studioView=null;
         day=selected;
         recordLimit=5;
         Scroller.ScrollToHome();
@@ -155,9 +160,10 @@ public partial class Card
         studioView=state;
         bool daily=day.HasValue;
         Choice(RecentTab,L("最近记录","Recent"),!daily);
-        Choice(DailyTab,L("按日回看","By day"),daily);
-        DayEarlier.Visibility=DayNext.Visibility=ShowIf(daily);
-        DayToday.Visibility=ShowIf(daily && day!=today);
+        Choice(DailyTab,L("按日回看","By day"),daily && !paws);
+        ShowPaws(day,today);
+        DayEarlier.Visibility=DayNext.Visibility=ShowIf(daily && !paws);
+        DayToday.Visibility=ShowIf(daily && !paws && day!=today);
         DayEarlier.IsEnabled=day>DateOnly.MinValue;
         DayNext.IsEnabled=day<today;
         Label(DayEarlier,L("前一天","Previous day"));
@@ -165,7 +171,7 @@ public partial class Card
         DayToday.Content=L("回到今天","Today");
         Period.Text=day is DateOnly d ? (d==today ? L("今天 · ","Today · ") : "")+d.ToString("yyyy-MM-dd")
             : L("全部已保存的专注","All saved focus time");
-        var rows=(day is DateOnly date ? DailyFocus.OnDay(library,date,zone) : DailyFocus.Recent(library)).ToArray();
+        var rows=(day is DateOnly date ? garden.Calendar.Rows(date) : DailyFocus.Recent(library)).ToArray();
         PeriodTotal.Text=Garden.Duration(rows.Sum(x=>x.Seconds));
         var count=rows.Length==1 ? "1 session" : $"{rows.Length} sessions";
         HistoryLabel.Text=L($"{rows.Length} 轮 · 有效时长，不含暂停和休息",

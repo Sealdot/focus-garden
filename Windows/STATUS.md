@@ -1,5 +1,39 @@
 # Windows 接续记录
 
+## Windows 1.14.0 x64 本地候选 · 2026-12-29
+
+分支 `windows/daily-paws`，从 `windows/focus-studio` 的 `ec15dd8bbb91f58201406c5aae470bd6bf60860b` 开始。保留 1.12、1.13 的分支和原件。累计增量以公开版同内容的 `windows/read-originals` 提交 `c7dd7d8bed48f59850549e3cb3b838f7a34b3e11` 为基线，包含 1.13 与 1.14 两次 Windows 改动。仅本机，未签名、未推送、未发布。对照仓内 [每日爪印](../docs/daily-paws.md)，见 [差距](ALIGNMENT.md)、[试用](TRIAL.txt) 和 [验收](ACCEPTANCE.md)。
+
+**下一项可以做**　在工作室里按已关联的待办或项目筛选历史。区分当时归属和现在的关联，不从同名或路径推断。另可做离开时段的预览和手动扣减，优先检查已暂停片段和跨日分摊。桌宠成长装饰、到点相片和独立冲泡时钟未做。
+
+### 本次变化
+
+- 工作室加爪印日历。翻月、回今天、前后跳有记录日期。周图从周一到周日，柱高以该周最大值为参照。选日显示原始轮次，沿用结果、手记和待办入口。主页、空闲杯子、按日列表与日历共用按历史和时区缓存的本机索引，不另存统计表。
+- 已保存轮次按编号去重。只走有效区间，跨暂停和午夜携带不足一秒的余量，在每个日期边界取累计整秒的差。零秒保存只在开工日留标记。未结算、写入失败和休息不增加时长。5 分钟浅印，每满 25 分钟一枚，100 分钟以上继续计数，周、月累加各日整印。
+- 快捷按钮和「只用于本轮」只改变下一次倒计时。选择明确关联项目的未完成待办后，项目默认优先于个人，单次时长优先于两者。个人值保存在 `desktop.json`，项目值在 `topics.json`，可恢复继承。旧值缺省 25 分钟和跟随个人。保存失败沿用旧值，运行中不改时长，不影响休息或邀请开关。
+- 专注和正计时可以补写空标题。输入框不会预填关联待办，仅在用户点保存且原编号仍有效时写一次。到期和退出清除未保存文字，失败时本轮内可重试。保留标题入历史的原选择、已保存轮次和待办。
+
+### 实测与原件
+
+Windows 11 x64 26300，PowerShell 7.6.9，.NET SDK 10.0.405，运行时及 Windows Desktop 10.0.16。重活持有 `Local\SealdotWindowsBuild_1229`，先查两盘、内存、CPU 和其他构建，低优先级串行，编译并行度 1，停用共享编译器。主程序与测试驱动 0 警告、0 错误。单测 257/257，无跳过。748 行 PASS 包含 29 行私有桌面检查，其余 719 行为功能与环境检查，开发预跑、截图和独立复算不重复计数。
+
+| 场景 | 组数 | 原始 PASS 行 |
+| --- | ---: | ---: |
+| 同包 DLL、模块及协议 | 21 | 529 |
+| 解压运行的独立程序 | 6 | 155 |
+| 1.12.0 与 1.13.0 分别直升 | 2 | 64 |
+| 合计 | 29 | 748 |
+
+- `paws` 34 行。合成周 8 条记录，按日秒数为 1621、299、300、3000、4500、6000、7500。合计 23,220 秒，15 枚整印。通过旧编号保存结果不会重复计时。另测同名待办、默认继承、只改本轮、设置和标题写入受阻、重试与超时。单测另验跨年、夏令时、跨午夜小数和跨年暂停。
+- 新解压副本分别运行 `paws-package`、`studio-package`、`todo-package`、`topics-package`、`typing`、`package`。两版直升先由原程序保存一轮再暂停另一轮，退出后用合成数据副本核对原记录、暂停时点、语言、项目、个人偏好与结果。从 1.12 直升的两轮合计 8 秒，从 1.13 直升的两轮合计 6 秒。两版的桌面、项目和待办数据与旧样本逐字节一致。新包两次启动核对个人 31、项目 46、本轮 10 分钟和补写标题，见 `work114\paw-package-audit.json`。实跑一分钟计时保存一次 60 秒，暂停再开保留截止点，编辑器焦点与插入位置保持。日志里的 1.8 和 1.11 指功能引入版本。
+- 仅用从未切换的私有桌面、合成数据、空白配置与离线响应。Codex 只在隔离空目录验证协议，未调用真实模型或额度。未读写系统剪贴板、开浏览器、接入个人任务或账号。真实前台、输入法、多屏、缩放、读屏、睡眠与锁屏恢复及用户实际时区切换未验。文章、提醒、放行和照看按同包 DLL 回归，本轮未重跑这几项的独立程序全套。
+
+根目录 `D:\FocusGarden\artifacts\GARDEN-WIN-SYNC-1229`。交付见 `review114\REVIEW.md`。ZIP `review114\FocusGarden-Windows-1.14.0-win-x64.zip` 共 70,643,592 字节，SHA-256 `492a5268ae600b87a26b7d8d19c7a2d658cd0fb0d2e6d506cc75bbfedafb94e1`。相对路径与小写 SHA-256 以制表符相连，逐行 Ordinal 排序、UTF-8 无 BOM、LF 分隔无末尾换行。272 文件清单 SHA-256 `7c9fe3ff5ff51a5130d56f10c5a0170054efbae659318e6727e41c5d09f8b3f0`。
+
+- `work114\final\tests\core.trx`、`final-build.log`、`driver-build.log`、`final-audit.log`、`final-files.tsv`、`checks.csv` 和 `checks\` 保存测试原件。每个模式有独立日志，各组路径和原件哈希见 CSV。截图精选在 `review114\screenshots\`。55 张精选与 89 张原始截图的对应见 `work114\screenshots.csv`。
+- `work114\paw-audit.json`、`upgrade-audit.json`、`old-hashes.csv` 和 `copies.csv` 分别记录合成数据复算、旧版升级、旧原件与各解压副本核对。累计源码包及摘要在 `review114`，还原日志为 `work114\bundle-<短提交>.log`。
+- 可按 `./Build-Trial.ps1 -Output <新目录>` 构建，用 `dotnet build tests/FocusGarden.DesktopTests -c Release -m:1 -p:UseSharedCompilation=false` 构建驱动，复制包内两个 FocusGarden DLL 到驱动目录。执行 `dotnet <驱动 DLL> paws <新日志目录>` 或 `dotnet <驱动 DLL> paws-package <新日志目录> <新解压的 exe>`。直升用 `upgrade <新日志目录> <旧包 exe> <候选 exe>`，每次都用独立的干净副本。
+
 ## Windows 1.13.0 x64 本地试用 · 2026-12-29
 
 独立分支 `windows/focus-studio`，以 1.12.0 `windows/read-originals` 的 `c7dd7d8bed48f59850549e3cb3b838f7a34b3e11` 为直接基线。保留旧分支与 `review112` 原件。仅改 Windows 目录。未签名、未推送或发布，未操作 Mac 或服务端。本次按协调方的 3.16.0 清单和 [Mac 指南](https://github.com/Sealdot/focus-garden/blob/main/docs/focus-companion.md)对照，未取得 3.16.0 标签，不据此推定完整对齐。见[试用说明](TRIAL.txt)、[验收用例](ACCEPTANCE.md)和[差距表](ALIGNMENT.md)。

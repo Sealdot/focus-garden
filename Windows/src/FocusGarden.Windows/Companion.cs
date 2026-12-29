@@ -140,6 +140,9 @@ internal sealed class Companion : NativeWindow, IDisposable
                 return;
             case 0x215: moving = false; pressed = Target.Clear; break;
             case 0x205 when !prefs.Through: RightClicked?.Invoke(); return;
+            case 0x1e: // WM_TIMECHANGE, including a new local time zone
+                System.TimeZoneInfo.ClearCachedData();
+                break;
             case DpiChanged:
             case DisplayChanged:
             case 0x1a: // WM_SETTINGCHANGE includes taskbar/work area changes.

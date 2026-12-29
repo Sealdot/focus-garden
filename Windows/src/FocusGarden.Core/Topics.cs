@@ -5,7 +5,7 @@ namespace FocusGarden.Core;
 public enum Preference { Normal, More, Paused }
 
 public sealed record Topic(Guid Id,string Name,bool Project,Preference Preference=Preference.Normal,
-    string Reminder="",Guid[]? Todos=null)
+    string Reminder="",Guid[]? Todos=null,int? FocusMinutes=null)
 {
     public bool Includes(Guid todo) => Todos?.Contains(todo)==true;
 
@@ -48,6 +48,19 @@ public sealed record Topics(Topic[] Items,bool Invites=false)
     public static Topics Empty => new([]);
     public Topic? Find(Guid? id) => Items.FirstOrDefault(t=>t.Id==id);
     public Topic? Linked(Guid? todo) => todo is Guid id ? Items.FirstOrDefault(t=>t.Includes(id)) : null;
+    public Topic? FocusProject(Guid? todo)
+    {
+        if (todo is not Guid id || id==Guid.Empty) return null;
+        var linked=Items.Where(t=>t.Includes(id)).Take(2).ToArray();
+        return linked is [{ Project:true } project] && project.Id!=Guid.Empty &&
+            Items.Count(t=>t.Id==project.Id)==1 ? project : null;
+    }
+
+    public Topics SetFocusMinutes(Guid todo,Guid project,int? minutes)
+    {
+        if (minutes is <1 or >1440 || FocusProject(todo)?.Id!=project) return this;
+        return this with { Items=Items.Select(t=>t.Id==project ? t with { FocusMinutes=minutes } : t).ToArray() };
+    }
     public bool CanInvite => Invites && Items.Any(t=>t.Preference!=Preference.Paused);
 
     public Topic? Pick(int rotation,Guid? current)
@@ -102,7 +115,7 @@ public sealed record Topics(Topic[] Items,bool Invites=false)
         if (Items==null || Items.Length>24 || Invites && Items.Length==0 || Items.Any(t=>t==null ||
             t.Id==Guid.Empty || !ids.Add(t.Id) || !Valid(t.Name,30) || t.Name.Length==0 ||
             !names.Add((t.Project ? "p" : "i")+t.Name) || !Enum.IsDefined(t.Preference) || !Valid(t.Reminder,160) ||
-            !t.Project && (t.Reminder.Length>0 || t.Todos!=null) ||
+            t.FocusMinutes is <1 or >1440 || !t.Project && (t.Reminder.Length>0 || t.Todos!=null || t.FocusMinutes!=null) ||
             t.Todos?.Any(id=>id==Guid.Empty || !links.Add(id))==true) ||
             Items.GroupBy(t=>t.Project).Any(g=>g.Count()>12) || links.Count>512)
             throw new JsonException("Invalid local topics");

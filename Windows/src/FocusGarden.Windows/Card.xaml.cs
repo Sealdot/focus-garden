@@ -70,6 +70,7 @@ public partial class Card : Window
         CloseCard.Click += (_,_) => Dismiss(true);
         More.Click += (_,_) => Go(Sheet.More,More);
         BindStudio();
+        BindFocusOptions();
         CountdownMode.Click += (_,_) => SelectTimer(TimerKind.Countdown);
         CountUpMode.Click += (_,_) => SelectTimer(TimerKind.CountUp);
         BreakMode.Click += (_,_) => SelectTimer(TimerKind.Break);
@@ -84,6 +85,8 @@ public partial class Card : Window
                 selectedTodo=null;
                 KeepTitle.IsChecked=false;
                 ShowHomeTodo();
+                Start.Content=garden.StartLabel;
+                if (garden.NextKind==TimerKind.Countdown && garden.OnceMinutes==null) ModeHelp.Visibility=Visibility.Collapsed;
             }
             if (!syncing && garden.Engine.View() is { Active: null, SaveFailed: true })
             {
@@ -106,6 +109,9 @@ public partial class Card : Window
         }
         Options.Click += (_,_) =>
         {
+            if (garden.Engine.Data.Active!=null || garden.NextKind==TimerKind.CountUp) return;
+            durationProject=DraftProject?.Id;
+            durationTodo=LinkedItem?.Id;
             Minutes.Text = Selected.ToString();
             MinuteError.Visibility = Visibility.Collapsed;
             Go(Sheet.Duration,Options);
@@ -230,7 +236,7 @@ public partial class Card : Window
             garden.NextKind=TimerKind.Countdown;
             if (kind!=TimerKind.Break)
             {
-                if (kind==TimerKind.Countdown) garden.SelectedMinutes = 25;
+                if (kind==TimerKind.Countdown) garden.OnceMinutes=null;
                 selectedTodo=null;
                 TaskName.Clear();
             }
@@ -249,21 +255,15 @@ public partial class Card : Window
 
     private void UseCustom()
     {
-        if (int.TryParse(Minutes.Text, out int n) && n is >= 1 and <= 1440) Choose(n);
-        else
-        {
-            MinuteError.Text = L("请输入 1 到 1440 之间的整数。","Enter a whole number from 1 to 1440.");
-            MinuteError.Visibility = Visibility.Visible;
-            Minutes.Focus();
-            Minutes.SelectAll();
-        }
+        if (ReadMinutes(out int n)) Choose(n);
     }
 
     private void Choose(int n)
     {
+        if (Page!=Sheet.Duration || garden.Engine.Data.Active!=null || garden.NextKind==TimerKind.CountUp) return;
         if (n != Selected) garden.Engine.DiscardFailedStart();
         if (garden.NextKind==TimerKind.Break) garden.BreakMinutes=n;
-        else garden.SelectedMinutes = n;
+        else garden.OnceMinutes=n;
         HomePage();
     }
 
@@ -285,6 +285,7 @@ public partial class Card : Window
         if (Page==Sheet.Reminders && clearPreview!=null) { CancelClearTurns(); return; }
         if (Page==Sheet.Draft && preview!=null) { LeaveReview(); return; }
         if (Page == Sheet.Home && confirming) { Confirm(false); return; }
+        if (Page == Sheet.Home && titleFor!=null) { ResetTitle(); garden.Refresh(); return; }
         while (trail.TryPop(out var previous))
         {
             if (previous.Page==Sheet.Topic)
@@ -335,7 +336,7 @@ public partial class Card : Window
             Sheet.Home when Pause.IsVisible => Pause,
             Sheet.Home => Start,
             Sheet.More => Records,
-            Sheet.Records => day.HasValue ? DailyTab : RecentTab,
+            Sheet.Records => paws ? PawTab : day.HasValue ? DailyTab : RecentTab,
             Sheet.Outcome => OutcomeText,
             Sheet.Duration => Minutes,
             Sheet.Desktop => ShowPet,

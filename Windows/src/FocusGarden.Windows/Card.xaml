@@ -93,6 +93,17 @@
               </UniformGrid>
             </StackPanel>
             <TextBlock x:Name="TimerHelp" Style="{StaticResource SmallText}" Margin="2,9,2,0"/>
+            <Button x:Name="AddTitle" Style="{StaticResource Small}" Margin="0,6,0,0" Visibility="Collapsed"/>
+            <StackPanel x:Name="TitleEditor" Visibility="Collapsed" Margin="0,9,0,0">
+              <TextBlock x:Name="TitleHelp" Style="{StaticResource SmallText}" Margin="2,0,2,6"/>
+              <TextBox x:Name="SessionTitle" MaxLength="160"/>
+              <TextBlock x:Name="TitleError" Foreground="{StaticResource Clay}" TextWrapping="Wrap"
+                         AutomationProperties.LiveSetting="Polite"/>
+              <UniformGrid Columns="2" Margin="0,5,0,0">
+                <Button x:Name="CancelTitle" Style="{StaticResource Small}"/>
+                <Button x:Name="SaveTitle" Style="{StaticResource Sub}"/>
+              </UniformGrid>
+            </StackPanel>
             <Grid x:Name="NoteInput" Margin="0,10,0,0">
               <TextBox x:Name="Note" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="4096"
                        Height="59" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
@@ -132,6 +143,7 @@
           </DockPanel>
         </StackPanel>
         <StackPanel x:Name="Picker" Visibility="Collapsed">
+          <TextBlock x:Name="PresetHelp" Style="{StaticResource SmallText}" Margin="2,0,0,5"/>
           <UniformGrid x:Name="Presets" Columns="4" Rows="2"/>
           <Separator/>
           <TextBlock x:Name="MinuteLabel" Style="{StaticResource SmallText}" Margin="0,0,0,8"/>
@@ -142,6 +154,14 @@
           </DockPanel>
           <TextBlock x:Name="MinuteError" Margin="0,7,0,0" Foreground="{StaticResource Clay}"
                      TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+          <StackPanel x:Name="FocusDefaults">
+            <Button x:Name="UseDefault" Style="{StaticResource Small}" Margin="0,6,0,0"/>
+            <Separator/>
+            <TextBlock x:Name="DefaultDetails" Style="{StaticResource SmallText}" Margin="2,0,2,9"/>
+            <Button x:Name="SavePersonal" Style="{StaticResource Sub}"/>
+            <Button x:Name="SaveProject" Style="{StaticResource Sub}" Margin="0,6,0,0"/>
+            <Button x:Name="InheritPersonal" Style="{StaticResource Small}" Margin="0,5,0,0"/>
+          </StackPanel>
         </StackPanel>
         <StackPanel x:Name="Hub" Visibility="Collapsed">
           <Button x:Name="Records" Tag="M 10,1 A9,9 0 1 0 10.01,1 M 10,5 L10,10 14,12" Style="{StaticResource Row}"/>
@@ -154,10 +174,31 @@
         </StackPanel>
         <StackPanel x:Name="History" Visibility="Collapsed">
           <Button x:Name="StudioDraft" Style="{StaticResource Sub}" Margin="0,0,0,7"/>
-          <UniformGrid Columns="2" Margin="0,0,0,9">
+          <UniformGrid Columns="3" Margin="0,0,0,9">
             <Button x:Name="RecentTab" Style="{StaticResource Small}"/>
             <Button x:Name="DailyTab" Style="{StaticResource Small}"/>
+            <Button x:Name="PawTab" Style="{StaticResource Small}"/>
           </UniformGrid>
+          <StackPanel x:Name="PawPanel" Visibility="Collapsed">
+            <DockPanel Margin="0,0,0,5">
+              <Button x:Name="PrevPeriod" Content="‹" Style="{StaticResource Small}" MinWidth="34" FontSize="19"/>
+              <Button x:Name="NextPeriod" DockPanel.Dock="Right" Content="›" Style="{StaticResource Small}" MinWidth="34" FontSize="19"/>
+              <TextBlock x:Name="PawRange" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </DockPanel>
+            <UniformGrid Columns="3" Margin="0,0,0,6">
+              <Button x:Name="MonthView" Style="{StaticResource Small}"/>
+              <Button x:Name="WeekView" Style="{StaticResource Small}"/>
+              <Button x:Name="PawToday" Style="{StaticResource Small}"/>
+            </UniformGrid>
+            <UniformGrid x:Name="WeekDays" Columns="7" Margin="0,1,0,3"/>
+            <UniformGrid x:Name="PawGrid" Columns="7"/>
+            <TextBlock x:Name="PawTotals" TextAlignment="Center" TextWrapping="Wrap" Margin="0,7,0,0" FontWeight="SemiBold"/>
+            <TextBlock x:Name="PawLegend" Style="{StaticResource SmallText}" TextAlignment="Center" Margin="0,4,0,2"/>
+            <UniformGrid Columns="2" Margin="0,1,0,6">
+              <Button x:Name="EarlierRecord" Style="{StaticResource Small}"/>
+              <Button x:Name="LaterRecord" Style="{StaticResource Small}"/>
+            </UniformGrid>
+          </StackPanel>
           <Border Background="{StaticResource Leaf}" CornerRadius="12" Padding="12,9" Margin="0,0,0,6">
             <StackPanel>
               <DockPanel>
@@ -168,6 +209,8 @@
               <TextBlock x:Name="PeriodTotal" FontSize="26" Foreground="{StaticResource Moss}" FontWeight="SemiBold"
                          HorizontalAlignment="Center" Margin="0,3,0,2" Typography.NumeralAlignment="Tabular"/>
               <TextBlock x:Name="HistoryLabel" Style="{StaticResource SmallText}" TextAlignment="Center"/>
+              <TextBlock x:Name="PrintStatus" Foreground="{StaticResource Moss}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0"/>
+              <Button x:Name="OpenPawDay" Style="{StaticResource Small}"/>
               <Button x:Name="DayToday" Style="{StaticResource Small}"/>
             </StackPanel>
           </Border>

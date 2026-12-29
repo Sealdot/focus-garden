@@ -94,13 +94,16 @@ public partial class Card
             Choice(CountdownMode,L("专注","Focus"),next==TimerKind.Countdown);
             Choice(CountUpMode,L("正计时","Count up"),next==TimerKind.CountUp);
             Choice(BreakMode,L("休息","Break"),next==TimerKind.Break);
-            ModeHelp.Visibility=ShowIf(next!=TimerKind.Countdown);
-            ModeHelp.Text=next==TimerKind.CountUp
+            ModeHelp.Visibility=ShowIf(next!=TimerKind.Countdown || garden.OnceMinutes!=null || DraftProject?.FocusMinutes!=null);
+            ModeHelp.Text=next==TimerKind.Countdown
+                ? garden.OnceMinutes!=null ? L("仅本轮使用这个时长","One-time duration") : L("使用关联项目的默认时长","Using the linked project default")
+                : next==TimerKind.CountUp
                 ? L("从零开始，暂停不计时。点「保存记录」结束，最长 24 小时。","Counts up from zero, excluding pauses. Save to finish. Limit 24 hours.")
                 : L("只计休息，不计入专注。保留原来的任务和时长，到点后由你开始下一轮。","Breaks don’t count as focus. Your task and focus length stay here. Start again when ready.");
             TaskInput.Visibility=ShowIf(next!=TimerKind.Break);
             Options.Visibility=ShowIf(next!=TimerKind.CountUp);
             NoteInput.Visibility=ShowIf(!rest);
+            ShowTitle(v);
             TimerHelp.Visibility=ShowIf(rest || up);
             TimerHelp.Text=rest ? L("这段时间不计入专注。休息结束后可手动开始专注。","Break time is excluded. Start focus manually when ready.") :
                 L("仅累计专注时间，满 24 小时自动保存。","Only active time counts. Saves at 24 hours.");
@@ -156,6 +159,7 @@ public partial class Card
                 MinuteLabel.Text = L("自定时长（1–1440 分钟）","Custom duration (1–1440 minutes)");
                 Label(Minutes,MinuteLabel.Text);
                 ApplyMinutes.Content = L("只用于本轮","Use once");
+                ShowDefaults();
             }
             Records.Content = L("记录与工作室","Records & studio");
             Desktop.Content = L("栗子和桌面","Chestnut & desktop");
