@@ -13,7 +13,8 @@ public partial class Card
     private (Guid? Wait,RoundId? Bound,int Revision,bool English)? lastWait;
     private long waitingSince;
     private bool stopPrompt;
-    private bool HasDrafts => TaskName.Text.Length!=0 || waitingId!=null || HasChat || garden.NewsFailed ||
+    private bool HasLocalDraft => TopicName.Text.Length!=0 || MemoryText.Text.Length!=0;
+    private bool HasDrafts => TaskName.Text.Length!=0 || waitingId!=null || HasChat || garden.NewsFailed || HasLocalDraft || garden.TopicsFailed ||
         TodoTitle.Text.Length!=0 || TodoNext.Text.Length!=0 || PlainList.Text.Length!=0;
     private long WaitSeconds => Math.Max(0,(PcReadings.Now-waitingSince)/1000);
 
@@ -116,7 +117,7 @@ public partial class Card
         DraftPage.Visibility=ShowIf(Page==Sheet.Draft);
         NewsPage.Visibility=ShowIf(Page==Sheet.News);
         if (Page==Sheet.Reminders)
-            MuteAlerts.Content=garden.Muted ? L("恢复气泡提醒","Resume pop-ups") : L("暂停气泡 30 分钟","Mute pop-ups for 30 min");
+            MuteAlerts.Content=garden.AlertsPaused ? L("恢复气泡提醒","Resume pop-ups") : L("暂停气泡 30 分钟","Mute pop-ups for 30 min");
         if (Page==Sheet.Wait)
         {
             WaitingClock.Visibility=DuringWait.Visibility=ShowIf(active);

@@ -1,5 +1,68 @@
 # Windows 接续记录
 
+## Windows 1.11.0 x64 本地试用 · 2026-12-29
+
+`windows/private-topics` 从 1.10.0 的 `windows/wait-reading` 提交 `de1611ce47d83d00079692eb9ac425df0fa13975` 独立接续，只改 Windows。对照 [Mac 3.15.0](https://github.com/Sealdot/focus-garden/releases/tag/v3.15.0) 和 [babeaf2 源码](https://github.com/Sealdot/focus-garden/commit/babeaf2ece06d4d8ee3b0437bb8036066176954b)，重点看 ComputerCare、WaitingIdeas、WaitingGuide、PetEnvironment、LocalActivity 和 DevinAllowance。见[差距表](ALIGNMENT.md)和[试用说明](TRIAL.txt)。本次仅做本地候选。1.10.0 冻结包、累计 bundle 和分支保留，发行由 Mac 端负责。
+
+**下一步**　在独立测试机的普通用户会话复核真实锁屏、显示器休眠、会议计时跨睡眠、系统免打扰和多屏缩放。若有专用测试账号及授权，才复查真实订阅、额度和公开前沿源。Devin 暂缺获准的本机接口，未读取会话库、解析用量界面或接入真实账号。
+
+### 从三个入口试用
+
+- **更多 → 照看电脑**　持续压力出现后，点「问 Codex · 先看现象摘要」。只列现象，恢复后可用最近一次的单个类别。不附数值、任务、应用、路径或整段记录。用户可编辑、取消、明确确认发送，沿用 1.10 的订阅、额度与临时无工具会话检查。旧草稿先确认取舍。清空记录或关闭照看也清除相应聊天。无法撤回已发请求。
+- **更多 → 陪我等 AI → 聊点自己的**　兴趣、项目别名各最多 12 条，名称最多 30 个 UTF-16 代码单元。每个项目可留一条 160 单元以内的提醒。首页选中待办后手动关联，同一资料库最多 512 个待办编号。重新选中时可核对上次提醒。手动从纸条填入还需另存，反向复制只填空白纸条。逐项删除清除对应关联和聊天，已另存的副本保留。明文存入本机 `Data/topics.json`，原子替换，不轮存备份。保存失败时显示重试，退出后旧文件可能仍在。
+- **等候邀请**　练习在本机轮换。可以优先、暂停、恢复或删除。邀请独立默认关闭，不授权联网、任务来源、通知或聊天。与前沿共享等待批次、半小时冷却和今天安静。两者都开时前沿优先。只开自选邀请不会拉取前沿。气泡不写私人内容。通用项目练习不附别名或提醒，只有单独点选才会把提醒放进可编辑预览。
+- **更多 → 会议免扰**　手动设置 30、60、120 分钟，可在首页提前结束。与暂停提醒独立，静默所有时景气泡，保留未读、待确认与排队，专注继续。到期或退出解除。不申请日历或麦克风权限，不改 Windows 设置。
+
+### 重任务管道兼容性
+
+服务端管道所有者为 User，拒绝远程并保留原用户访问限制。[.NET 10.0.16 客户端](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.IO.Pipes/src/System/IO/Pipes/NamedPipeClientStream.Windows.cs#L187-L199) 在 CurrentUserOnly 下比对令牌 Owner。当 Owner 是组时，即使双方 User 相同也可能拒绝连接。1.11 在卡片、[接入指南](WORK-GATE.md)、模块和测试诊断补充同一普通用户启动提示。模块缺少 CurrentUserOnly 或令牌不匹配时在排队前停止。示例目录与版本无关。
+
+协调方反馈的 1.10.0 CI 记录中，运行 52458131971 出现管道拒绝。运行 52458482647 确认默认令牌 Owner 不等于 User，换普通用户后同一构建 gate 的 28 条检查通过，272 个文件匹配。本机仅确认当前进程 Owner 等于 User，使用真实管道和模块，没有构造提权会话、修改系统策略或在托管运行器复测 1.11。
+
+### 构建和交接
+
+Windows 11 x64 26300，PowerShell 7.6.9，.NET SDK 10.0.405，win-x64 自包含运行时 10.0.16。使用 `Local\SealdotWindowsBuild_1229` 互斥，复查已有进程和资源，低优先级串行构建。主程序、测试器均 0 警告、0 错误。未打开可见界面，不用个人数据，未触发外部工作或模型。英文和中文卡片均已做离屏检查。
+
+`GARDEN-WIN-SYNC-1229/review111` 存 ZIP、校验文件、干净解压目录、离屏截图和以 `de1611ce` 为唯一前置的增量 bundle。原件在 `work111`。包内共 272 个文件，逐项核对归档与解压副本，不含 Data、测试器、符号或日志。清单 `final-files.tsv` 按相对路径排序，以斜线分隔目录。每行路径、制表符、小写 SHA-256，UTF-8 无 BOM，以 LF 分行，结尾无换行。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| FocusGarden-Windows-1.11.0-win-x64.zip（70,612,815 字节） | `9d70de6cbd823082a0739f2886adc613f905508d16cbae8a84147c0f139fe011` |
+| final-files.tsv | `ed3d71774719d24f3e585375234957a7b3f76d923081553660c0b1c7bd357443` |
+| FocusGarden.Windows.exe | `dcccf77b2f84127aca1fadb6e68d5d396bb0cf22f0e5e589f6e0eb451588b678` |
+| FocusGarden.Core.dll | `17a1194d8acf668032b3bb5c8887e2e3ca8ddd33973e343677867bb0c3ed2af1` |
+| FocusGarden.Windows.dll | `ef0e7af6fcbc6040507a6a5a4ad6a31d4ca6943e39ab2f02e90245a95bc03ac3` |
+| GardenGate.psm1 | `da7d4ed0cbf50c8d4cd5a45db59761f6424a6a431f1c5a86d651f5f4329c846d` |
+
+`final-build.log`、`final-audit.log` 和 `final/tests/core.trx` 记录本次正式构建与单测。187/187 通过，无跳过。开发时修正了同名的 WPF 控件和一条比较两个独立空实例的测试断言。桌面测试器使用本次 ZIP 对应的两个应用 DLL。空白环境验证商店版 Codex 建立隔离会话，未提交模型轮次。问答与用量用替身，前沿为离线源，压力和会议到期为合成样本与可控时钟。
+
+**31 组桌面与本地协议检查，692 条 PASS**。每组首条为私有桌面验证，合计 31 条，其他 661 条。每条是断言或等待条件的成功记录，与单测分开统计。原始日志路径和逐组 SHA-256 见 `work111/checks.csv`，原件在 `work111/checks/<模式>/<模式>.log` 或 `work111/checks/from-<版本>/upgrade/upgrade.log`。
+
+| 类别 | 模式与通过记录 |
+| --- | --- |
+| 私人话题和会议 | topics 34、meeting 13、local-invite 13、topics-package 20 |
+| 阅读与等待 | chat-protocol 37、chat 22、news 25、chat-package 16、todos 18、wait 21 |
+| 协调、推荐和照看 | adapter 4、gate 28、tips 12、care 35、gate-package 15、care-package 18 |
+| 提醒与界面 | issues 13、sync 37、reminders 33、ui 41、recovery 4、codex 7 |
+| 其他原包界面 | todo-package 16、typing 10、alert-package 42、package 65 |
+| 旧版直升 1.11.0 | 1.10.0 22、1.9.0 20、1.8.0 18、1.7.0 17、1.6.0 16 |
+
+原包实测新装默认不采样，开启后可取得整机物理内存、系统卷和真实间隔的 CPU 读数。重启还原开关，停用后正常退出。计时原包完成一条有效时长 60 秒的记录，重新打开没有重复。五个旧包分别创建独立合成资料，直升后核对语言、手记、暂停轮次与有效时长、提醒和已有开关。1.9 和 1.10 保留待办编号，1.10 另核对新入口未擅自授权。33 张截图在 `review111/screenshots`。
+
+另用 1.10 原包的 Core DLL 在独立加载环境中各写一份关注与未关注的 `frontier.json`，再用 1.11 的 DLL 读取。静默与冷却时间、已读与批次摘要保留，新引入的轮换序号为零。未授权本机邀请，未生成话题文件。原件见 `work111/subscription-format/offline.log`，复查脚本为 `work111/verify-subscription-format.ps1`。这两份离线样本单列，不计入上述 PASS。
+
+为每一组准备不同的空白目录。`$driver` 指向桌面测试器，原包测试与前版升级均从 ZIP 另外全新解压。以下新增模式沿用后文同样的私有桌面要求。
+
+~~~powershell
+dotnet $driver topics "$lab\topics"
+dotnet $driver meeting "$lab\meeting"
+dotnet $driver local-invite "$lab\local-invite"
+dotnet $driver topics-package "$lab\topics-package" $freshExe
+dotnet $driver upgrade "$lab\from-1.10.0\upgrade" $oldFreshExe $newFreshExe
+~~~
+
+`work111/old-hashes.csv` 记录五个旧包的复核结果。1.10.0 的 ZIP、272 文件清单、Windows 目录树、分支、150781 字节累计 bundle 均与冻结记录相符。1.11 增量验包在仅有 1.10.0 历史的临时裸仓中执行，参见 `work111/bundle-<短提交号>.log`。
+
 ## Windows 1.10.0 x64 本地候选 · 2026-12-29
 
 `windows/wait-reading` 基于保留的 `windows/todo-wait` 提交 `03c6040b457e74f2b5ca26d387d8e839b3b8cb02`。仅 Windows 目录。按 [babeaf2 的等待页说明](https://github.com/Sealdot/focus-garden/blob/babeaf2ece06d4d8ee3b0437bb8036066176954b/docs/mac-ai-wait.md)、WaitingGuide.swift、WaitingCard.swift、WaitingIdeas.swift、FrontierNews.swift 和 CodexStatusReader.swift 对照。未推送、发布或改动用户的工具设置。详细入口见[试用说明](TRIAL.txt)，未覆盖范围见[差距表](ALIGNMENT.md)。

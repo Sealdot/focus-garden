@@ -107,6 +107,12 @@ public partial class Card
         ResumeTodo.Visibility = ShowIf(TaskName.Text.Length==0 && CanFill && ResumeItem()!=null);
         ResumeTodo.ToolTip = resume?.Title;
         LinkedTodo.Visibility = ShowIf(selected!=null);
+        LinkProject.Content=Local.Linked(selected?.Id) switch
+        {
+            { Reminder.Length:>0 } => L("上次的项目提醒还适用吗？  ›","Review your project reminder  ›"),
+            {} => L("查看关联项目  ›","View linked project  ›"),
+            null => L("关联项目提醒…","Link a project reminder…")
+        };
         LinkedNext.Text = selected?.Next is { Length:>0 } next ? L("下一步 · ","Next · ")+next :
             L("已关联待办。改动标题会解除关联。","Linked to a to-do. Editing this title unlinks it.");
         KeepTitle.Content = L("标题也写入专注记录","Include title in focus history");

@@ -24,9 +24,9 @@ public partial class Card
             if (garden.News.Following)
             {
                 StopReading();
-                garden.StoreNews(new());
+                garden.StoreNews(garden.News with { Following=false,Seen=null });
             }
-            else if (!garden.NewsFailed && garden.StoreNews(new(true))) await ReadStory();
+            else if (!garden.NewsFailed && garden.StoreNews(garden.News with { Following=true })) await ReadStory();
             ShowNews();
         };
         QuietNews.Click+=(_,_) =>

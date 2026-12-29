@@ -141,10 +141,10 @@ internal static partial class Isolated
         ValuePattern Field(nint card,string id) =>
             (ValuePattern)FindControl(card,id).GetCurrentPattern(ValuePattern.Pattern);
         var version = FileVersionInfo.GetVersionInfo(oldExe);
-        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7 or 8 or 9;
-        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart is 7 or 8 or 9;
-        bool legacyTips = version.FileMajorPart==1 && version.FileMinorPart is 8 or 9;
-        bool legacyTodos = version.FileMajorPart==1 && version.FileMinorPart==9;
+        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7 or 8 or 9 or 10;
+        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart is 7 or 8 or 9 or 10;
+        bool legacyTips = version.FileMajorPart==1 && version.FileMinorPart is 8 or 9 or 10;
+        bool legacyTodos = version.FileMajorPart==1 && version.FileMinorPart is 9 or 10;
         using (var old = Spawn(desktop,oldExe,"",oldPath))
         {
             try
@@ -165,7 +165,7 @@ internal static partial class Isolated
                 if (legacyTodos)
                 {
                     Press(card,"SaveTask");
-                    Check(new TodoStore(source).List.Items.Single().Title=="整理插画","1.9 to-do created in the previous ZIP");
+                    Check(new TodoStore(source).List.Items.Single().Title=="整理插画","to-do created in the previous ZIP");
                     Field(card,"TaskName").SetValue("整理插画");
                 }
                 Press(card,"Start");
@@ -207,10 +207,19 @@ internal static partial class Isolated
             var alerts = ReminderBook.Load(reminderFile);
             Check(alerts.Every == legacyAlerts && !alerts.Quota && !alerts.Codex && !alerts.Script && alerts.ComputerCare==legacyCare &&
                 !alerts.Coordinate && alerts.Suggestions.Enabled==legacyTips && File.Exists(Path.Combine(target,"todos.json"))==legacyTodos &&
-                !File.Exists(Path.Combine(target,"frontier.json")) &&
+                !File.Exists(Path.Combine(target,"frontier.json")) && !File.Exists(Path.Combine(target,"topics.json")) &&
                 !Directory.Exists(Path.Combine(target,"TaskSignals")),"legacy choices restored without new sources");
             if (legacyTodos) Check(new TodoStore(target).List.Items.Single().Id==new TodoStore(source).List.Items.Single().Id,
-                "1.9 to-do identity preserved");
+                "to-do identity preserved");
+            if (version.FileMinorPart==10)
+            {
+                Press(card,"More"); Press(card,"MeetingLink");
+                Check(FindControl(card,"MeetingHeading").Current.Name.Contains("How long"),"meeting off on 1.10 upgrade");
+                Press(card,"Back"); Press(card,"WaitLink"); Press(card,"TopicLink");
+                Check(!FindControl(card,"LocalInvite").Current.IsEnabled && !File.Exists(Path.Combine(target,"topics.json")),
+                    "upgrade has no personal data and no invitation consent");
+                Press(card,"Back"); Press(card,"Back"); Press(card,"Back");
+            }
             if (legacyAlerts)
             {
                 Press(card,"More"); Press(card,"ReminderLink"); Press(card,"Sources");

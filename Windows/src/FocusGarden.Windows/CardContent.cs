@@ -75,6 +75,9 @@ public partial class Card
                 Sheet.Wait => L("陪我等 AI","Wait with me"),
                 Sheet.Draft => L("聊一句","Chat"),
                 Sheet.News => L("AI 前沿","AI news"),
+                Sheet.Topics => L("项目与兴趣","Projects & interests"),
+                Sheet.Topic => L("聊点自己的","Local exercise"),
+                Sheet.Meeting => L("会议免扰","Meeting mode"),
                 Sheet.Sources => L("提醒来源","Sources"),
                 Sheet.Notice => L("提醒详情","Alert details"),
                 Sheet.Watch => L("这一轮","This turn"),
@@ -142,6 +145,8 @@ public partial class Card
             ShowGate();
             ShowTodos(v);
             ShowWait();
+            ShowTopics();
+            ShowMeeting();
 
             if (Page == Sheet.Duration)
             {

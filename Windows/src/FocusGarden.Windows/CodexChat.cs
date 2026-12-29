@@ -149,7 +149,7 @@ internal sealed class ChatProtocol(TextWriter input,TextReader output,string cwd
 
     internal async Task Initialize()
     {
-        await Call("initialize",new { clientInfo=new { name="focus_garden_chat",version="1.10.0" },
+        await Call("initialize",new { clientInfo=new { name="focus_garden_chat",version="1.11.0" },
             capabilities=new { experimentalApi=true } });
         await Write(new { method="initialized",@params=new {} });
     }

@@ -57,10 +57,18 @@ public sealed class ComputerPressure
     public bool Incomplete => CpuPercent == null || MemoryPercent == null || DiskFreeGiB == null;
     public bool ShowOnHome => Busy && !dismissed;
     public bool NotifyOnRecovery { get; set; }
-    public PressureReason Reason =>
-        memoryBusy && MemoryPercent > 85 ? PressureReason.Memory :
-        cpuBusy && CpuPercent >= 75 ? PressureReason.Processor :
-        diskBusy && DiskFreeGiB < 15 ? PressureReason.Disk : PressureReason.None;
+    private bool MemoryTight => memoryBusy && MemoryPercent > 85;
+    private bool CpuTight => cpuBusy && CpuPercent >= 75;
+    private bool DiskTight => diskBusy && DiskFreeGiB < 15;
+    public PressureReason Reason => MemoryTight ? PressureReason.Memory :
+        CpuTight ? PressureReason.Processor : DiskTight ? PressureReason.Disk : PressureReason.None;
+
+    public IEnumerable<PressureReason> Symptoms()
+    {
+        if (MemoryTight) yield return PressureReason.Memory;
+        if (CpuTight) yield return PressureReason.Processor;
+        if (DiskTight) yield return PressureReason.Disk;
+    }
 
     private bool Gap(long now) => last is long at && (now < at || now - at > MaxGap);
     public bool NeedsDisk(long now) => lastDisk == null || Gap(now) ||

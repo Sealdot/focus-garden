@@ -19,7 +19,7 @@ public partial class Card
     private CancellationTokenSource? sending;
     internal Func<string,string?,CancellationToken,Task<ChatReply>> Ask { get; set; }=CodexChat.Send;
     private bool HasChat => conversation.Turns.Count>0 || conversation.Article!=null || DraftText.Text.Length>0 || preview!=null;
-    internal bool BusyForNews => HasChat || WaitNote.Text.Length>0 || reading!=null;
+    internal bool BusyForNews => HasChat || WaitNote.Text.Length>0 || reading!=null || HasLocalDraft;
     internal NewsWait? ManualWait => waitingId is Guid id ?
         new(NewsOptions.Digest("manual/"+id.ToString("N")),Math.Max(0,PcReadings.Now-waitingSince)) : null;
 
@@ -84,6 +84,8 @@ public partial class Card
     private void ClearChat(Story? next=null)
     {
         StopChat();
+        chatTopic=null;
+        careQuestion=false;
         preview=savedEdit=identity=null;
         error=ChatError.None;
         conversation.Reset(next);
@@ -171,10 +173,11 @@ public partial class Card
         ConversationPage.Visibility=ShowIf(!reviewing);
         ReviewPage.Visibility=ShowIf(reviewing);
         DraftHelp.Text=reviewing ?
-            L("下方是将发送的全部正文，可直接编辑。确认后使用本机 Codex 的 ChatGPT 订阅额度。无工具，不接入项目。公开资料可能有误。",
-              "Edit the full message below. Sending uses the ChatGPT subscription in Codex. No tools or project access. Sources may be wrong.") :
-            L("只在本次运行保留最近四轮。追问最多附两轮节选。发送前可查看和编辑，不带任务或纸条。",
-              "Four turns in memory. Review up to two earlier excerpts before sending. No tasks or notes included.");
+            L("下方是要发送的全部正文，可直接编辑。确认后使用本机 Codex 的 ChatGPT 订阅额度。无工具，不接入项目。",
+              "Edit the full message below. Sending uses the ChatGPT subscription in Codex. No tools or project access.")+
+            (conversation.Article==null ? "" : L(" 公开资料可能有误。"," Sources may be wrong.")) :
+            L("只在本次运行保留最近四轮。追问最多附两轮节选。请在发送前核对和编辑内容。",
+              "Four turns in memory. Review and edit your message and up to two earlier excerpts before sending.");
         ChatSource.Visibility=ShowIf(conversation.Article!=null);
         if (conversation.Article is {} article)
             ChatSource.Text=article.Source+" · "+article.Published.UtcDateTime.ToString("yyyy-MM-dd")+" UTC\n"+article.Title;

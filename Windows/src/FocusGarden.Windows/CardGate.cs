@@ -203,8 +203,8 @@ public partial class Card
         GateEnabled.IsEnabled = Center.Book.ComputerCare && !Center.Unreadable;
         GoCare.Visibility = ShowIf(!Center.Book.ComputerCare);
         GoCare.Content = L("先去开启照看电脑","Set up PC care first");
-        GateIntro.Text = L("只接收明确接入的本机请求。原工具负责启动和回报。关闭协调会取消等待，不会中断已启动的工作。接入方法见包内 WORK-GATE.md。",
-            "Only connected local tools can request a slot. They start and report their own work. Turning this off cancels waiting, leaving started jobs alone. See WORK-GATE.md.");
+        GateIntro.Text = L("同一普通用户启动时景和接入工具，请勿以管理员身份运行。原工具负责启动和回报。关闭协调只取消等待。接入方法见包内 WORK-GATE.md。",
+            "Run both apps as the same standard user, without elevation. Only the original tool can start a job and report back. Switching off cancels waiting only. See WORK-GATE.md.");
         GateHealth.Visibility = ShowIf(Host.Unavailable);
         GateHealth.Text = L("本机入口不可用，请关闭后重开协调。","Local connection unavailable. Turn coordination off, then on.");
         bool unresolved = Plan.Jobs.Any(j => j.Uncertain);

@@ -26,6 +26,7 @@ internal sealed partial class Garden
     private void StartNews()
     {
         newsTimer.Tick+=async (_,_)=>await CheckNews();
+        LoadTopics();
         LoadNews();
     }
 
@@ -54,7 +55,7 @@ internal sealed partial class Garden
 
     private void UpdateNewsTimer()
     {
-        bool allow=News.Following && !suspended && !Quitting && !NewsFailed && !NewsUnreadable;
+        bool allow=(News.Following || AllowTopics) && !suspended && !Quitting && !NewsFailed && !NewsUnreadable;
         newsTimer.IsEnabled=automaticTips && allow;
         if (!allow) CancelInvite();
     }
@@ -62,6 +63,7 @@ internal sealed partial class Garden
     internal bool StoreNews(NewsOptions next)
     {
         if (NewsUnreadable) return false;
+        if (News.Following && !next.Following) CancelInvite();
         if (News==next && !NewsFailed) return true;
         try { AtomicFile.Write(NewsFile,next); News=next; NewsFailed=false; }
         catch (Exception e) when (FileProblem(e))
@@ -104,7 +106,7 @@ internal sealed partial class Garden
 
     internal async Task CheckNews(Func<NewsWait[]>? sample=null,Func<uint>? idle=null)
     {
-        if (!News.Following || invitation!=null || Quitting) return;
+        if (!News.Following && !AllowTopics || invitation!=null || Quitting) return;
         NewsWait? Eligible(string? required=null)
         {
             long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -112,11 +114,16 @@ internal sealed partial class Garden
             var observed=newsGate.Observe(News,waits,now);
             if (observed!=News && !StoreNews(observed)) return null;
             var target=waits.FirstOrDefault(t=>t.ElapsedMs>=300000 && (required==null || required==t.Digest));
-            if (target==null || Silence(now) || !newsGate.Ready(News,now,idle?.Invoke() ?? PcReadings.IdleMilliseconds(),false,target)
+            if (target==null || Silence(now) || !newsGate.Ready(News,now,idle?.Invoke() ?? PcReadings.IdleMilliseconds(),false,target,AllowTopics)
                 || !canNotify() || automaticTips && !PcReadings.InputDesktop) return null;
             return target;
         }
         if (Eligible() is not {} first) return;
+        if (!News.Following || DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()<newsGate.RetryAt)
+        {
+            InviteTopic();
+            return;
+        }
         using var stop=new CancellationTokenSource();
         invitation=stop;
         try
@@ -125,8 +132,13 @@ internal sealed partial class Garden
             var story=await Feed.Read(DateTimeOffset.UtcNow,stop.Token,News.Seen);
             if (stop.IsCancellationRequested || invitation!=stop || Quitting) return;
             var now=DateTimeOffset.UtcNow;
-            if (story==null) { newsGate.NoResult(now.ToUnixTimeMilliseconds()); return; }
-            if (!story.Recent(now) || Eligible(first.Digest)==null || News.Seen?.Contains(story.Id)==true) return;
+            if (!News.Following || Eligible(first.Digest)==null) return;
+            if (story==null || !story.Recent(now) || News.Seen?.Contains(story.Id)==true)
+            {
+                newsGate.NoResult(now.ToUnixTimeMilliseconds());
+                InviteTopic();
+                return;
+            }
             if (!StoreNews(newsGate.Consume(News,story,now.ToUnixTimeMilliseconds()))) return;
             void Read(bool explain)
             {

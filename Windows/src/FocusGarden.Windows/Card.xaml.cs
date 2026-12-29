@@ -13,13 +13,13 @@ using static FocusGarden.Windows.Native;
 
 namespace FocusGarden.Windows;
 
-internal enum Sheet { Home, Duration, More, Records, Desktop, Settings, Exit, Shortcut, Reminders, Sources, Watch, Notice, Care, Gate, Grant, Tips, Todos, Edit, Paste, Wait, Draft, News }
+internal enum Sheet { Home, Duration, More, Records, Desktop, Settings, Exit, Shortcut, Reminders, Sources, Watch, Notice, Care, Gate, Grant, Tips, Todos, Edit, Paste, Wait, Draft, News, Topics, Topic, Meeting }
 
 public partial class Card : Window
 {
     private readonly Garden garden;
     private readonly nint handle;
-    private readonly Stack<(Sheet Page, Control ReturnTo)> trail = new();
+    private readonly Stack<(Sheet Page, Control ReturnTo, Guid? TopicId, int Variant)> trail = new();
     private bool syncing, confirming, hideOnBlur;
     private Guid? editing;
     private Guid? shortcutSession;
@@ -151,6 +151,8 @@ public partial class Card : Window
         BindTodos();
         BindWait();
         BindChat();
+        BindTopics();
+        BindMeeting();
         ResetPosition.Click += (_,_) => garden.Change(garden.Prefs with { Position = null, Hidden = false });
         RestoreClicks.Click += (_,_) => RestoreMouse();
         RecoverPet.Click += (_,_) =>
@@ -249,7 +251,7 @@ public partial class Card : Window
 
     private void Go(Sheet page, Control source)
     {
-        trail.Push((Page,source));
+        trail.Push((Page,source,Page==Sheet.Topic ? currentTopic : null,variant));
         Navigate(page);
     }
 
@@ -257,23 +259,34 @@ public partial class Card : Window
     {
         if (Page==Sheet.Draft && preview!=null) { LeaveReview(); return; }
         if (Page == Sheet.Home && confirming) { Confirm(false); return; }
-        if (trail.TryPop(out var previous))
+        while (trail.TryPop(out var previous))
         {
+            if (previous.Page==Sheet.Topic)
+            {
+                if (Local.Find(previous.TopicId)==null) continue;
+                currentTopic=previous.TopicId;
+                variant=previous.Variant;
+            }
             Navigate(previous.Page);
             if (previous.ReturnTo.IsVisible && previous.ReturnTo.IsEnabled) previous.ReturnTo.Focus();
+            return;
         }
-        else if (Page is Sheet.Desktop or Sheet.Reminders or Sheet.Notice or Sheet.Care or Sheet.Gate or Sheet.Draft or Sheet.News) HomePage();
+        if (Page is Sheet.Desktop or Sheet.Reminders or Sheet.Notice or Sheet.Care or Sheet.Gate or Sheet.Draft or Sheet.News or Sheet.Topics or Sheet.Topic or Sheet.Meeting) HomePage();
         else Dismiss(true);
     }
 
     private void Navigate(Sheet page)
     {
+        confirmForget=false;
+        CancelQuestion();
+        if (Page==Sheet.Topic && page!=Sheet.Topic) MemoryText.Clear();
         if (Page==Sheet.News && page!=Sheet.News) StopReading();
         if (Page==Sheet.Draft && page!=Sheet.Draft) PauseChat();
         if (Page==Sheet.Edit && page!=Sheet.Edit) ResetEditor();
         if (Page==Sheet.Paste && page!=Sheet.Edit) { PlainList.Clear(); Candidates.Children.Clear(); }
         ResetExposure();
         Page = page;
+        if (page==Sheet.Topic) MemoryEditor.IsExpanded=Item?.Reminder.Length==0;
         confirming = false;
         Scroller.ScrollToHome();
         Refresh(garden.Engine.View());
@@ -308,6 +321,9 @@ public partial class Card : Window
             Sheet.Wait => waitingId.HasValue ? WaitNote : BeginWait,
             Sheet.Draft => preview!=null ? ReviewText : conversation.Turns.Count>0 ? Reading : DraftText,
             Sheet.News => ReadNews,
+            Sheet.Topics => TopicName,
+            Sheet.Topic => Item?.Project==true ? Back : NextExercise,
+            Sheet.Meeting => garden.Meeting ? EndMeeting : Meet60,
             Sheet.Sources => CodexEnabled,
             Sheet.Watch => NotifyOnce,
             Sheet.Exit => CancelQuit,
@@ -349,6 +365,8 @@ public partial class Card : Window
 
     internal void Dismiss(bool deliberate = false)
     {
+        CancelQuestion();
+        confirmForget=false;
         StopReading();
         if (Page==Sheet.Draft) PauseChat();
         var before = Center.Book;

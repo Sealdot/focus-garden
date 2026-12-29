@@ -112,6 +112,7 @@ internal static partial class Isolated
             if (role == "codex") return ProbeCodex();
             if (role == "chat-protocol") return ProbeChat().GetAwaiter().GetResult();
             if (role == "chat-package") return CheckChatPackage(args[4]);
+            if (role == "topics-package") return CheckTopicPackage(args[4]);
             if (role == "alert-package") return CheckAlertPackage(args[4]);
             if (role == "care-package") return CheckCarePackage(args[4]);
             if (role == "gate-package") return CheckGatePackage(args[4]);
@@ -120,7 +121,7 @@ internal static partial class Isolated
             var data = Path.Combine(folder,role=="adapter" ? "Data" : role+"-data");
             if (role=="adapter" && Directory.Exists(data)) throw new IOException("Use a fresh adapter fixture");
             if (role == "recovery") SeedRecovery(data);
-            using var garden = new Garden(data,false,role is "ui" or "reminders" or "sync" or "care" or "todos" or "wait" or "chat" or "news" ? demo : null,
+            using var garden = new Garden(data,false,role is "ui" or "reminders" or "sync" or "care" or "todos" or "wait" or "chat" or "news" or "topics" or "meeting" or "local-invite" ? demo : null,
                 () => allowTips,role == "care-load" ? new ComputerCare(PcReadings.Read) : null,
                 role is "gate" or "adapter" ? _ => gatePressure : null);
             app.DispatcherUnhandledException += (_,e) =>
@@ -139,6 +140,9 @@ internal static partial class Isolated
             else if (role == "wait") app.Dispatcher.BeginInvoke(() => CheckWait(garden,data));
             else if (role == "chat") app.Dispatcher.BeginInvoke(() => CheckChat(garden,data));
             else if (role == "news") app.Dispatcher.BeginInvoke(() => CheckNews(garden,data));
+            else if (role == "topics") app.Dispatcher.BeginInvoke(() => CheckTopics(garden,data));
+            else if (role == "meeting") app.Dispatcher.BeginInvoke(() => CheckMeeting(garden,data));
+            else if (role == "local-invite") app.Dispatcher.BeginInvoke(() => CheckInvitations(garden,data));
             else if (role == "sync") app.Dispatcher.BeginInvoke(() => CheckAlertSync(garden,data));
             else if (role == "reminders") app.Dispatcher.BeginInvoke(() => CheckReminders(garden,data));
             else if (role == "recovery") app.Dispatcher.BeginInvoke(() => CheckRecovery(garden,data));

@@ -26,7 +26,12 @@ internal static partial class Isolated
 
         internal async Task<string> Connect(string line)
         {
-            await pipe.ConnectAsync(4000).ConfigureAwait(false);
+            try { await pipe.ConnectAsync(4000).ConfigureAwait(false); }
+            catch (UnauthorizedAccessException e)
+            {
+                using var current=System.Security.Principal.WindowsIdentity.GetCurrent();
+                throw new UnauthorizedAccessException($"CurrentUserOnly rejected the pipe. Owner matches User = {current.Owner==current.User}. Run both peers as the same standard user, without elevation.",e);
+            }
             reader = new StreamReader(pipe,Encoding.UTF8);
             writer = new StreamWriter(pipe,new UTF8Encoding(false)) { AutoFlush=true };
             return await Ask(line).ConfigureAwait(false);

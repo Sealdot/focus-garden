@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace FocusGarden.Core;
 
-public sealed record NewsOptions(bool Following=false,long QuietUntil=0,long Last=0,string[]? Seen=null,string[]? Batch=null)
+public sealed record NewsOptions(bool Following=false,long QuietUntil=0,long Last=0,string[]? Seen=null,string[]? Batch=null,int Rotation=0)
 {
     public static string Digest(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..24];
     public static NewsOptions Load(string file)
@@ -12,7 +12,7 @@ public sealed record NewsOptions(bool Following=false,long QuietUntil=0,long Las
         var options=AtomicFile.Load(file,new NewsOptions());
         static bool Invalid(string[]? items,int max) => items!=null && (items.Length>max ||
             items.Any(k=>k==null || k.Length!=24 || !k.All(char.IsAsciiHexDigit)) || items.Distinct().Count()!=items.Length);
-        if (Invalid(options.Seen,80) || Invalid(options.Batch,256) || options.Last is <0 or >253402300799999 ||
+        if (options.Rotation<0 || Invalid(options.Seen,80) || Invalid(options.Batch,256) || options.Last is <0 or >253402300799999 ||
             options.QuietUntil is <0 or >253402300799999) throw new JsonException("Invalid news preferences");
         return options;
     }
@@ -53,12 +53,17 @@ public sealed class NewsGate
         return invited && !ids.SequenceEqual(options.Batch ?? []) ? options with { Batch=ids } : options;
     }
 
-    public bool Ready(NewsOptions options,long now,uint idleMs,bool busy,NewsWait target) =>
-        options.Following && !busy && !invited && emptyAt==null && members.Contains(target.Digest) &&
-        target.ElapsedMs>=300000 && idleMs is >=30000 and <=150000 && now>=RetryAt &&
+    public bool Ready(NewsOptions options,long now,uint idleMs,bool busy,NewsWait target,bool local=false) =>
+        (local || options.Following && now>=RetryAt) && !busy && !invited && emptyAt==null && members.Contains(target.Digest) &&
+        target.ElapsedMs>=300000 && idleMs is >=30000 and <=150000 &&
         now>=options.QuietUntil && (options.Last==0 || now-options.Last>=1800000);
 
     public void NoResult(long now) => RetryAt=now+900000;
+    public NewsOptions ConsumeLocal(NewsOptions options,long now)
+    {
+        invited=true;
+        return options with { Batch=members,Last=now,Rotation=options.Rotation==int.MaxValue ? 0 : options.Rotation+1 };
+    }
     public NewsOptions Consume(NewsOptions options,Story story,long now)
     {
         invited=true;

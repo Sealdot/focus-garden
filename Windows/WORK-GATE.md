@@ -2,12 +2,14 @@
 
 在「更多 → 照看电脑」开启照看后，单独打开「安排重任务 → 协调本机重任务」。两个开关都默认关闭。仅在可信本机目录使用。程序不安装服务，不改助手、终端或项目配置。未接入的工作完全照旧。
 
+请用同一 Windows 用户正常启动时景和 PowerShell 7，均不要选择「以管理员身份运行」。服务端只允许当前用户 SID 并拒绝远程连接。客户端保留 CurrentUserOnly 校验。[.NET 10 的管道客户端](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.IO.Pipes/src/System/IO/Pipes/NamedPipeClientStream.Windows.cs#L187-L199) 会比对管道所有者与令牌的 Owner。提权或部分托管运行器的 Owner 可能是组，与实际 User 不同。此时模块拒绝排队。请换用普通用户会话，不要放宽 ACL 或修改策略。
+
 ## 试一次排队
 
 在 Windows 本地固定盘的一个空目录打开 PowerShell 7，把第一行改为实际解压目录中的模块路径。模块和应用必须在同一目录，应用保持运行。这个样例只提交一条虚构请求，最多等两分钟。你可以在爪印里选择「留给我 10 分钟」、确认本次、取消预留，或在卡片点「取消排队」。样例一拿到候选位置就主动交还，不会编译或启动其他工作。
 
 ~~~powershell
-Import-Module 'D:\Trial\FocusGarden-Windows-1.9.0\GardenGate.psm1'
+Import-Module 'D:\Trial\FocusGarden\GardenGate.psm1'
 $t = Open-GardenRequest -Project Fixture -Tool PowerShell -Operation build -Platform win-x64 -Configuration Release -TimeoutSeconds 120
 try {
     $t.Id
