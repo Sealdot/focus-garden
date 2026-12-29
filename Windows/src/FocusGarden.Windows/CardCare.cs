@@ -8,12 +8,37 @@ namespace FocusGarden.Windows;
 
 public partial class Card
 {
+    private bool confirmCareOff;
+    private void CancelCareOff()
+    {
+        confirmCareOff=false;
+        garden.Refresh();
+        CareEnabled.Focus();
+    }
+
     private void BindCare(Action<CheckBox,Action> watch)
     {
         CareLink.Click += (_,_) => Go(Sheet.Care,CareLink);
         HomeCare.Click += (_,_) => Go(Sheet.Care,HomeCare);
         ClearCare.Click += (_,_) => { DiscardQuestion(null); garden.Care.Events.Clear(); garden.Refresh(); };
-        watch(CareEnabled,() => Center.Change(Center.Book with { ComputerCare=CareEnabled.IsChecked == true }));
+        watch(CareEnabled,() =>
+        {
+            if (CareEnabled.IsChecked==true) Center.Change(Center.Book with { ComputerCare=true });
+            else if (Center.Book.ComputerCare)
+            {
+                confirmCareOff=true;
+                garden.Refresh();
+                KeepCare.Focus();
+            }
+        });
+        KeepCare.Click += (_,_) => CancelCareOff();
+        StopCare.Click += (_,_) =>
+        {
+            if (Page!=Sheet.Care || !confirmCareOff || !Center.Book.ComputerCare) return;
+            confirmCareOff=false;
+            Center.Change(Center.Book with { ComputerCare=false });
+            CareEnabled.Focus();
+        };
         watch(TellOnRecovery,() =>
         {
             var state = garden.Care.State;
@@ -45,7 +70,15 @@ public partial class Card
         }
         if (Page != Sheet.Care) return;
 
-        CareEnabled.IsEnabled = !Center.Unreadable;
+        if (!Center.Book.ComputerCare) confirmCareOff=false;
+        CareEnabled.IsEnabled = !Center.Unreadable && !confirmCareOff;
+        StopCarePanel.Visibility=ShowIf(confirmCareOff);
+        KeepCare.Content=L("继续照看","Keep on");
+        StopCare.Content=L("确认停用","Turn off");
+        StopCareImpact.Text=L("停用会停止采样和恢复提醒，清除本次照看记录及相关聊天。专注和任务提醒照常。",
+            "Stops sampling and recovery tips. Clears PC care history and its chat. Focus and task alerts continue.");
+        if (Center.Book.Coordinate)
+            StopCareImpact.Text+=L(" 重任务协调会关闭，等待和今日放行将取消。已启动的工作继续。"," This also stops coordination and cancels waiting and daily grants. Running work continues.");
         CareEnabled.IsChecked = Center.Book.ComputerCare;
         CareEnabled.Content = L("让栗子照看电脑","Let Chestnut watch over this PC");
         CareIntro.Text = L("看看处理器、物理内存和系统盘空间。电脑持续繁忙时，栗子会先减少动画，等你方便时再提醒。专注计时照常。",
@@ -95,6 +128,6 @@ public partial class Card
                 PressureReason.Disk=>L("系统盘空间不足","Low disk space"),
                 _=>L("负载恢复","Recovered")
             })));
-        ClearCare.Content=L("清空照看记录","Clear PC care history");
+        ClearCare.Content=L("清空照看记录和相关聊天","Clear care history and chat");
     }
 }

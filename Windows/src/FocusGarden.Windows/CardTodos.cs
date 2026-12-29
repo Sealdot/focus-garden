@@ -84,6 +84,7 @@ public partial class Card
     private void Fill(string text,Guid? id)
     {
         if (!CanFill || id!=null && Todos.List.ById(id) is not { Done:false }) return;
+        if (garden.NextKind==TimerKind.Break) garden.NextKind=TimerKind.Countdown;
         fillingTodo=true;
         try { selectedTodo=id; TaskName.Text=text; KeepTitle.IsChecked=false; }
         finally { fillingTodo=false; }
@@ -242,7 +243,7 @@ public partial class Card
         ReadTodos.Visibility=ShowIf(!available);
         ReadTodos.Content=L("重新读取待办","Reload to-dos");
         TodoHelp.Text=!available || Todos.WriteFailed ? TodoError :
-            view.Active!=null ? L("当前专注 · ","Current session · ")+Garden.Duration(view.Remaining ?? 0) :
+            view.Active!=null ? garden.Label(view)+" · "+Garden.Duration(view.DisplaySeconds ?? 0) :
             CanFill ? L("选一件带回首页，确认后再开始。","Pick an item to fill Home. Start when ready.") :
             L("先处理首页的输入，再选择另一件事。","Finish the draft on Home before choosing another item.");
         if (shownList==list && shownHistory==history && shownEnglish==garden.Prefs.English && canFill==CanFill) return;

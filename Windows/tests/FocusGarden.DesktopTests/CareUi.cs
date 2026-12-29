@@ -139,6 +139,13 @@ internal static partial class Isolated
         Open();
         block=Directory.CreateDirectory(file+".tmp");
         c.CareEnabled.IsChecked = false;
+        Check(c.StopCarePanel.IsVisible && c.StopCareImpact.Text.Length>0 && care.Running && center.Book.ComputerCare &&
+            c.CareEnabled.IsChecked==true,"off impact appears before stopping or deleting events");
+        Capture(c,"care-impact");
+        Click(c.KeepCare);
+        Check(care.Running && !c.StopCarePanel.IsVisible && !center.WriteFailed,"cancel leaves sampling and saved preference alone");
+        c.CareEnabled.IsChecked=false;
+        Click(c.StopCare);
         Check(care.Events.All.Count==0 && c.CareRecent.Text=="","turning off wipes event history");
         Check(center.WriteFailed && !care.Running && !care.State.Sampled && garden.Animating && c.ReminderWarnings.IsVisible,
             "failed off write still stops now");

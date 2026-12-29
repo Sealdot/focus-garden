@@ -162,6 +162,12 @@ internal static partial class Isolated
         card.Open(Sheet.Care,null,false);
         Check(card.CarePrivacy.Text.Contains("coordination"),"turning off care explains coordination impact first");
         card.CareEnabled.IsChecked=false;
+        Check(plan.Enabled && card.StopCareImpact.Text.Contains("coordination") &&
+            card.StopCareImpact.Text.Contains("Running work continues"),"impact explains queue and running work before any change");
+        Click(card.Back);
+        Check(card.Page==Sheet.Care && plan.Enabled && card.CareEnabled.IsChecked==true,"back keeps the queue running");
+        card.CareEnabled.IsChecked=false;
+        Click(card.StopCare);
         Check(!plan.Enabled && plan.Today.Count==0 && !ReminderBook.Load(file).Coordinate,
             "PC care off disables coordination and erases grants");
         Check(!File.ReadAllText(file).Contains("Terminal") && !File.ReadAllText(file).Contains(first.Scope.DirectoryId),

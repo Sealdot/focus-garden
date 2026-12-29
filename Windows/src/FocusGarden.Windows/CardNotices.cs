@@ -21,6 +21,10 @@ public partial class Card
         Scroller.ScrollChanged += (_,_) => QueueExposure();
         HomeTask.Click += (_,_) => { if (homeTask != null) ViewNotice(homeTask,HomeTask); };
         HomeLimit.Click += (_,_) => { if (homeLimit != null) ViewNotice(homeLimit,HomeLimit); };
+        LaterNotice.Click += (_,_) =>
+        {
+            if (Page==Sheet.Notice && detail?.Protected==true) GoBack();
+        };
         ReviewNotice.Click += (_,_) =>
         {
             if (detail is not { Protected:true } note) return;
@@ -130,11 +134,12 @@ public partial class Card
         var current = Center.Book.Notices.FirstOrDefault(n => n.Matches(detail));
         var note = current ?? detail;
         NoticeHeading.Text = garden.NoticeText(note);
-        ReviewNotice.Visibility = ShowIf(current?.Protected == true);
+        ReviewNotice.Visibility = LaterNotice.Visibility = ShowIf(current?.Protected == true);
+        LaterNotice.Content=L("稍后处理 · 保留未读","Later · Keep unread");
         if (note.Task is { } row)
         {
             var when = DateTimeOffset.FromUnixTimeMilliseconds(row.Signal.Changed).ToLocalTime();
-            NoticeInfo.Text = NameOf(row);
+            NoticeInfo.Text = L("来源 · ","Source · ")+NameOf(row);
             NoticeBody.Text = $"{PhaseName(row.Signal.Phase)} · {when:MM/dd HH:mm:ss}";
             if (row.Check.Length > 0) NoticeBody.Text += "\n\n"+L("验收项\n","Check\n")+row.Check;
             bool waiting = row.Signal.Phase == TurnPhase.Waiting;

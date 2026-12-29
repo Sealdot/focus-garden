@@ -49,6 +49,9 @@ public sealed class DiskLibrary(string directory) : ILibrary
     private static void Validate(Session? s, bool saved, HashSet<Guid> ids)
     {
         if (s == null || s.Id == Guid.Empty || !ids.Add(s.Id) || s.Seconds is < 60 or > 86400 ||
+            !Enum.IsDefined(s.Kind) || s.Kind==TimerKind.CountUp && s.Seconds!=86400 ||
+            s.Kind==TimerKind.Break && (saved || s.Task!="" || s.Note!="" || s.TodoId!=null) ||
+            !Enum.IsDefined(s.Feedback) || s.Result?.Length>320 || !saved && (s.Result!=null || s.Feedback!=FocusFeedback.None) ||
             s.LogicalTicks < 0 || s.Anchor.Ticks < 0 || s.Pauses == null ||
             s.LogicalTicks > DateTime.MaxValue.Ticks - Math.Max(s.Started.Ticks, s.Started.UtcTicks) - s.Duration)
             throw new JsonException("Invalid session");
@@ -76,7 +79,10 @@ public sealed class DiskLibrary(string directory) : ILibrary
 }
 
 public sealed record Preferences(bool Hidden = false, bool Through = false, double Scale = 1.6,
-    bool ReducedMotion = false, bool English = false, Placement? Position = null);
+    bool ReducedMotion = false, bool English = false, Placement? Position = null, int FocusMinutes = 25)
+{
+    public int PersonalMinutes => FocusMinutes is >=1 and <=1440 ? FocusMinutes : 25;
+}
 
 public readonly record struct Placement(string Device, double X, double Y)
 {

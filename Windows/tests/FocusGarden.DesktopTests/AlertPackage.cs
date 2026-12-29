@@ -108,6 +108,10 @@ internal static partial class Isolated
             Click("Back"); Click("Back");
             Click("HomeTask");
             Check(Book().Unread==3,"approval detail keeps unread");
+            Click("LaterNotice");
+            Check(FindControl(card,"More").Current.Name.Contains("3") && Book().Unread==3 &&
+                Book().Inbox.First().Signal.Phase==TurnPhase.Waiting,"later preserves pending input and badge");
+            Click("HomeTask");
             Click("ReviewNotice");
             Until(() => Book().Unread==2 && Book().Open.Any(r => r.Signal.Phase == TurnPhase.Waiting),
                 "manual read does not approve");

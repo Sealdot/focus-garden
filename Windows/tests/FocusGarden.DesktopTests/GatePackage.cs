@@ -58,7 +58,7 @@ internal static partial class Isolated
             Click("Cancel"+id);
             Check(Poll()=="returned","actual caller receives handback without a command");
             Toggle("GateEnabled");
-            Click("Back"); Toggle("CareEnabled");
+            Click("Back"); Toggle("CareEnabled"); Click("StopCare");
             Click("Back"); Click("Back");
             QuitFromHome(card);
             Check(trial.WaitForExit(6000) && ReminderBook.Load(file) is { Coordinate:false,ComputerCare:false },

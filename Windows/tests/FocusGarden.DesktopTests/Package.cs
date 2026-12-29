@@ -141,11 +141,11 @@ internal static partial class Isolated
         ValuePattern Field(nint card,string id) =>
             (ValuePattern)FindControl(card,id).GetCurrentPattern(ValuePattern.Pattern);
         var version = FileVersionInfo.GetVersionInfo(oldExe);
-        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7 or 8 or 9 or 10 or 11;
-        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart is 7 or 8 or 9 or 10 or 11;
-        bool legacyTips = version.FileMajorPart==1 && version.FileMinorPart is 8 or 9 or 10 or 11;
-        bool legacyTodos = version.FileMajorPart==1 && version.FileMinorPart is 9 or 10 or 11;
-        bool legacyTopics=version.FileMajorPart==1 && version.FileMinorPart==11;
+        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13;
+        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart is 7 or 8 or 9 or 10 or 11 or 12 or 13;
+        bool legacyTips = version.FileMajorPart==1 && version.FileMinorPart is 8 or 9 or 10 or 11 or 12 or 13;
+        bool legacyTodos = version.FileMajorPart==1 && version.FileMinorPart is 9 or 10 or 11 or 12 or 13;
+        bool legacyTopics=version.FileMajorPart==1 && version.FileMinorPart is 11 or 12 or 13;
         using (var old = Spawn(desktop,oldExe,"",oldPath))
         {
             try
@@ -171,6 +171,22 @@ internal static partial class Isolated
                     Press(card,"SaveMemory"); Press(card,"Back"); Press(card,"LocalInvite");
                     Until(()=>Topics.Load(Path.Combine(source,"topics.json")).Invites,"1.11 local invite saved");
                     Press(card,"Back"); Press(card,"Back"); Press(card,"Back");
+                }
+                if (version.FileMinorPart is 12 or 13)
+                {
+                    if (version.FileMinorPart==13) Press(card,"CountUpMode");
+                    Field(card,"TaskName").SetValue("早一轮");
+                    Press(card,"Start"); Press(card,"End");
+                    if (version.FileMinorPart==12) Press(card,"ConfirmEnd");
+                    else
+                    {
+                        Press(card,"HomeResult"); Press(card,"RoundProgress");
+                        Press(card,"SaveResult"); Press(card,"Back");
+                    }
+                    var prior=new DiskLibrary(source).Load().History.Single();
+                    Check(prior.Task=="早一轮" && prior.Recorded>0 && (version.FileMinorPart==12 ||
+                        prior is { Kind:TimerKind.CountUp, Feedback:FocusFeedback.Progress }),
+                        "earlier session actually saved by the previous ZIP");
                 }
                 Field(card,"TaskName").SetValue("整理插画");
                 if (legacyTodos)
@@ -201,7 +217,8 @@ internal static partial class Isolated
             }
             finally { if (!old.HasExited) old.Kill(); }
         }
-        var before = new DiskLibrary(source).Load().Active!;
+        var legacyData=new DiskLibrary(source).Load();
+        var before=legacyData.Active!;
         Check(before is { Paused:true, Task:"整理插画", Note:"检查配色" },"legacy file is readable");
         Directory.CreateDirectory(target);
         foreach (string name in new[] { "focus.json","desktop.json" })
@@ -223,7 +240,7 @@ internal static partial class Isolated
                 !Directory.Exists(Path.Combine(target,"TaskSignals")),"legacy choices restored without new sources");
             if (legacyTodos) Check(new TodoStore(target).List.Items.Single().Id==new TodoStore(source).List.Items.Single().Id,
                 "to-do identity preserved");
-            if (version.FileMinorPart is 10 or 11)
+            if (version.FileMinorPart is 10 or 11 or 12 or 13)
             {
                 Press(card,"More"); Press(card,"MeetingLink");
                 Check(FindControl(card,"MeetingHeading").Current.Name.Contains("How long"),"meeting off on upgrade");
@@ -261,9 +278,44 @@ internal static partial class Isolated
             }
             Press(card,"End");
             Press(card,"ConfirmEnd");
+            if (version.FileMinorPart is 12 or 13)
+            {
+                Check(FindControl(card,"Start").Current.Name.Contains("25 min") &&
+                    Topics.Load(Path.Combine(target,"topics.json")).Items.Single().FocusMinutes==null,
+                    "missing length settings inherit 25 minutes and keep the legacy project");
+                Press(card,"More"); Press(card,"Records");
+                long seconds=before.ActiveTicks/TimeSpan.TicksPerSecond+legacyData.History.Single().Recorded!.Value;
+                Check(FindControl(card,"PeriodTotal").Current.Name==Garden.Duration(seconds),
+                    $"1.{version.FileMinorPart} paused timer appears once in the new studio");
+                Press(card,"PawTab"); Press(card,"WeekView");
+                string date=before.Started.LocalDateTime.ToString("yyyyMMdd",System.Globalization.CultureInfo.InvariantCulture);
+                Press(card,"Paw"+date);
+                long daySeconds=before.ActiveTicks/TimeSpan.TicksPerSecond+
+                    (legacyData.History.Single().Started.LocalDateTime.Date==before.Started.LocalDateTime.Date
+                        ? legacyData.History.Single().Recorded!.Value : 0);
+                Check(FindControl(card,"PeriodTotal").Current.Name==Garden.Duration(daySeconds) &&
+                    FindControl(card,"PawTotals").Current.Name.Contains("0 full prints"),
+                    "legacy session appears with exact seconds and no artificial print");
+                Press(card,"OpenPawDay");
+                Press(card,"Result"+before.Id.ToString("N"));
+                Field(card,"OutcomeText").SetValue("已校对");
+                Press(card,"SaveResult");
+                Until(()=>new DiskLibrary(target).Load().History.Single(s=>s.Id==before.Id).Result=="已校对","new outcome saved against original ID");
+                Check(new TodoStore(target).List.Items.Single() is { Done:false, Session:null } && before.TodoId==null,
+                    "matching title does not link or complete legacy to-do");
+                Press(card,"Back"); Press(card,"Back"); Press(card,"Back");
+            }
             QuitFromHome(card);
             Check(current.WaitForExit(5000),"candidate exited");
-            var after = new DiskLibrary(target).Load().History.Single();
+            var records=new DiskLibrary(target).Load().History;
+            if (version.FileMinorPart is 12 or 13)
+            {
+                var prior=legacyData.History.Single();
+                Check(records.Length==2 && records[0].Id==prior.Id && records[0].Recorded==prior.Recorded &&
+                    records[0].Feedback==prior.Feedback && records[0].Task==prior.Task && records[0].Kind==prior.Kind,
+                    "earlier history remains intact after new outcome");
+            }
+            var after=records.Single(s=>s.Id==before.Id);
             Check(after.Id == before.Id && after.ActiveTicks == before.ActiveTicks &&
                 after.Task == before.Task && after.Note == before.Note,"same session saved once with exact elapsed time");
             return 0;

@@ -86,7 +86,7 @@ internal static partial class Isolated
             {
                 using (child)
                 {
-                    if (!child.WaitForExit(r is "idle" or "focus" or "hidden" or "care-load" ? 350000 : 260000))
+                    if (!child.WaitForExit(r is "idle" or "focus" or "hidden" or "care-load" or "upgrade" ? 350000 : 260000))
                     { child.Kill(true); failure++; }
                     else if (!GetExitCodeProcess(child.Handle,out int exit) || exit != 0) failure++;
                     CloseDesktop(desk);
@@ -117,11 +117,13 @@ internal static partial class Isolated
             if (role == "care-package") return CheckCarePackage(args[4]);
             if (role == "gate-package") return CheckGatePackage(args[4]);
             if (role == "todo-package") return CheckTodoPackage(args[4]);
+            if (role == "paws-package") return CheckPawPackage(args[4]);
+            if (role == "studio-package") return CheckStudioPackage(args[4]);
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var data = Path.Combine(folder,role=="adapter" ? "Data" : role+"-data");
             if (role=="adapter" && Directory.Exists(data)) throw new IOException("Use a fresh adapter fixture");
             if (role == "recovery") SeedRecovery(data);
-            using var garden = new Garden(data,false,role is "ui" or "reminders" or "sync" or "care" or "todos" or "wait" or "chat" or "news" or "originals" or "topics" or "meeting" or "local-invite" ? demo : null,
+            using var garden = new Garden(data,false,role is "ui" or "studio" or "paws" or "reminders" or "sync" or "care" or "todos" or "wait" or "chat" or "news" or "originals" or "topics" or "meeting" or "local-invite" ? demo : null,
                 () => allowTips,role == "care-load" ? new ComputerCare(PcReadings.Read) : null,
                 role is "gate" or "adapter" ? _ => gatePressure : null);
             garden.Articles=new ArticleActions(_=>throw new Exception("Unexpected browser request"),
@@ -133,6 +135,8 @@ internal static partial class Isolated
                 app.Shutdown(1);
             };
             if (role == "ui") app.Dispatcher.BeginInvoke(() => RunUi(garden));
+            else if (role == "paws") app.Dispatcher.BeginInvoke(() => CheckPaws(garden,data));
+            else if (role == "studio") app.Dispatcher.BeginInvoke(() => CheckStudio(garden,data));
             else if (role == "care") app.Dispatcher.BeginInvoke(() => CheckCare(garden,data));
             else if (role == "issues") app.Dispatcher.BeginInvoke(() => CheckIssues(garden,data));
             else if (role == "gate") app.Dispatcher.BeginInvoke(() => CheckGate(garden,data));
