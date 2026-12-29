@@ -13,7 +13,7 @@
 <p align="center">
   <strong>Download 下载</strong> · <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.15.0/FocusGarden-3.15.0-Mac.zip">Mac</a></strong>
   ·
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/windows-v1.10.0/FocusGarden-Windows-1.10.0-win-x64.zip">Windows 11 preview</a></strong><br>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/windows-v1.12.0/FocusGarden-Windows-1.12.0-win-x64.zip">Windows 11 preview</a></strong><br>
   <a href="#install-on-mac">Mac 安装</a> · <a href="#install-on-windows">Windows 安装</a> · <a href="#build-locally">Build from source</a>
 </p>
 
@@ -59,13 +59,13 @@ Quit the previous version, unzip the [Mac download](https://github.com/Sealdot/f
 
 ### Install on Windows
 
-**Windows 1.10.0 preview · Windows 11 x64** · [Windows guide 使用指南](Windows/README.md) · [Release notes 更新说明](https://github.com/Sealdot/focus-garden/releases/tag/windows-v1.10.0) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.10.0/SHA256SUMS.txt)
+**Windows 1.12.0 preview · Windows 11 x64** · [Windows guide 使用指南](Windows/README.md) · [Release notes 更新说明](https://github.com/Sealdot/focus-garden/releases/tag/windows-v1.12.0) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.12.0/SHA256SUMS.txt)
 
-Extract the entire [Windows ZIP](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.10.0/FocusGarden-Windows-1.10.0-win-x64.zip) into a new writable folder. Run **FocusGarden.Windows.exe** and look for the paw in the system tray. This preview is unsigned. When upgrading, quit the old app, back up **Data** and copy it beside the new executable before starting.
+Extract the entire [Windows ZIP](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.12.0/FocusGarden-Windows-1.12.0-win-x64.zip) into a new writable folder. Run **FocusGarden.Windows.exe** and look for the paw in the system tray. This preview is unsigned. When upgrading, quit the old app, back up **Data** and copy it beside the new executable before starting.
 
 完整解压到新的可写目录，运行 **FocusGarden.Windows.exe**，在通知区域找爪印。试用版未签名。升级时先退出旧版、备份 **Data**，把它复制到新程序旁再启动。
 
-[Windows 1.10.0 verification notes · 实测范围](Windows/STATUS.md) cover tests with simulated data. Live subscription requests and news feeds remain unverified. 真实订阅问答和在线新闻尚未实测。
+[Windows 1.12.0 verification notes · 实测范围](Windows/STATUS.md) cover tests with simulated data. The [hosted Windows check](https://github.com/Sealdot/focus-garden/actions/runs/52471562415) also tested live recommendations, clipboard copy and browser launch. 另在独立 Windows 环境验证了在线推荐、复制和浏览器启动。真实订阅问答尚未实测。
 
 ## Everyday uses · 更多日常场景
 
@@ -110,9 +110,11 @@ Both apps work offline in English and Simplified Chinese. Choose **Duration** to
 
 Open **To-dos** at the bottom of the paw menu. Press **⌘ Return** to save a task for later, or **Return** to start focusing. **Continue** brings back your pinned task or the last open to-do you worked on. New captures leave your current timer and your place intact. To-dos stay on this Mac. You choose when to mark a task complete and whether its title goes into the focus record. [操作与隐私说明](docs/mac-todos.md)
 
-### Windows · 陪等、待办与专注手记
+### Windows · 读原文、项目提醒与会议免扰
 
-[Windows 1.10.0](docs/releases/windows-v1.10.0.md) lets you save a to-do for later and keep a separate wait timer. You can review a Codex question before sending it.
+打开 **更多 → 陪我等 AI → 看看 AI 前沿**。点标题或 **读原文**，用浏览器查看来源。点 **问 AI** 可以先写问题，再核对实际发送的文字。错过邀请，从 **近期推荐** 找回文章。浏览文章不消耗模型额度。
+
+[Windows 1.12.0](docs/releases/windows-v1.12.0.md) opens the original article in your browser. Revisit recent recommendations or draft a question and review the text before sending it to Codex. You can also attach a project reminder to a to-do or silence bubbles for a meeting while your timer keeps running.
 
 <p align="center">
   <img src="docs/screenshots/paw/windows-wait.png" width="292" alt="陪我等 AI，写下核对项后可加入待办、提问或浏览公开资料">
@@ -120,8 +122,8 @@ Open **To-dos** at the bottom of the paw menu. Press **⌘ Return** to save a ta
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/paw/windows-more.png" width="295" alt="Windows 更多菜单中的陪我等 AI、任务提醒与照看电脑">
-  <img src="docs/screenshots/paw/windows-focus.png" width="295" alt="Windows 专注中，可以暂停、结束或写手记">
+  <img src="docs/screenshots/paw/windows-project.png" width="292" alt="在项目中保存一条检查离线模式的提醒，并关联待办">
+  <img src="docs/screenshots/paw/windows-meeting.png" width="292" alt="会议免扰，已选一小时，可提前结束">
 </p>
 
 </details>
@@ -136,7 +138,7 @@ Open **To-dos** at the bottom of the paw menu. Press **⌘ Return** to save a ta
 | 平台 | 在爪印里开启 | 只等某一轮 | 回看普通结果 |
 | --- | --- | --- | --- |
 | [Mac](docs/mac-ai-wait.md#哪些事会打扰我) | 更多 → 提醒与聊天 → 任务提醒 | 在「正在关注」中点「完成时提醒」 | 静默完成 |
-| [Windows](Windows/TRIAL.txt) | 更多 → 任务提醒 → 选择来源 | 本轮设置 → 完成时提醒 → 保存本轮设置 | 最近记录 |
+| [Windows](Windows/TRIAL.txt) | 更多 → 任务提醒 → 选择来源 | 未设本轮提醒 → 完成时提醒 → 保存本轮设置 | 最近记录 |
 
 Mac 可以关注 Codex 和 Devin Local。Codex 的自动任务和额度提醒共用一个后台读取进程。只开额度提醒时，检查完就释放。待确认提醒需另行授权。Windows 的任务来源有本机 Codex 和本机脚本，两者默认关闭。只有脚本可以报告待确认。
 
@@ -148,7 +150,7 @@ Mac 可以关注 Codex 和 Devin Local。Codex 的自动任务和额度提醒共
   <sub>两端使用示例任务。12 轮普通完成都能回看，只有 Mac 示例中的待确认事项计入未读。</sub>
 </p>
 
-Choose **Notify when done** for one running turn. Routine results stay in **Quiet completions** on Mac and **Recent turns** on Windows. On Mac, enable Codex or Devin Local in **More → Alerts & chat → Task alerts**. On Windows, open **More → Task alerts** to select local Codex or scripts. Choose **This turn** to set and save a reminder. Codex allowance alerts are optional and separate from task alerts. Close an allowance bubble once to clear its unread notice in the tray.
+Choose **Notify when done** for one running turn. Routine results stay in **Quiet completions** on Mac and **Recent turns** on Windows. On Mac, enable Codex or Devin Local in **More → Alerts & chat → Task alerts**. On Windows, open **More → Task alerts** to select local Codex or scripts. Choose **No turn alert** or **Watching** to edit a reminder, then select **Save for this turn**. Codex allowance alerts are optional and separate from task alerts. Close an allowance bubble once to clear its unread notice in the tray.
 
 ## While AI works on Mac · 在 Mac 上等 AI
 

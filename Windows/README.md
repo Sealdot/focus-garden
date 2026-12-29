@@ -1,29 +1,36 @@
-# 时景 · Windows 开发交接包
-
-**从 Windows 11 上的一只栗子开始。** 用户在别的应用里打字，桌角的猫能被摸、能拖动，杯柄中间仍能点到后面的内容。用户只靠托盘爪印就能完成一次专注。
-
-<p align="center">
-  <img src="../docs/screenshots/companion/coffee.gif" width="340" alt="Mac 版参考动画，专注时杯碟亮起，咖啡逐渐减少"><br>
-  <sub>Mac 版加速演示 · Windows 首轮先做桌宠和专注，冲泡动画留到下一轮。</sub>
-</p>
+# 时景 · Windows 11 x64
 
 [当前进度](STATUS.md) · [产品与交互](PRODUCT.md) · [技术与源码](PORTING.md) · [验收用例](ACCEPTANCE.md)
 
-## Windows 1.12.0 本地试用
+## Windows 1.12.0 试用版
 
-本地候选从 1.11.0 `5a5a6655` 接续，保留 1.10.0 `de1611ce`。原有功能对照 [Mac 3.15.0](https://github.com/Sealdot/focus-garden/releases/tag/v3.15.0)。完整解压到新的可写目录，双击 `FocusGarden.Windows.exe`。程序未签名。
+[下载 Windows 11 x64](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.12.0/FocusGarden-Windows-1.12.0-win-x64.zip) · [更新说明](../docs/releases/windows-v1.12.0.md) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.12.0/SHA256SUMS.txt) · [上一版 1.10.0](https://github.com/Sealdot/focus-garden/releases/tag/windows-v1.10.0)
 
-**先读文章，需要时再提问**
+将 ZIP 完整解压到新的可写目录，运行 **FocusGarden.Windows.exe**。自带 .NET，未签名。升级时先退出旧版，备份 **Data**，把旧版 **Data** 复制到新程序旁再启动。保留旧目录，便于回退。
+
+## 先读文章，需要时再提问
+
+<p align="center">
+  <img src="../docs/screenshots/paw/windows-more.png" width="292" alt="更多菜单里的陪我等 AI、会议免扰和照看电脑">
+  <img src="../docs/screenshots/paw/windows-wait.png" width="292" alt="核对项和未设提醒状态，下面可以看 AI 前沿或聊项目与兴趣">
+</p>
 
 - 「更多 → 陪我等 AI → 看看 AI 前沿」。单次读取和关注分开。点邀请标题或「读原文」才请求默认浏览器打开原文。失败可重试或自行复制地址。首页可回到原来的小卡，「近期推荐」只保留本次运行中最近八篇，两周内有效，可主动清空。
 - 「问 AI」只进编辑。手写或填入示例，查看来源、日期、标题和是否有节选。预览中可修改、复制正文或「返回并保留」，下次可接着改或放弃修改。只发送明确确认的正文。关闭关注清空近期推荐，保留独立的问答草稿。
-- 本机测试只用离线资料和记录请求的替身。未打开实际浏览器、访问资讯站点、读写系统剪贴板或请求真实模型。
+- 原机离屏测试使用离线资料和替身。[GitHub 独立复测](https://github.com/Sealdot/focus-garden/actions/runs/52471562415)用本版程序库取得一条在线推荐，核对系统剪贴板回读，并用固定公开地址启动浏览器。未验证用户设备上的最终页面或真实模型。
 
-**其他入口**
+## 项目提醒、会议免扰与电脑照看
 
 1. 「更多 → 会议免扰」可收起全部气泡 30、60 或 120 分钟，首页可以提前结束。保留未读、计时和原队列。不接入日历或麦克风。
 2. 「更多 → 陪我等 AI → 聊点自己的」添加兴趣或项目别名。项目可保存一条提醒。首页选中待办后，点「关联项目提醒…」再选项目并确认关联。下次选中同一件，首页提示核对。单独开启邀请才会在等待时搭话。数据明文存在本机 `Data/topics.json`，可暂停、恢复、逐项忘掉。
 3. 「更多 → 照看电脑」满足持续压力条件后可以预览现象摘要，修改或取消。和兴趣练习、项目提醒一样，只有确认发送时才使用本机 Codex 订阅。清空记录或关闭照看会清除相应聊天。不会代为腾空间或结束进程。
+
+<p align="center">
+  <img src="../docs/screenshots/paw/windows-project.png" width="292" alt="在项目中保存一条检查离线模式的提醒，并关联待办">
+  <img src="../docs/screenshots/paw/windows-meeting.png" width="292" alt="会议免扰，已选一小时，可提前结束">
+</p>
+
+## 待办与陪等
 
 在首页输入任务后选「只记下来」，或在底栏点「待办」。清单支持手动粘贴、可选和跳过计数、单条预览、下一步、有效时长和重新打开。最近五轮专注可以「留到下次」，回首页再点「接着做」。选中待办只填入本轮，开始计时由你确认。默认只保存本地关联编号，可选标题也写入记录。
 
@@ -33,11 +40,17 @@
 
 「看看 AI 前沿」可以「只看这一次」或「关注并看一条」。关注后，只有符合等待与安静条件才会主动邀请。可选「今天安静」或「取消关注」。打开页面、查看公开列表和收到邀请均不会发起模型请求。具体网络范围、留存与[差距](ALIGNMENT.md)见[试用指南](TRIAL.txt)和[接续记录](STATUS.md)。
 
+## 电脑负载与重任务
+
 在「更多 → 照看电脑」中单独开启检查。新装默认关闭，升级沿用原选择。栗子会离线看整机处理器、物理内存和系统盘空间。持续繁忙时先减少动画，等你方便时再提醒。可以选择「这次恢复时提醒我」。关闭立即停止并清空读数及压力记录。判定条件和关闭方法见[试用指南](TRIAL.txt)。
 
 「更多 → 设置 → 功能建议」默认关闭。开启后只根据已有状态推荐。可以稍后、按项关闭或恢复。查看建议只打开设置。所有功能合计 72 小时最多一次。
 
-「照看电脑 → 安排重任务」默认关闭。主动接入的工具用 [PowerShell 模块](Tools/GardenGate.psm1)排队。卡片对照 [Mac 3.15.1 源码](https://github.com/Sealdot/focus-garden/blob/babeaf2ece06d4d8ee3b0437bb8036066176954b/docs/mac-work-gate.md)。核对范围后选择只排一次或当天同类，可随时预留 10 分钟、取消等待或撤回当天同类。原工具决定是否执行并回报实际进展。见[接入与空跑示例](WORK-GATE.md)。
+「照看电脑 → 安排重任务」默认关闭。主动接入的工具用 [PowerShell 模块](Tools/GardenGate.psm1)排队。卡片对照 [Mac 3.15.1 源码](https://github.com/Sealdot/focus-garden/blob/babeaf2ece06d4d8ee3b0437bb8036066176954b/docs/mac-work-gate.md)。核对范围后选择只排一次或当天同类，可随时预留 10 分钟、取消等待或撤回当天同类。原工具决定是否执行并回报实际进展。请用同一普通 Windows 用户启动时景和 PowerShell 7，详见[接入与空跑示例](WORK-GATE.md)。
+
+<img src="../docs/screenshots/paw/windows-gate.png" width="292" alt="示例任务等你放行，程序尚未启动">
+
+## 任务和额度提醒
 
 左键爪印开始专注，右键爪印使用快捷操作，右键栗子直达桌面设置。任务提醒在「更多」里。所有来源默认关闭，不影响离线计时。
 
@@ -53,7 +66,7 @@ Codex 使用已安装的 Windows 应用提供的轮次状态接口。脚本通�
 
 在 [试用指南](TRIAL.txt) 查看启动、旧版数据迁移和清理方法。需要重建时，在本目录运行 [Build-Trial.ps1](Build-Trial.ps1)，选择一个新输出目录。[接续记录](STATUS.md) 列出了实测结果、未测条件和隔离桌面的复跑命令。
 
-## 在 Windows 上交给 Codex
+## 开发与复现
 
 在新电脑上安装并登录 [Windows 桌面端](https://learn.chatgpt.com/docs/windows/windows-app)。选择原生 Windows 环境，用 PowerShell 在存放项目的目录执行下列命令。没有 Git 时先安装 [Git for Windows](https://git-scm.com/download/win)，再重新打开终端。
 
@@ -63,35 +76,13 @@ Set-Location focus-garden
 git status --short --branch
 ```
 
-已有副本就先检查当前分支和改动。在干净的 `main` 上可用 `git pull --ff-only` 更新。打开整个 **focus-garden** 文件夹，把下面这段交给 Codex。
-
-> 继续开发时景 Windows 版。先读 AGENTS.md、Windows/README.md 和 Windows/STATUS.md，核对当前工作区。按交接包在独立分支接着做第一个未完成项，写代码、构建、跑测试并更新接续记录。若从零开始，完成 M1 的桌宠、托盘和离线专注，给我本地可试用包。优先后台工作，保留已有改动，不推送或发布。
-
-如果只想先验证桌面行为，把任务收窄到 [W01–W04](ACCEPTANCE.md)。可用已有透明 PNG 验证窗口，再移植绘制逻辑。
-
-## 首次开发前检查
-
-在仓库根目录运行。已经具备相应工具的机器可以跳过安装。
+要复现本次发行，请在新副本中检出标签，在 Windows 目录使用 .NET SDK 10.0.405 和 PowerShell 7。首次还原依赖需要联网，脚本要求输出目录为空或尚未创建。
 
 ```powershell
-git --version
-git branch --all
-dotnet --list-sdks
-dotnet new list wpf
+git switch --detach windows-v1.12.0
+Set-Location Windows
+dotnet --version
+.\Build-Trial.ps1 -Output (Join-Path $PWD 'artifacts\trial-1.12.0')
 ```
 
-- 建议首个目标为 Windows 11 x64、C#、.NET 10 SDK、WPF 及少量 Win32。先确认有 `10.0.x` SDK 和 `wpf` 模板。只装 Desktop Runtime 无法编译。使用 [微软安装指南](https://learn.microsoft.com/zh-cn/dotnet/core/install/windows) 或 `winget install --id Microsoft.DotNet.SDK.10 -e` 补齐 SDK，重开终端核对。无需先装 Xcode、WSL 或启动项目服务器。
-- 干净的新副本在 `main` 上执行 `git switch -c windows/mvp`。如已有 Windows 分支，先检查其提交和 [接续记录](STATUS.md)，优先继续原分支。切勿重置用户改动。不要把 `v3.9.0` 检出为开发分支，该标签早于这份交接包。
-- [技术说明](PORTING.md) 给出了空目录建项、测试和打包命令。首次还原 NuGet 依赖可能需要联网。应用的核心计时流程应能离线完成。
-
-## 交接范围
-
-这份材料以 [Mac 3.9.0（22）](../docs/releases/v3.9.0.md) 和 [iPhone 3.2.0 源码](../project.yml) 为参照，提炼了产品方案 1.2 中适用于 Windows 的设计。交接起点只有设计、测试样例和已有 Apple 代码。Windows 构建与真机验证状态以 [接续记录](STATUS.md) 为准。
-
-| 顺序 | 交给用户试什么 | 何时进入下一步 |
-| --- | --- | --- |
-| M1 · 桌角专注 | 看见栗子，摸猫或拖动，从托盘计时，收起和恢复，离线保存 | 打字不丢焦点，透明区可点穿，暂停、提前结束和重启不多记时间。本机能解压试用 |
-| M2 · 把工作接回来 | 咖啡与爪印、手动等待、写下检查项、看结果、留下一步 | 拒绝所有 AI 权限也能完成两轮，隐藏桌宠仍可从托盘找回 |
-| M3 · 可选的系统集成 | 逐项验证来源、提醒、问答、多屏跟随和环境感知 | 每项都能说明是否可用、读取什么、如何关闭。缺少证据时保留手动入口 |
-
-开发工具的登录只供本次开发使用。运行中的时景无须读取开发者的账号、本机任务或历史对话。
+要继续开发，请先读 [AGENTS.md](../AGENTS.md)、[当前进度](STATUS.md)和[平台差异](ALIGNMENT.md)。在独立分支修改 Windows 客户端。用隔离桌面和合成数据进行交互测试，复跑步骤见 [验收清单](ACCEPTANCE.md)。
