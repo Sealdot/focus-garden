@@ -22,10 +22,22 @@ internal sealed partial class Garden
     internal bool NewsUnreadable { get; private set; }
     internal Bubble? NewsTip { get; private set; }
     internal Frontier? Feed { get; set; }
+    internal RecentStories Stories { get; }=new();
+    internal ArticleActions Articles { get; set; }=ArticleActions.WindowsDefault;
+
+    internal void ClearStories()
+    {
+        CancelInvite();
+        NewsTip?.Close();
+        NewsTip=null;
+        Stories.Clear();
+        card?.ForgetStories();
+    }
 
     private void StartNews()
     {
         newsTimer.Tick+=async (_,_)=>await CheckNews();
+        LoadTopics();
         LoadNews();
     }
 
@@ -46,7 +58,7 @@ internal sealed partial class Garden
     private void EndNews()
     {
         newsTimer.Stop();
-        CancelInvite();
+        ClearStories();
         Feed?.Dispose();
     }
 
@@ -54,7 +66,7 @@ internal sealed partial class Garden
 
     private void UpdateNewsTimer()
     {
-        bool allow=News.Following && !suspended && !Quitting && !NewsFailed && !NewsUnreadable;
+        bool allow=(News.Following || AllowTopics) && !suspended && !Quitting && !NewsFailed && !NewsUnreadable;
         newsTimer.IsEnabled=automaticTips && allow;
         if (!allow) CancelInvite();
     }
@@ -62,6 +74,7 @@ internal sealed partial class Garden
     internal bool StoreNews(NewsOptions next)
     {
         if (NewsUnreadable) return false;
+        if (News.Following && !next.Following) ClearStories();
         if (News==next && !NewsFailed) return true;
         try { AtomicFile.Write(NewsFile,next); News=next; NewsFailed=false; }
         catch (Exception e) when (FileProblem(e))
@@ -104,7 +117,7 @@ internal sealed partial class Garden
 
     internal async Task CheckNews(Func<NewsWait[]>? sample=null,Func<uint>? idle=null)
     {
-        if (!News.Following || invitation!=null || Quitting) return;
+        if (!News.Following && !AllowTopics || invitation!=null || Quitting) return;
         NewsWait? Eligible(string? required=null)
         {
             long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -112,11 +125,16 @@ internal sealed partial class Garden
             var observed=newsGate.Observe(News,waits,now);
             if (observed!=News && !StoreNews(observed)) return null;
             var target=waits.FirstOrDefault(t=>t.ElapsedMs>=300000 && (required==null || required==t.Digest));
-            if (target==null || Silence(now) || !newsGate.Ready(News,now,idle?.Invoke() ?? PcReadings.IdleMilliseconds(),false,target)
+            if (target==null || Silence(now) || !newsGate.Ready(News,now,idle?.Invoke() ?? PcReadings.IdleMilliseconds(),false,target,AllowTopics)
                 || !canNotify() || automaticTips && !PcReadings.InputDesktop) return null;
             return target;
         }
         if (Eligible() is not {} first) return;
+        if (!News.Following || DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()<newsGate.RetryAt)
+        {
+            InviteTopic();
+            return;
+        }
         using var stop=new CancellationTokenSource();
         invitation=stop;
         try
@@ -125,26 +143,41 @@ internal sealed partial class Garden
             var story=await Feed.Read(DateTimeOffset.UtcNow,stop.Token,News.Seen);
             if (stop.IsCancellationRequested || invitation!=stop || Quitting) return;
             var now=DateTimeOffset.UtcNow;
-            if (story==null) { newsGate.NoResult(now.ToUnixTimeMilliseconds()); return; }
-            if (!story.Recent(now) || Eligible(first.Digest)==null || News.Seen?.Contains(story.Id)==true) return;
-            if (!StoreNews(newsGate.Consume(News,story,now.ToUnixTimeMilliseconds()))) return;
-            void Read(bool explain)
+            if (!News.Following || Eligible(first.Digest)==null) return;
+            if (story==null || !story.Recent(now) || News.Seen?.Contains(story.Id)==true)
             {
-                NewsTip?.Dismiss();
-                if (News.Following && !Quitting) Card.OpenStory(story,explain,tray!=null);
+                newsGate.NoResult(now.ToUnixTimeMilliseconds());
+                InviteTopic();
+                return;
             }
-            var b=new Bubble(()=>Read(false),()=>{}) { Title="时景 · AI news" };
+            if (!StoreNews(newsGate.Consume(News,story,now.ToUnixTimeMilliseconds()))) return;
+            if (!Stories.Offer(story,now)) return;
+            Bubble? current=null;
+            void Read(bool ask)
+            {
+                if (NewsTip!=current || !News.Following || Quitting ||
+                    !Stories.Items.Contains(story) || !Stories.Offer(story,DateTimeOffset.UtcNow,true)) return;
+                current!.Dismiss();
+                if (ask) Card.AskFromInvite(tray!=null);
+                else Card.OpenOriginal(story,fromInvite:true,activate:tray!=null);
+            }
+            var b=current=new Bubble(()=>Read(false),()=>{}) { Title="时景 · AI news" };
             NewsTip?.Close();
             NewsTip=b;
             b.TipOptions.Visibility=Visibility.Visible;
             b.TipOptions.Width=274;
-            b.ExploreTip.Content=L("看一看","Read");
-            b.LaterTip.Content=L("让 Codex 讲讲","Ask Codex");
+            b.ExploreTip.Content=L("读原文","Read original");
+            b.LaterTip.Content=L("问 AI","Ask AI");
             b.HideTip.Content=L("今天安静","Quiet today");
-            b.ExploreTip.Click+=(_,_)=>Read(false);
-            b.LaterTip.Click+=(_,_)=>Read(true);
+            b.ExploreTip.Click+=(_,_)=>{ if (b.IsVisible) Read(false); };
+            b.LaterTip.Click+=(_,_)=>{ if (b.IsVisible) Read(true); };
             b.HideTip.Click+=(_,_)=>QuietToday();
-            b.Say(story.Prompt(Prefs.English)!,Companion.Bounds,18,L("收起邀请","Dismiss invitation"));
+            b.Caption.MaxHeight=76;
+            b.Caption.TextTrimming=TextTrimming.CharacterEllipsis;
+            b.OpenAlert.ToolTip=L("用默认浏览器读原文","Open the original in your default browser");
+            System.Windows.Automation.AutomationProperties.SetHelpText(b.OpenAlert,b.OpenAlert.ToolTip.ToString());
+            b.Say(story.Source+" · "+story.Published.UtcDateTime.ToString("yyyy-MM-dd")+" UTC\n"+story.Title,
+                Companion.Bounds,18,L("收起邀请","Dismiss invitation"));
         }
         catch (OperationCanceledException) { }
         finally { if (invitation==stop) invitation=null; }

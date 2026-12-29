@@ -12,7 +12,7 @@ public partial class Card
     {
         CareLink.Click += (_,_) => Go(Sheet.Care,CareLink);
         HomeCare.Click += (_,_) => Go(Sheet.Care,HomeCare);
-        ClearCare.Click += (_,_) => { garden.Care.Events.Clear(); garden.Refresh(); };
+        ClearCare.Click += (_,_) => { DiscardQuestion(null); garden.Care.Events.Clear(); garden.Refresh(); };
         watch(CareEnabled,() => Center.Change(Center.Book with { ComputerCare=CareEnabled.IsChecked == true }));
         watch(TellOnRecovery,() =>
         {
@@ -39,6 +39,7 @@ public partial class Card
         }
         if (!garden.Care.Running)
         {
+            ClearCareChat();
             CareRecent.Text = "";
             CareWhy.IsExpanded = false;
         }
@@ -49,8 +50,11 @@ public partial class Card
         CareEnabled.Content = L("让栗子照看电脑","Let Chestnut watch over this PC");
         CareIntro.Text = L("看看处理器、物理内存和系统盘空间。电脑持续繁忙时，栗子会先减少动画，等你方便时再提醒。专注计时照常。",
             "Checks CPU, physical memory and system drive space. If pressure persists, Chestnut reduces motion and waits for a quiet moment to tell you. Your timer keeps running.");
-        CarePrivacy.Text = L("读数只留在内存里，关闭即清空。提醒前会检查系统通知状态和输入空闲时间，不读输入内容或应用列表。此功能不联网，也不操作其他任务。",
-            "Readings stay in memory until you turn this off. Tips use Windows notification status and idle time. No keystrokes or app names are read. PC care stays offline and leaves other tasks alone.");
+        CarePrivacy.Text = L("采样离线，不读应用或输入内容。仅确认提问才发送预览正文。关闭或清空记录也清除相关聊天，已发请求无法撤回。",
+            "Sampling stays offline. No app list or keystrokes. Only confirmed questions send the preview. Switching off or clearing history clears the linked chat. Sent requests cannot be recalled.");
+        if (Center.Book.Coordinate)
+            CarePrivacy.Text+=L(" 关闭照看同时关闭协调，取消等待和今日放行，已启动的工作继续。",
+                " Turning off PC care ends coordination, waiting and daily grants. Started work continues.");
         CareReadings.Visibility = ShowIf(garden.Care.Running);
         if (!garden.Care.Running)
         {
@@ -59,6 +63,8 @@ public partial class Card
             return;
         }
         CareHeading.Text = garden.CareStatus();
+        CareAsk.Visibility=ShowIf(Symptom!=PressureReason.None);
+        CareAsk.Content=L("问 Codex · 先看现象摘要","Ask Codex · Review symptom");
         CarePanel.Background = (Brush)FindResource(state.Busy && !state.Settling ? "Blush" : "Leaf");
         CareHint.Text = state.Busy ?
             L("已减少动画，平稳后恢复原设置。","Motion is reduced. Your usual settings return when the load settles.") :

@@ -60,15 +60,19 @@ public sealed record TodoList(Todo[] Items, Guid? Pinned = null)
         };
     }
 
-    public static string[] Preview(string text)
+    public static string[] Preview(string text) => Preview(text,out _);
+
+    public static string[] Preview(string text,out int skipped)
     {
+        skipped=0;
         var result = new List<string>();
         foreach (var raw in text.Split('\n'))
         {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
             var line = Regex.Replace(raw.Trim(),@"^(?:[-*+]|\d+[.)])\s+","");
-            if (line.StartsWith("[x]",StringComparison.OrdinalIgnoreCase)) continue;
+            if (line.StartsWith("[x]",StringComparison.OrdinalIgnoreCase)) { skipped++; continue; }
             if (line.StartsWith("[ ]")) line=line[3..].Trim();
-            if (line.Length is >0 and <=160) result.Add(line);
+            if (line.Length is >0 and <=160) result.Add(line); else skipped++;
         }
         return result.ToArray();
     }

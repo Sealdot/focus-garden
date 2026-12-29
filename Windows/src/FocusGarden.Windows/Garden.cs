@@ -125,6 +125,7 @@ internal sealed partial class Garden : IDisposable
         Gate.Changed += OnGate;
         automaticTips = shell;
         StartNews();
+        meetingTimer.Tick+=(_,_)=>CheckMeeting();
         suggestionTimer.Tick += (_,_) => ConsiderTip();
         lastUnread = Reminders.Book.Unread;
         Reminders.Changed += OnReminders;
@@ -230,7 +231,7 @@ internal sealed partial class Garden : IDisposable
     internal string TrayCaption(Snapshot v)
     {
         int count = Reminders.Book.Unread;
-        return L("时景","Focus Garden") + " · " + Caption(v) +
+        return L("时景","Focus Garden") + (Meeting ? L(" · 会议免扰"," · Meeting") : "") + " · " + Caption(v) +
             (count == 0 ? "" : L($" · {count} 条任务提醒",$" · {count} task alerts")) +
             (Care.State.Busy ? L(" · 已减轻动画"," · Motion reduced") : "") +
             (Gate.Plan.NeedsDecision ? L(" · 有重任务待确认"," · Review a job") : "");
@@ -337,6 +338,7 @@ internal sealed partial class Garden : IDisposable
     private void OnCare()
     {
         if (Quitting) return;
+        if (!Care.Running) card?.ClearCareChat();
         var state = Care.State;
         if (Gate.Plan.Enabled) Gate.Update();
         if (state.Busy) { Suggestion?.Dismiss(); NewsTip?.Dismiss(); }
@@ -391,7 +393,7 @@ internal sealed partial class Garden : IDisposable
     private void Say(string text,int seconds)
     {
         HideReminder();
-        if (!Prefs.Hidden && !Prefs.Through) bubble.Say(text,Companion.Bounds,seconds);
+        if (!Meeting && !Prefs.Hidden && !Prefs.Through) bubble.Say(text,Companion.Bounds,seconds);
     }
 
     internal void Pet()
@@ -428,6 +430,7 @@ internal sealed partial class Garden : IDisposable
     internal void Quit()
     {
         Quitting = true;
+        ClearStories();
         Application.Current.Shutdown();
     }
 
@@ -437,6 +440,7 @@ internal sealed partial class Garden : IDisposable
         animation.Stop();
         timer.Stop();
         suggestionTimer.Stop();
+        meetingTimer.Stop();
         card?.StopNews();
         EndNews();
         Gate.Dispose();

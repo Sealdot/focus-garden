@@ -64,14 +64,23 @@ function Open-GardenRequest {
     $id = Get-GardenDirectoryId
     $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'Data')).TrimEnd('\').ToUpperInvariant()
     $name = 'FocusGarden.Work.1.'+(Get-GardenDigest $root).Substring(0,32)
-    $options = [IO.Pipes.PipeOptions]::Asynchronous
-    if ([Enum]::IsDefined([IO.Pipes.PipeOptions],'CurrentUserOnly')) {
-        $options = $options -bor [IO.Pipes.PipeOptions]::CurrentUserOnly
+    if (![Enum]::IsDefined([IO.Pipes.PipeOptions],'CurrentUserOnly')) {
+        throw 'Use PowerShell 7 with CurrentUserOnly support.'
     }
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    try {
+        if ($null -eq $identity.User -or $identity.User -ne $identity.Owner) {
+            throw 'Token owner differs from user. Start both Focus Garden and PowerShell 7 normally as the same user, without elevation. No job queued.'
+        }
+    } finally { $identity.Dispose() }
+    $options = [IO.Pipes.PipeOptions]::Asynchronous -bor [IO.Pipes.PipeOptions]::CurrentUserOnly
     $pipe = [IO.Pipes.NamedPipeClientStream]::new('.',$name,[IO.Pipes.PipeDirection]::InOut,$options,
         [Security.Principal.TokenImpersonationLevel]::Identification)
     try {
-        $pipe.Connect(1500)
+        try { $pipe.Connect(1500) }
+        catch [UnauthorizedAccessException] {
+            throw 'Pipe access denied. Use the same standard Windows user for Focus Garden and PowerShell 7. Do not run as administrator. No job queued.'
+        }
         $ticket = [pscustomobject]@{ Pipe=$pipe; DirectoryId=$id; Id=''; WindowMs=0; Clock=[Diagnostics.Stopwatch]::new() }
         $reply = Invoke-GardenExchange $ticket "FG1|$Project|$Tool|$Operation|$Platform|$Configuration|$id|$TimeoutSeconds"
         if (!$reply.StartsWith('queued|')) { throw 'Queue unavailable.' }

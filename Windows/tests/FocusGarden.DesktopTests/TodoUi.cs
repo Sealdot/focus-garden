@@ -75,6 +75,11 @@ internal static partial class Isolated
         Click(c.PasteTodo); c.PlainList.Text="- [x] skip\n- [ ] Review figures\n2. Publish";
         Click(c.PreviewList);
         Check(c.Candidates.Children.Count==2,"preview skips checked rows");
+        Check(c.ListCounts.IsVisible && c.ListCounts.Text.Contains("2") && c.ListCounts.Text.Contains("1"),"preview states available and skipped counts");
+        Capture(c,"list-counts");
+        c.PlainList.Text+="\n";
+        Check(!c.ListCounts.IsVisible && c.Candidates.Children.Count==0,"edits hide stale counts");
+        Click(c.PreviewList);
         Click(ActionButton(c.Candidates,"Line0"));
         c.TodoTitle.Text="Review all figures";
         Click(c.UseText);
@@ -124,6 +129,7 @@ internal static partial class Isolated
         demo.Seconds+=30;
         g.Refresh();
         Check(c.WaitingClock.IsVisible && g.Engine.View().Remaining==1470,"manual wait coexists with focus");
+        Check(c.BoundTurns.Children.OfType<TextBlock>().Any(t=>t.Text.Contains("未设提醒")),"waiting alone never promises a task alert");
         Capture(c,"wait-zh");
         Click(c.WaitTodo);
         Check(c.TodoTitle.Text==c.WaitNote.Text,"preview only the selected check");
@@ -156,7 +162,7 @@ internal static partial class Isolated
         Check(g.Engine.Data.History.Single().Recorded==30 && !File.ReadAllText(Path.Combine(data,"focus.json")).Contains("本地问题"),
             "wait time never credited separately and no draft persisted");
         Click(c.More); Click(c.ReminderLink); Click(c.MuteAlerts);
-        Check(g.Muted,"temporary mute");
+        Check(g.Muted && c.MuteHelp.Text.Contains("queue continue"),"temporary mute explains monitoring and queue");
         c.Dismiss();
         center.Change(center.Book.Enable(TaskSource.Script,true));
         var id=new RoundId(TaskSource.Script,Guid.NewGuid(),Guid.NewGuid());

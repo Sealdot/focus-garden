@@ -40,12 +40,14 @@ public partial class Card
         SaveTask.Click += (_,_) => RememberTask();
         ResumeTodo.Click += (_,_) => { if (ResumeItem() is { } todo) Fill(todo.Title,todo.Id); };
         NewTodo.Click += (_,_) => EditTodo(NewTodo);
-        PasteTodo.Click += (_,_) => { PlainList.Clear(); Candidates.Children.Clear(); Go(Sheet.Paste,PasteTodo); };
-        PlainList.TextChanged += (_,_) => Candidates.Children.Clear();
+        PasteTodo.Click += (_,_) => { ListCounts.Visibility=Visibility.Collapsed; PlainList.Clear(); Candidates.Children.Clear(); Go(Sheet.Paste,PasteTodo); };
+        PlainList.TextChanged += (_,_) => { Candidates.Children.Clear(); ListCounts.Visibility=Visibility.Collapsed; };
         PreviewList.Click += (_,_) =>
         {
             Candidates.Children.Clear();
-            var lines = TodoList.Preview(PlainList.Text);
+            var lines = TodoList.Preview(PlainList.Text,out int skipped);
+            ListCounts.Visibility=Visibility.Visible;
+            ListCounts.Text=L($"可选 {lines.Length} 条 · 跳过 {skipped} 条（空行不计）",$"{lines.Length} available · {skipped} skipped (blank lines excluded)");
             if (lines.Length==0) Candidates.Children.Add(Detail(L("没有可用的行。","No eligible lines.")));
             foreach (var text in lines)
             {
@@ -107,6 +109,12 @@ public partial class Card
         ResumeTodo.Visibility = ShowIf(TaskName.Text.Length==0 && CanFill && ResumeItem()!=null);
         ResumeTodo.ToolTip = resume?.Title;
         LinkedTodo.Visibility = ShowIf(selected!=null);
+        LinkProject.Content=Local.Linked(selected?.Id) switch
+        {
+            { Reminder.Length:>0 } => L("上次的项目提醒还适用吗？  ›","Review your project reminder  ›"),
+            {} => L("查看关联项目  ›","View linked project  ›"),
+            null => L("关联项目提醒…","Link a project reminder…")
+        };
         LinkedNext.Text = selected?.Next is { Length:>0 } next ? L("下一步 · ","Next · ")+next :
             L("已关联待办。改动标题会解除关联。","Linked to a to-do. Editing this title unlinks it.");
         KeepTitle.Content = L("标题也写入专注记录","Include title in focus history");

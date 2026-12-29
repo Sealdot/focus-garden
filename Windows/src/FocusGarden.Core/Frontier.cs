@@ -141,9 +141,8 @@ public sealed class Frontier : IDisposable
         });
         foreach (var item in XDocument.Load(reader).Descendants("item").Take(200))
         {
-            string link=item.Element("link")?.Value.Trim() ?? "";
-            if (link.Length>320 || !link.StartsWith("https://"+feed.Host+"/blog/",StringComparison.Ordinal) ||
-                !Regex.IsMatch(link,@"\Ahttps://[a-z.]+/blog/[\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_-]+)*/?\z") ||
+            string link=item.Element("link")?.Value ?? "";
+            if (Originals.Address(link,false)?.Host!=feed.Host ||
                 !DateTimeOffset.TryParse(item.Element("pubDate")?.Value,CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeUniversal,out var date)) continue;
             string title=Clean(item.Element("title")?.Value,200);

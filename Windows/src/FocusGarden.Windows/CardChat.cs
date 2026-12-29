@@ -19,7 +19,7 @@ public partial class Card
     private CancellationTokenSource? sending;
     internal Func<string,string?,CancellationToken,Task<ChatReply>> Ask { get; set; }=CodexChat.Send;
     private bool HasChat => conversation.Turns.Count>0 || conversation.Article!=null || DraftText.Text.Length>0 || preview!=null;
-    internal bool BusyForNews => HasChat || WaitNote.Text.Length>0 || reading!=null;
+    internal bool BusyForNews => HasChat || WaitNote.Text.Length>0 || reading!=null || HasLocalDraft;
     internal NewsWait? ManualWait => waitingId is Guid id ?
         new(NewsOptions.Digest("manual/"+id.ToString("N")),Math.Max(0,PcReadings.Now-waitingSince)) : null;
 
@@ -37,10 +37,33 @@ public partial class Card
             if (Page==Sheet.Draft) ShowChat();
         };
         PreviewChat.Click += (_,_)=>Review();
-        ReviewText.TextChanged += (_,_)=>ShowBudget();
+        ReviewText.TextChanged += (_,_)=>{ CopyStatus.Text=""; ShowBudget(); };
+        UseExample.Click+=(_,_) =>
+        {
+            if (conversation.Article is not {} article || DraftText.Text.Length!=0 || preview!=null) return;
+            DraftText.Text=Example(article);
+            DraftText.Focus();
+            DraftText.CaretIndex=DraftText.Text.Length;
+        };
+        DropEdit.Click+=(_,_) =>
+        {
+            savedEdit=null;
+            ShowChat();
+            DraftText.Focus();
+        };
+        CopyPreview.Click+=(_,_) =>
+        {
+            if (Page!=Sheet.Draft || preview==null) return;
+            CopyStatus.Text=garden.Articles.CopyMessage(ReviewText.Text) ?
+                L("已复制当前正文。","Current text copied.") : L("无法复制，请稍后重试。","Copy failed. Try again.");
+            CopyStatus.Visibility=Visibility.Visible;
+        };
         SendChat.Click += async (_,_)=>await SendQuestion();
         ReviseChat.Click += (_,_)=>LeaveReview();
     }
+
+    private string Example(Story article) => article.Prompt(garden.Prefs.English)+" "+
+        L("请解释原理，区分文章主张和背景知识。","Explain why. Separate the author’s claims from background.");
 
     private void Review()
     {
@@ -84,6 +107,8 @@ public partial class Card
     private void ClearChat(Story? next=null)
     {
         StopChat();
+        chatTopic=null;
+        careQuestion=false;
         preview=savedEdit=identity=null;
         error=ChatError.None;
         conversation.Reset(next);
@@ -143,6 +168,8 @@ public partial class Card
             (valid ? "" : L(" · 请填写或缩短内容"," · Enter or shorten text"));
         ByteCount.Foreground=(Brush)FindResource(valid ? "Muted" : "Clay");
         SendChat.IsEnabled=valid && sending==null;
+        CopyPreview.IsEnabled=ReviewText.Text.Length>0;
+        CopyStatus.Visibility=ShowIf(CopyStatus.Text.Length>0);
     }
 
     private string ChatProblem() => error switch
@@ -171,14 +198,27 @@ public partial class Card
         ConversationPage.Visibility=ShowIf(!reviewing);
         ReviewPage.Visibility=ShowIf(reviewing);
         DraftHelp.Text=reviewing ?
-            L("下方是将发送的全部正文，可直接编辑。确认后使用本机 Codex 的 ChatGPT 订阅额度。无工具，不接入项目。公开资料可能有误。",
-              "Edit the full message below. Sending uses the ChatGPT subscription in Codex. No tools or project access. Sources may be wrong.") :
-            L("只在本次运行保留最近四轮。追问最多附两轮节选。发送前可查看和编辑，不带任务或纸条。",
-              "Four turns in memory. Review up to two earlier excerpts before sending. No tasks or notes included.");
+            L("下方是要发送的全部正文，可直接编辑。确认后使用本机 Codex 的 ChatGPT 订阅额度。无工具，不接入项目。",
+              "Edit the full message below. Sending uses the ChatGPT subscription in Codex. No tools or project access.")+
+            (conversation.Article==null ? "" : L(" 资料可能有误。只发送编辑框中的文字。"," Sources may be wrong. Only the text in the box will be sent.")) :
+            L("只在本次运行保留最近四轮。追问最多附两轮节选。请在发送前核对和编辑内容。",
+              "Four turns in memory. Review and edit your message and up to two earlier excerpts before sending.");
         ChatSource.Visibility=ShowIf(conversation.Article!=null);
+        UseExample.Visibility=Visibility.Collapsed;
         if (conversation.Article is {} article)
-            ChatSource.Text=article.Source+" · "+article.Published.UtcDateTime.ToString("yyyy-MM-dd")+" UTC\n"+article.Title;
+        {
+            ChatSource.Text=Byline(article)+" · "+(article.Excerpt.Length>0 ? L("有节选","Excerpt available") : L("无节选","No excerpt"))+"\n"+article.Title;
+            if (reviewing) ChatSource.Text=L("原始资料 · ","Original source · ")+ChatSource.Text;
+            UseExample.Visibility=ShowIf(!hasAnswer && DraftText.Text.Length==0);
+            ExampleText.Text=L("填入示例 · ","Use example · ")+article.Prompt(garden.Prefs.English);
+            Label(UseExample,ExampleText.Text);
+        }
         else ChatSource.Text="";
+        DraftText.IsReadOnly=savedEdit!=null;
+        SavedHint.Visibility=DropEdit.Visibility=ShowIf(savedEdit!=null);
+        SavedHint.Text=L("已保留改过的发送正文。可继续修改正文，或放弃修改再编辑原问题。","Your edited message is saved. Continue editing it, or discard the edits to change your original question.");
+        DropEdit.Content=L("放弃正文修改，编辑原问题","Discard edits and edit question");
+        CopyPreview.Content=L("复制正文","Copy message");
         Reading.Visibility=ShowIf(hasAnswer);
         Label(Reading,L("问答记录","Conversation"));
         if (chatEnglish!=garden.Prefs.English)
@@ -207,14 +247,14 @@ public partial class Card
         QuestionLabel.Text=hasAnswer ? L("继续追问","Follow up") : L("写下问题","Ask a question");
         Label(DraftText,QuestionLabel.Text);
         Label(ReviewText,L("将发给 Codex 的内容","Message to Codex"));
-        PreviewChat.Content=L("查看内容","Review message");
+        PreviewChat.Content=savedEdit!=null ? L("继续编辑发送正文","Continue editing message") : L("查看内容","Review message");
         PreviewChat.IsEnabled=!string.IsNullOrWhiteSpace(DraftText.Text);
         SelectDraft.Content=L("全选问题","Select question");
         ClearDraft.Content=L("清空聊天和草稿","Clear chat and draft");
         ChatNews.Content=L("看看 AI 前沿","AI news");
         ReviewText.IsReadOnly=active;
         SendChat.Content=active ? L("等待 Codex…","Waiting for Codex…") : L("确认发送给 Codex","Send to Codex");
-        ReviseChat.Content=active ? L("停止等待","Stop waiting") : L("返回问题","Back to question");
+        ReviseChat.Content=active ? L("停止等待","Stop waiting") : L("返回并保留","Back & keep");
         ChatStatus.Visibility=ShowIf(error!=ChatError.None || active);
         ChatStatus.Text=active ? L("收起会停止等待。已发出的请求无法撤回。","Closing stops the wait. Sent requests cannot be recalled.") :
             error==ChatError.None ? "" : ChatProblem()+L(" 草稿保留，不会自动重发。"," Draft kept. No automatic retry.");

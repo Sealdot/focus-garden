@@ -129,7 +129,7 @@ public partial class Card
 
     private string Why(WorkHold hold) => hold switch
     {
-        WorkHold.Approval => L("等你确认是否排队","Waiting for your decision"),
+        WorkHold.Approval => L("等待放行 · 请核对请求","Awaiting approval · review the request"),
         WorkHold.Reserved => L("电脑已为你预留","Time reserved for you"),
         WorkHold.Memory => L("内存吃紧，等待恢复","Waiting for memory to recover"),
         WorkHold.Cpu => L("处理器繁忙，等待回落","Waiting for CPU load to ease"),
@@ -143,6 +143,9 @@ public partial class Card
         _ => L("等待原工具复核启动条件","Waiting for the tool’s final check")
     };
 
+    private static bool WaitingForRecovery(WorkHold hold) =>
+        hold is WorkHold.Memory or WorkHold.Cpu or WorkHold.Disk or WorkHold.Settling;
+
     private string Phase(WorkRequest job) => job.Phase switch
     {
         WorkPhase.Issued => L("时段已交出，等待启动回执","Slot handed off · waiting for start receipt"),
@@ -153,6 +156,7 @@ public partial class Card
         WorkPhase.Returned => L("已取消等待，未启动","Returned without starting"),
         WorkPhase.Lost => L("已失联，请回原工具核实，勿重复提交","Contact lost. Check the tool before resubmitting."),
         WorkPhase.Checked => L("已人工核实，不会重新提交","Checked manually · no retry"),
+        _ when WaitingForRecovery(Plan.Hold(job)) => L("已放行 · 等待电脑恢复，尚未启动","Approved · waiting for PC recovery · not started"),
         _ when job.Once => L("本次已放行，尚未启动","Approved once · not started"),
         _ when Plan.Allowed(job) => L("今天同类已放行，尚未启动","Approved today · not started"),
         _ => L("待确认，尚未启动","Needs approval · not started")
@@ -190,9 +194,12 @@ public partial class Card
     {
         ShowTips();
         GateLink.Content = L("安排重任务","Work queue")+(Plan.Enabled ? L(" · 已开启"," · On") : "")+"  ›";
-        HomeGate.Visibility = ShowIf(Page==Sheet.Home && (Plan.NeedsDecision || Plan.Jobs.Any(x=>x.Uncertain)));
-        HomeGate.Content = Plan.NeedsDecision ? L("重任务等待确认  ›","Review a waiting job  ›") :
-            L("重任务失联，去核实  ›","Check a disconnected job  ›");
+        bool check=Plan.Jobs.Any(x=>x.Uncertain);
+        bool recovery=Plan.Jobs.Any(x=>x.Waiting && WaitingForRecovery(Plan.Hold(x)));
+        HomeGate.Visibility = ShowIf(Page==Sheet.Home && (Plan.NeedsDecision || check || recovery));
+        HomeGate.Content = check ? L("重任务失联，去核实  ›","Check a disconnected job  ›") :
+            Plan.NeedsDecision ? L("重任务等待放行  ›","Job awaiting approval  ›") :
+            L("已放行 · 等待电脑恢复  ›","Approved · waiting for recovery  ›");
         GatePage.Visibility = ShowIf(Page==Sheet.Gate);
         GrantPage.Visibility = ShowIf(Page==Sheet.Grant);
         if (Page==Sheet.Grant && reviewing != null) ShowReview(reviewing);
@@ -203,8 +210,8 @@ public partial class Card
         GateEnabled.IsEnabled = Center.Book.ComputerCare && !Center.Unreadable;
         GoCare.Visibility = ShowIf(!Center.Book.ComputerCare);
         GoCare.Content = L("先去开启照看电脑","Set up PC care first");
-        GateIntro.Text = L("只接收明确接入的本机请求。原工具负责启动和回报。关闭协调会取消等待，不会中断已启动的工作。接入方法见包内 WORK-GATE.md。",
-            "Only connected local tools can request a slot. They start and report their own work. Turning this off cancels waiting, leaving started jobs alone. See WORK-GATE.md.");
+        GateIntro.Text = L("同一普通用户启动时景和接入工具，请勿以管理员身份运行。原工具负责启动和回报。关闭协调会取消等待和今日放行，已启动的工作继续。接入方法见包内 WORK-GATE.md。",
+            "Run both apps as the same standard user, without elevation. Only the original tool can start a job and report back. Turning off cancels waiting and daily grants. Started work continues. See WORK-GATE.md.");
         GateHealth.Visibility = ShowIf(Host.Unavailable);
         GateHealth.Text = L("本机入口不可用，请关闭后重开协调。","Local connection unavailable. Turn coordination off, then on.");
         bool unresolved = Plan.Jobs.Any(j => j.Uncertain);

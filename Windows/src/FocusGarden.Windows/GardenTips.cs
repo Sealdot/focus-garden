@@ -31,7 +31,7 @@ internal sealed partial class Garden
     }
 
     private long mutedUntil;
-    internal bool Muted
+    internal bool AlertsPaused
     {
         get
         {
@@ -42,7 +42,8 @@ internal sealed partial class Garden
 
     internal void ToggleQuiet()
     {
-        mutedUntil=Muted ? 0 : PcReadings.Now+30*60_000;
+        mutedUntil=AlertsPaused ? 0 : PcReadings.Now+30*60_000;
+        CancelInvite();
         HideReminder();
         Refresh();
     }

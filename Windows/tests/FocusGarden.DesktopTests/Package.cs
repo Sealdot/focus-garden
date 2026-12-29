@@ -141,10 +141,11 @@ internal static partial class Isolated
         ValuePattern Field(nint card,string id) =>
             (ValuePattern)FindControl(card,id).GetCurrentPattern(ValuePattern.Pattern);
         var version = FileVersionInfo.GetVersionInfo(oldExe);
-        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7 or 8 or 9;
-        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart is 7 or 8 or 9;
-        bool legacyTips = version.FileMajorPart==1 && version.FileMinorPart is 8 or 9;
-        bool legacyTodos = version.FileMajorPart==1 && version.FileMinorPart==9;
+        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7 or 8 or 9 or 10 or 11;
+        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart is 7 or 8 or 9 or 10 or 11;
+        bool legacyTips = version.FileMajorPart==1 && version.FileMinorPart is 8 or 9 or 10 or 11;
+        bool legacyTodos = version.FileMajorPart==1 && version.FileMinorPart is 9 or 10 or 11;
+        bool legacyTopics=version.FileMajorPart==1 && version.FileMinorPart==11;
         using (var old = Spawn(desktop,oldExe,"",oldPath))
         {
             try
@@ -161,11 +162,21 @@ internal static partial class Isolated
                     Press(card,"Back");
                 }
                 if (hasHub) { Press(card,"Back"); Press(card,"Back"); }
+                if (legacyTopics)
+                {
+                    Press(card,"More"); Press(card,"WaitLink"); Press(card,"TopicLink");
+                    Field(card,"TopicName").SetValue("Orchard");
+                    Press(card,"AddProject");
+                    Field(card,"MemoryText").SetValue("Check export");
+                    Press(card,"SaveMemory"); Press(card,"Back"); Press(card,"LocalInvite");
+                    Until(()=>Topics.Load(Path.Combine(source,"topics.json")).Invites,"1.11 local invite saved");
+                    Press(card,"Back"); Press(card,"Back"); Press(card,"Back");
+                }
                 Field(card,"TaskName").SetValue("整理插画");
                 if (legacyTodos)
                 {
                     Press(card,"SaveTask");
-                    Check(new TodoStore(source).List.Items.Single().Title=="整理插画","1.9 to-do created in the previous ZIP");
+                    Until(()=>new TodoStore(source).List.Items.SingleOrDefault()?.Title=="整理插画","to-do created in the previous ZIP");
                     Field(card,"TaskName").SetValue("整理插画");
                 }
                 Press(card,"Start");
@@ -198,6 +209,7 @@ internal static partial class Isolated
         string reminderFile = Path.Combine(target,"reminders.json");
         if (legacyAlerts) File.Copy(Path.Combine(source,"reminders.json"),reminderFile);
         if (legacyTodos) File.Copy(Path.Combine(source,"todos.json"),Path.Combine(target,"todos.json"));
+        if (legacyTopics) File.Copy(Path.Combine(source,"topics.json"),Path.Combine(target,"topics.json"));
         using var current = Spawn(desktop,newExe,"",newPath);
         try
         {
@@ -207,10 +219,32 @@ internal static partial class Isolated
             var alerts = ReminderBook.Load(reminderFile);
             Check(alerts.Every == legacyAlerts && !alerts.Quota && !alerts.Codex && !alerts.Script && alerts.ComputerCare==legacyCare &&
                 !alerts.Coordinate && alerts.Suggestions.Enabled==legacyTips && File.Exists(Path.Combine(target,"todos.json"))==legacyTodos &&
-                !File.Exists(Path.Combine(target,"frontier.json")) &&
+                !File.Exists(Path.Combine(target,"frontier.json")) && File.Exists(Path.Combine(target,"topics.json"))==legacyTopics &&
                 !Directory.Exists(Path.Combine(target,"TaskSignals")),"legacy choices restored without new sources");
             if (legacyTodos) Check(new TodoStore(target).List.Items.Single().Id==new TodoStore(source).List.Items.Single().Id,
-                "1.9 to-do identity preserved");
+                "to-do identity preserved");
+            if (version.FileMinorPart is 10 or 11)
+            {
+                Press(card,"More"); Press(card,"MeetingLink");
+                Check(FindControl(card,"MeetingHeading").Current.Name.Contains("How long"),"meeting off on upgrade");
+                Press(card,"Back"); Press(card,"WaitLink"); Press(card,"TopicLink");
+                if (legacyTopics)
+                {
+                    var previous=Topics.Load(Path.Combine(source,"topics.json")).Items.Single();
+                    Check(FindControl(card,"LocalInvite").Current.Name.Contains("Turn off") &&
+                        Topics.Load(Path.Combine(target,"topics.json")).Items.Single().Id==previous.Id,
+                        "1.11 explicit local consent and project identity retained");
+                    Press(card,"Topic"+previous.Id.ToString("N"));
+                    Check(FindControl(card,"RecallText").Current.Name=="Check export","1.11 project reminder retained");
+                    Press(card,"Back");
+                }
+                else Check(!FindControl(card,"LocalInvite").Current.IsEnabled && !File.Exists(Path.Combine(target,"topics.json")),
+                    "upgrade has no personal data and no invitation consent");
+                Press(card,"Back"); Press(card,"NewsLink");
+                Check(FindControl(card,"ReadNews").Current.Name.Contains("Read once") &&
+                    !File.Exists(Path.Combine(target,"frontier.json")),"upgrade opens news offline without consent or fetching");
+                Press(card,"Back"); Press(card,"Back"); Press(card,"Back");
+            }
             if (legacyAlerts)
             {
                 Press(card,"More"); Press(card,"ReminderLink"); Press(card,"Sources");

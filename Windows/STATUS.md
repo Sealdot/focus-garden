@@ -1,21 +1,128 @@
 # Windows 接续记录
 
-## Windows 1.10.0 x64 · 2026-12-29
+## Windows 1.12.0 x64 本地试用 · 2026-12-29
 
-[下载与版本说明](https://github.com/Sealdot/focus-garden/releases/tag/windows-v1.10.0) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.10.0/SHA256SUMS.txt) · [Windows 源码](https://github.com/Sealdot/focus-garden/commit/de1611ce47d83d00079692eb9ac425df0fa13975)
+本地独立分支 `windows/read-originals`，直接基线为 1.11.0 `5a5a6655c6e7fede28a2035c4ab651076fa00a1a`。1.10.0 与 1.11.0 分支、包和交接件保留。按协调方提供的 Mac 3.16 本地开发方向实现，未操作 Mac 任务。只改 Windows 目录，不推送或发布。入口见[试用说明](TRIAL.txt)，其余缺口见[对照表](ALIGNMENT.md)。
 
-[GitHub Windows 构建](https://github.com/Sealdot/focus-garden/actions/runs/52458482647)使用下方验收版本的源码。公开 ZIP 与原机 ZIP 的压缩元数据可以不同。两者的 272 个文件使用相同的相对路径，每个文件内容的 SHA-256 一致。
+**下一项可执行工作**　在获准的独立测试机验证系统默认浏览器、没有 HTTPS 处理程序、复制权限、多屏和休眠恢复。此轮实际打开和剪贴板只用记录请求的替身。未在真实浏览器、个人账号或真实网络问答中测试。线上列表兼容性、站点跳转与用户是否阅读均未验证。
 
-| 下载校验 | SHA-256 |
+### 原文、近期推荐与提问
+
+- 从「更多 → 陪我等 AI → 看看 AI 前沿」进入。单次查看与关注独立。只有点桌宠邀请的标题、读原文按钮或文章卡的读原文，才交给 Windows 默认 HTTPS 处理程序。失败可重试、主动复制或展开地址。应用不查询浏览器历史或判断阅读进度。
+- 按原始字符串再按解析结果校验。只接受 `huggingface.co/papers/YYMM.编号`、`huggingface.co/blog/文章`、`huggingface.co/blog/作者/文章` 和 `developer.nvidia.cn/blog/文章` 的 HTTPS 形式。标题与节选仅作文字资料。明确拒绝其他主机、用户信息、显式端口、查询、片段、反斜杠、点路径、百分号转义、命令符和附加参数。路径按白名单限制，一些有效但超出格式的原文也会被过滤。生产程序仅交出一个校验后的地址，不带命令行参数。
+- 首页回到同一篇小卡，错过的邀请可从近期推荐找回。最近 8 篇按地址去重，仅本次运行，UTC 发布时间不超过 14 天。清空不重置冷却、批次或去重摘要。取消关注清空推荐并停止邀请，独立草稿保留。原有公开列表缓存最多 4 小时，关注的链接摘要仍由 `frontier.json` 单独管理。
+- 「问 AI」进入编辑，可自己写或点选示例。预览标出原始标题、来源、日期、有无节选。正文可改、复制、返回保留或放弃修改。换篇阅读不覆盖输入，另起对话前确认。只有亲自确认发送才进入原有 Codex 订阅、额度与隔离检查。阅读和邀请不会调用模型。
+- 暂停气泡保留已开启的监测与排队。停用前说明影响，停用任务来源后保留待确认和验收项，状态标为上次记录。首页区分等待放行与已批准但等待电脑恢复。陪等未关联时说明未设提醒。清单预览列出可选与跳过条数，空行不计。
+
+### 构建与原件
+
+Windows 11 x64 26300，PowerShell 7.6.9，.NET SDK 10.0.405，win-x64 自包含 .NET 与 Windows Desktop 10.0.16。共享 `Local\SealdotWindowsBuild_1229` 互斥，核对内存、磁盘与在途进程后低优先级串行执行。主程序和测试器构建均 0 警告、0 错误，单测 226/226 通过，无跳过。仅使用私有桌面、空白资料、合成轮次与离线源。用同包两个 DLL 做程序内测试，和独立解压副本的界面测试分开。未签名。
+
+目录 `GARDEN-WIN-SYNC-1229/work112` 保存 `driver-build.log`、`final-build.log`、`final/tests/core.trx`、`final-audit.log` 和 `final-files.tsv`。归档与解压副本逐项核对 272 个文件，不含 Data、日志、测试器和调试符号。清单格式沿用 1.11。交付目录 `review112` 保留独立 ZIP、干净解压副本、截图、累计 bundle、校验文件和复核入口。
+
+| 对象 | SHA-256 |
 | --- | --- |
-| [GitHub Windows 1.10.0 ZIP](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.10.0/FocusGarden-Windows-1.10.0-win-x64.zip) | `9211762c96a088ac9d502e2c2288341742eb565a22effb086157d2d9295dd2e3` |
-| 272 个文件的总清单 | `05fff3ff3e106a3551933dd9f2c21bc55b5c4e28ae60ddeaf4d9ab8b89a00638` |
+| FocusGarden-Windows-1.12.0-win-x64.zip（70,619,422 字节） | `e1ac94c0209dbe7abfb4a4ed49faf782dd14e7a617e95263d23a4bf59926315f` |
+| final-files.tsv | `2079c41126635da1205d9482b4bc4271c2bbb8f18c44331ac6d5434a00631a5c` |
+| FocusGarden.Windows.exe | `34216e61db0d1946bd977e12fc0e9d5609574c8e510649a9441abe676da81ef0` |
+| FocusGarden.Core.dll | `e6554739924de8de01767a31f75d0782cc2e579e3b442f124babfe2186671f21` |
+| FocusGarden.Windows.dll | `f43db337934890f5f3f7f9f182e4e47ab517354387e9990ac2dcf274b4abf099` |
 
-**本机协调兼容性**　[首次验证](https://github.com/Sealdot/focus-garden/actions/runs/52458131971)中，托管运行器默认身份在连接命名管道时未通过同一用户检查。复测日志显示运行器默认令牌的 Owner 与 User 不同。使用相同程序和普通用户在临时 Windows 环境独立复测通过。不要关闭同一用户限制。请在同一普通用户下使用应用和接入模块。若遇连接失败，请先在原工具确认任务状态。随包示例的目录需要替换为本次实际解压目录。
+开发期 `probe3/wait/wait.log` 保留一次失败。测试器切换英文后仍匹配中文静音说明。修正语言匹配后复跑通过。退出清空检查移到消息循环结束后，避免在关闭期间丢失断言。早期探测均不计入最终统计。
 
-### 原机开发与验证
+**29 组桌面与本地协议检查，694 条 PASS**。每组首条为私有桌面验证，合计 29 条，其他 665 条。每条是断言或等待条件的成功记录，与单测分开统计。原始日志路径和逐组 SHA-256 见 `work112/checks.csv`，原件在 `work112/checks/<模式>/<模式>.log` 或 `work112/checks/from-<版本>/upgrade/upgrade.log`。
 
-`windows/wait-reading` 基于保留的 `windows/todo-wait` 提交 `03c6040b457e74f2b5ca26d387d8e839b3b8cb02`。仅 Windows 目录。按 [babeaf2 的等待页说明](https://github.com/Sealdot/focus-garden/blob/babeaf2ece06d4d8ee3b0437bb8036066176954b/docs/mac-ai-wait.md)、WaitingGuide.swift、WaitingCard.swift、WaitingIdeas.swift、FrontierNews.swift 和 CodexStatusReader.swift 对照。开发时未改动用户的工具设置。详细入口见[试用说明](TRIAL.txt)，未覆盖范围见[差距表](ALIGNMENT.md)。
+| 类别 | 模式与通过记录 |
+| --- | --- |
+| 打开原文和前沿 | originals 19、news 46 |
+| 私人话题和会议 | topics 34、meeting 13、local-invite 13、topics-package 20 |
+| 阅读与等待 | chat-protocol 37、chat 22、chat-package 16、todos 20、wait 22 |
+| 协调、推荐和照看 | adapter 4、gate 32、tips 12、care 35、gate-package 15、care-package 18 |
+| 提醒与界面 | issues 13、sync 37、reminders 33、ui 41、recovery 4、codex 7 |
+| 其他原包界面 | todo-package 16、typing 10、alert-package 42、package 65 |
+| 旧版直升 1.12.0 | 1.11.0 25、1.10.0 23 |
+
+测试器单独存放。8 组原包界面测试分别使用独立解压目录，核对未发送正文跨收起恢复、待办、私人项目与偏好、协调管道、照看开关、未读保护、输入焦点以及完整一分钟的计时与恢复。两条升级均保留原有轮次、精确有效时间、语言、手记、待办编号、照看和推荐偏好。1.11 的项目编号、别名下的提醒与自选邀请保留，1.10 直升没有创建私人资料。两者都不自动关注前沿。
+
+另用旧包的 Core DLL 分别生成已关注和未关注两份离线偏好，验证本次 DLL 读取后保留静默、上次邀请、链接和批次摘要，1.11 的轮换序号也保留。没有凭旧摘要还原卡片标题。四个组合单列，见 `work112/verify-subscription-format.ps1` 和 `work112/subscription-format/from-<版本>/offline.log`。桌面测试记录为 1920 × 1080、可用 1920 × 1032、96 DPI。另存 40 张离屏截图，其中故意包含混有指令的虚构标题，未执行其内容。
+
+复现 1.12 的新增检查时，每组使用不同的空白目录。`$driver` 指向桌面测试器，原包测试与前版升级均从 ZIP 另外全新解压。开链接与复制都使用测试器中的替身。
+
+~~~powershell
+dotnet $driver originals "$lab\originals"
+dotnet $driver news "$lab\news"
+dotnet $driver upgrade "$lab\from-1.11.0\upgrade" $old111Exe $newAExe
+dotnet $driver upgrade "$lab\from-1.10.0\upgrade" $old110Exe $newBExe
+~~~
+
+累计 bundle 以已发布的 1.10.0 `de1611ce47d83d00079692eb9ac425df0fa13975` 为唯一前置，共两个只改 Windows 的提交。在仅有该基线历史的临时裸仓中检查 `git bundle verify`、本地导入、`git fsck --full`、提交号、Windows 目录树和 `git diff --check`。原件见 `work112/bundle-<短提交号>.log`。
+
+## Windows 1.11.0 x64 本地试用 · 2026-12-29
+
+`windows/private-topics` 从 1.10.0 的 `windows/wait-reading` 提交 `de1611ce47d83d00079692eb9ac425df0fa13975` 独立接续，只改 Windows。对照 [Mac 3.15.0](https://github.com/Sealdot/focus-garden/releases/tag/v3.15.0) 和 [babeaf2 源码](https://github.com/Sealdot/focus-garden/commit/babeaf2ece06d4d8ee3b0437bb8036066176954b)，重点看 ComputerCare、WaitingIdeas、WaitingGuide、PetEnvironment、LocalActivity 和 DevinAllowance。见[差距表](ALIGNMENT.md)和[试用说明](TRIAL.txt)。本次仅做本地候选。1.10.0 冻结包、累计 bundle 和分支保留，发行由 Mac 端负责。
+
+**下一步**　在独立测试机的普通用户会话复核真实锁屏、显示器休眠、会议计时跨睡眠、系统免打扰和多屏缩放。若有专用测试账号及授权，才复查真实订阅、额度和公开前沿源。Devin 暂缺获准的本机接口，未读取会话库、解析用量界面或接入真实账号。
+
+### 从三个入口试用
+
+- **更多 → 照看电脑**　持续压力出现后，点「问 Codex · 先看现象摘要」。只列现象，恢复后可用最近一次的单个类别。不附数值、任务、应用、路径或整段记录。用户可编辑、取消、明确确认发送，沿用 1.10 的订阅、额度与临时无工具会话检查。旧草稿先确认取舍。清空记录或关闭照看也清除相应聊天。无法撤回已发请求。
+- **更多 → 陪我等 AI → 聊点自己的**　兴趣、项目别名各最多 12 条，名称最多 30 个 UTF-16 代码单元。每个项目可留一条 160 单元以内的提醒。首页选中待办后手动关联，同一资料库最多 512 个待办编号。重新选中时可核对上次提醒。手动从纸条填入还需另存，反向复制只填空白纸条。逐项删除清除对应关联和聊天，已另存的副本保留。明文存入本机 `Data/topics.json`，原子替换，不轮存备份。保存失败时显示重试，退出后旧文件可能仍在。
+- **等候邀请**　练习在本机轮换。可以优先、暂停、恢复或删除。邀请独立默认关闭，不授权联网、任务来源、通知或聊天。与前沿共享等待批次、半小时冷却和今天安静。两者都开时前沿优先。只开自选邀请不会拉取前沿。气泡不写私人内容。通用项目练习不附别名或提醒，只有单独点选才会把提醒放进可编辑预览。
+- **更多 → 会议免扰**　手动设置 30、60、120 分钟，可在首页提前结束。与暂停提醒独立，静默所有时景气泡，保留未读、待确认与排队，专注继续。到期或退出解除。不申请日历或麦克风权限，不改 Windows 设置。
+
+### 重任务管道兼容性
+
+服务端管道所有者为 User，拒绝远程并保留原用户访问限制。[.NET 10.0.16 客户端](https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.IO.Pipes/src/System/IO/Pipes/NamedPipeClientStream.Windows.cs#L187-L199) 在 CurrentUserOnly 下比对令牌 Owner。当 Owner 是组时，即使双方 User 相同也可能拒绝连接。1.11 在卡片、[接入指南](WORK-GATE.md)、模块和测试诊断补充同一普通用户启动提示。模块缺少 CurrentUserOnly 或令牌不匹配时在排队前停止。示例目录与版本无关。
+
+协调方反馈的 1.10.0 CI 记录中，运行 52458131971 出现管道拒绝。运行 52458482647 确认默认令牌 Owner 不等于 User，换普通用户后同一构建 gate 的 28 条检查通过，272 个文件匹配。本机仅确认当前进程 Owner 等于 User，使用真实管道和模块，没有构造提权会话、修改系统策略或在托管运行器复测 1.11。
+
+### 构建和交接
+
+Windows 11 x64 26300，PowerShell 7.6.9，.NET SDK 10.0.405，win-x64 自包含运行时 10.0.16。使用 `Local\SealdotWindowsBuild_1229` 互斥，复查已有进程和资源，低优先级串行构建。主程序、测试器均 0 警告、0 错误。未打开可见界面，不用个人数据，未触发外部工作或模型。英文和中文卡片均已做离屏检查。
+
+`GARDEN-WIN-SYNC-1229/review111` 存 ZIP、校验文件、干净解压目录、离屏截图和以 `de1611ce` 为唯一前置的增量 bundle。原件在 `work111`。包内共 272 个文件，逐项核对归档与解压副本，不含 Data、测试器、符号或日志。清单 `final-files.tsv` 按相对路径排序，以斜线分隔目录。每行路径、制表符、小写 SHA-256，UTF-8 无 BOM，以 LF 分行，结尾无换行。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| FocusGarden-Windows-1.11.0-win-x64.zip（70,612,815 字节） | `9d70de6cbd823082a0739f2886adc613f905508d16cbae8a84147c0f139fe011` |
+| final-files.tsv | `ed3d71774719d24f3e585375234957a7b3f76d923081553660c0b1c7bd357443` |
+| FocusGarden.Windows.exe | `dcccf77b2f84127aca1fadb6e68d5d396bb0cf22f0e5e589f6e0eb451588b678` |
+| FocusGarden.Core.dll | `17a1194d8acf668032b3bb5c8887e2e3ca8ddd33973e343677867bb0c3ed2af1` |
+| FocusGarden.Windows.dll | `ef0e7af6fcbc6040507a6a5a4ad6a31d4ca6943e39ab2f02e90245a95bc03ac3` |
+| GardenGate.psm1 | `da7d4ed0cbf50c8d4cd5a45db59761f6424a6a431f1c5a86d651f5f4329c846d` |
+
+`final-build.log`、`final-audit.log` 和 `final/tests/core.trx` 记录本次正式构建与单测。187/187 通过，无跳过。开发时修正了同名的 WPF 控件和一条比较两个独立空实例的测试断言。桌面测试器使用本次 ZIP 对应的两个应用 DLL。空白环境验证商店版 Codex 建立隔离会话，未提交模型轮次。问答与用量用替身，前沿为离线源，压力和会议到期为合成样本与可控时钟。
+
+**31 组桌面与本地协议检查，692 条 PASS**。每组首条为私有桌面验证，合计 31 条，其他 661 条。每条是断言或等待条件的成功记录，与单测分开统计。原始日志路径和逐组 SHA-256 见 `work111/checks.csv`，原件在 `work111/checks/<模式>/<模式>.log` 或 `work111/checks/from-<版本>/upgrade/upgrade.log`。
+
+| 类别 | 模式与通过记录 |
+| --- | --- |
+| 私人话题和会议 | topics 34、meeting 13、local-invite 13、topics-package 20 |
+| 阅读与等待 | chat-protocol 37、chat 22、news 25、chat-package 16、todos 18、wait 21 |
+| 协调、推荐和照看 | adapter 4、gate 28、tips 12、care 35、gate-package 15、care-package 18 |
+| 提醒与界面 | issues 13、sync 37、reminders 33、ui 41、recovery 4、codex 7 |
+| 其他原包界面 | todo-package 16、typing 10、alert-package 42、package 65 |
+| 旧版直升 1.11.0 | 1.10.0 22、1.9.0 20、1.8.0 18、1.7.0 17、1.6.0 16 |
+
+原包实测新装默认不采样，开启后可取得整机物理内存、系统卷和真实间隔的 CPU 读数。重启还原开关，停用后正常退出。计时原包完成一条有效时长 60 秒的记录，重新打开没有重复。五个旧包分别创建独立合成资料，直升后核对语言、手记、暂停轮次与有效时长、提醒和已有开关。1.9 和 1.10 保留待办编号，1.10 另核对新入口未擅自授权。33 张截图在 `review111/screenshots`。
+
+另用 1.10 原包的 Core DLL 在独立加载环境中各写一份关注与未关注的 `frontier.json`，再用 1.11 的 DLL 读取。静默与冷却时间、已读与批次摘要保留，新引入的轮换序号为零。未授权本机邀请，未生成话题文件。原件见 `work111/subscription-format/offline.log`，复查脚本为 `work111/verify-subscription-format.ps1`。这两份离线样本单列，不计入上述 PASS。
+
+为每一组准备不同的空白目录。`$driver` 指向桌面测试器，原包测试与前版升级均从 ZIP 另外全新解压。以下新增模式沿用后文同样的私有桌面要求。
+
+~~~powershell
+dotnet $driver topics "$lab\topics"
+dotnet $driver meeting "$lab\meeting"
+dotnet $driver local-invite "$lab\local-invite"
+dotnet $driver topics-package "$lab\topics-package" $freshExe
+dotnet $driver upgrade "$lab\from-1.10.0\upgrade" $oldFreshExe $newFreshExe
+~~~
+
+`work111/old-hashes.csv` 记录五个旧包的复核结果。1.10.0 的 ZIP、272 文件清单、Windows 目录树、分支、150781 字节累计 bundle 均与冻结记录相符。1.11 增量验包在仅有 1.10.0 历史的临时裸仓中执行，参见 `work111/bundle-<短提交号>.log`。
+
+## Windows 1.10.0 x64 本地候选 · 2026-12-29
+
+`windows/wait-reading` 基于保留的 `windows/todo-wait` 提交 `03c6040b457e74f2b5ca26d387d8e839b3b8cb02`。仅 Windows 目录。按 [babeaf2 的等待页说明](https://github.com/Sealdot/focus-garden/blob/babeaf2ece06d4d8ee3b0437bb8036066176954b/docs/mac-ai-wait.md)、WaitingGuide.swift、WaitingCard.swift、WaitingIdeas.swift、FrontierNews.swift 和 CodexStatusReader.swift 对照。未推送、发布或改动用户的工具设置。详细入口见[试用说明](TRIAL.txt)，未覆盖范围见[差距表](ALIGNMENT.md)。
 
 **下一步**　在独立 Windows 测试环境复核系统免打扰、锁屏、屏幕休眠、多屏和读屏操作。后续若获准联网验证，优先复核三个公开源的可用性，以及商店版 Codex 在专用测试订阅上的授权与额度回执。此次不使用真实订阅，不调用模型。私人兴趣、项目记忆、照看摘要问答、Devin 接入及 Mac 平台专用功能未补齐。
 
@@ -27,13 +134,13 @@
 - **AI 前沿**　单次浏览和关注分离。只取三个固定公开列表，拒绝跳转和 Cookie，标题和资料只作不可信文本。按标题选 14 天内的技术内容，UTC 日期，列表在内存复用 4 小时，自动失败后至少等 15 分钟。只有用户确认才会发出带公开资料的提问。关注状态、静默与上次邀请时间、等待批次摘要、最近 80 条链接摘要保存在 `Data/frontier.json`。撤回立即停用，清空当前摘要。原子保存的备份可能保留旧值。
 - **邀请**　手动等待优先，接入轮次要求最近一次来源检查不足 45 秒、可用且进行中、状态更新不足一小时。满 5 分钟且空闲 30 至 150 秒，重叠等待批次一次，至少间隔半小时，短暂空批容忍 25 秒。读取前后复查同一等待和安静条件。今天安静到本地午夜，可提前恢复。专注、通知静音、桌宠隐藏或穿透、卡片、待确认、最近 90 秒消息、繁忙、系统不便通知等优先。Windows 用输入桌面和通知状态做保守判断，未接入独立会议识别。只用离线源验证，未访问真实新闻列表。
 
-### 原机试用包和原件
+### 试用包和原件
 
 Windows 11 x64 26300，.NET SDK 10.0.405。命名互斥 `Local\SealdotWindowsBuild_1229`，低优先级、单节点构建，检查其他进程后错峰。只用永不切到前台的私有桌面、合成轮次和独立解压目录。未使用真实用户资料、授权配置、账号或额度。主程序和测试器构建均 0 警告、0 错误。目录 `GARDEN-WIN-SYNC-1229/review110` 存放 ZIP、校验文件、干净解压副本、离屏截图和前置提交为 `18028ce` 的累计 bundle。测试原件保存在 `work110`。
 
 | 对象 | SHA-256 |
 | --- | --- |
-| 原机验收 ZIP（70,595,378 字节） | `72e196ceb90d8abcc62b3df5c34b276573589819d0dc7ce211ca4b4366d94db1` |
+| FocusGarden-Windows-1.10.0-win-x64.zip（70,595,378 字节） | `72e196ceb90d8abcc62b3df5c34b276573589819d0dc7ce211ca4b4366d94db1` |
 | final-files.tsv | `05fff3ff3e106a3551933dd9f2c21bc55b5c4e28ae60ddeaf4d9ab8b89a00638` |
 | FocusGarden.Windows.exe | `4b55f133d437d1c8258f049ab82dd79a1a5c522aef1569b1eb42998d358f1d7b` |
 | FocusGarden.Core.dll | `ad9a1b2efe48aa81372322234b4a492f7da5e00e29bc18659fb307b266160225` |
@@ -122,7 +229,7 @@ dotnet $driver upgrade "$lab\from-1.8.0\upgrade" $oldFreshExe $newFreshExe
 
 ## Windows 1.8.0 x64 本地候选 · 2026-12-29
 
-从干净的 `windows/computer-care`（`c741b78`）建立独立分支 `windows/work-gate`，只改 Windows。保留 1.7 原包与分支。按 [Mac 3.15.0](https://github.com/Sealdot/focus-garden/releases/tag/v3.15.0) 和 [3.15.1 源码](https://github.com/Sealdot/focus-garden/commit/babeaf2ece06d4d8ee3b0437bb8036066176954b) 实现 [功能对照表](ALIGNMENT.md) 中的首批项目。当时的公开版为 1.6.0。未改真实配置或助手权限，未上传、打标签或发布。
+从干净的 `windows/computer-care`（`c741b78`）建立独立分支 `windows/work-gate`，只改 Windows。保留 1.7 原包与分支。按 [Mac 3.15.0](https://github.com/Sealdot/focus-garden/releases/tag/v3.15.0) 和 [3.15.1 源码](https://github.com/Sealdot/focus-garden/commit/babeaf2ece06d4d8ee3b0437bb8036066176954b) 实现 [功能对照表](ALIGNMENT.md) 中的首批项目。远端 Windows 仍为 1.6.0。未改真实配置或助手权限，未上传、打标签或发布。
 
 **下一步**　优先推进本地待办、跨轮续做、独立陪等和核对项转存。保留项目锁和原工具执行边界。真实跨主机/账户、长期压力、系统休眠和生产端接入需单独的受控环境。
 
@@ -210,20 +317,17 @@ Windows 11 26H2 x64，单屏 1920 × 1080，96 DPI。.NET SDK 10.0.405，Runtime
 
 ## 1.6 历史验收
 
-**Windows 1.6.0 x64 · 2026-12-27**　[下载与版本说明](https://github.com/Sealdot/focus-garden/releases/tag/windows-v1.6.0) · [下载包 SHA-256](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.6.0/SHA256SUMS.txt)
+**Windows 1.6.0 x64 · 2026-12-27**　从 `windows/mvp` 的 1.5.0 提交 `7d5cfb7` 建立 `windows/alert-sync`。只改 `Windows/`。参考 [Mac 3.14.1](https://github.com/Sealdot/focus-garden/blob/v3.14.1/docs/releases/v3.14.1.md) 的已读语义，未合并主线。跨端发布由主线协调。
 
-**下一步**　在专用环境验证实体输入、读屏、Explorer 真实托盘、系统缩放、多屏和睡眠。如需验证真实额度，另行取得测试账号授权。不要使用个人资料作为样本。
+**当时待验**　在专用环境验证实体输入、读屏、Explorer 真实托盘、系统缩放、多屏和睡眠。如需验证真实额度，另行取得测试账号授权。不要使用个人资料作为样本。
 
-## 试用与复核
+### 试用与复核
 
 [试用指南](TRIAL.txt) 说明启停、升级和本机脚本接入。完整解压到可写目录，启动 `FocusGarden-Windows-1.6.0/FocusGarden.Windows.exe`。不需要安装 .NET，程序未签名。
 
-[Windows 实现](https://github.com/Sealdot/focus-garden/commit/18028ce04ffbcb517851813bcc73b4bd951e08ca) 从 1.5.0 的 `7d5cfb7` 接续。[独立的 Windows 构建](https://github.com/Sealdot/focus-garden/actions/runs/52086215003) 使用相同源码，通过 96 项单元测试、隔离桌面提醒与计时测试，并从 1.5.0 公开包验证升级。压缩时间等信息会影响 ZIP 的校验值。解压后 270 个文件的路径和内容均一致。
-
 | 对象 | SHA-256 |
 | --- | --- |
-| GitHub 下载包 FocusGarden-Windows-1.6.0-win-x64.zip | `6ddbd9c77653f56fa648e6124db9f2885d01b7943edfd4b133ef4f5881646630` |
-| 原机验收 ZIP（70,501,056 字节） | `df70225e05977bc6a9839219adeda970959ebd735432eb90abb7817e6d074ad0` |
+| FocusGarden-Windows-1.6.0-win-x64.zip（70,501,056 字节） | `df70225e05977bc6a9839219adeda970959ebd735432eb90abb7817e6d074ad0` |
 | 270 个文件的总清单 | `ff098606e69e1b4a9e8bd83739c86b0cfee0477556c3cd0415c65d83be4659e3` |
 | FocusGarden.Windows.exe | `04dfbf10a287eb1745931994e970fc4017071d1e28137d4fa19bd6e197d48921` |
 | FocusGarden.Core.dll | `41b8ef9ef690a2c18d896427b6a76deff5f257acf4c24e5e5be26ba5826c83a6` |
@@ -232,7 +336,7 @@ Windows 11 26H2 x64，单屏 1920 × 1080，96 DPI。.NET SDK 10.0.405，Runtime
 
 忽略 ZIP 中的目录。对每个文件取去除顶层文件夹后的原大小写相对路径，分隔符为 `/`，再接一个 TAB 和未压缩内容的 SHA-256 小写十六进制。整行按 StringComparer.Ordinal 排序，用 LF 拼接，无结尾换行，对 UTF-8 无 BOM 字节取 SHA-256。解压内容逐项匹配发布目录。
 
-## 提醒和已读
+### 提醒和已读
 
 - 首页专注区下最多展示一条额度提示和一条任务。额度与任务共享未读数、气泡和详情入口。待确认最优先，其次是失败与中断。专注到点仍优先显示。关闭气泡不打开浮卡。
 - 普通提醒点 × 或打开详情就读掉这一条，详情保留到离开。任务用来源、会话、轮次、状态和事件时间匹配。额度在首次提醒时分配事件编号，低值变动只更新数字。旧详情不能影响同一任务的新事件或新额度周期。
@@ -241,7 +345,7 @@ Windows 11 26H2 x64，单屏 1920 × 1080，96 DPI。.NET SDK 10.0.405，Runtime
 - 默认重要模式保留最近 30 轮，按来源和会话折叠。普通成功、定时和自动化不改变未读、气泡、栗子或托盘。选择「完成时提醒」或留下验收项仅对本轮生效。切回重要模式不重放。
 - 三个来源各自默认关闭，选中并保存成功后才开始查询。沿用 `Data/reminders.json`，异常时保留原件，写失败可重试。明文存储轮次编号、状态、用户检查项、已读标记及可选的额度快照，自动备份可能保留上一版。专注数据和桌面偏好独立。
 
-## 支持范围
+### 支持范围
 
 **Codex 额度**　只解析本机 Windows 商店版 Codex。用户单独启用后立即查一次，以后约每 5 分钟查询。独立后台进程通过标准输入输出握手，唯一业务请求为 [account/rateLimits/read](https://developers.openai.com/codex/app-server/)，跳过重置积分详情。由 Codex 使用它自己的登录和网络。时景不请求账户身份、凭据、消息或标题，不调用模型，不发起登录。只解析主、次额度窗口的已用整数百分比、周期分钟和预计重置 Unix 秒。禁用即取消轮询，丢弃迟到响应并清除当前额度状态，不改变任务来源。
 
@@ -251,7 +355,7 @@ Windows 11 26H2 x64，单屏 1920 × 1080，96 DPI。.NET SDK 10.0.405，Runtime
 
 **本机脚本**　仅枚举 `Data/TaskSignals` 下的状态文件名。支持进行中、待确认、完成、失败、中断。不读文件内容，不运行脚本，不安装钩子，不改原工具配置。脚本主动报信的格式见试用指南。
 
-## 本机实测
+### 本机实测
 
 Windows 11 x64，单屏 1920 × 1080，96 DPI。.NET SDK 10.0.405，.NET 与 Windows Desktop Runtime 10.0.16。测试器使用未切到前台的独立 Win32 桌面、定向消息、UI Automation 和隔离合成数据。额度测试只使用合成响应和读取替身，未访问真实账户或个人任务。
 
@@ -272,35 +376,33 @@ Windows 11 x64，单屏 1920 × 1080，96 DPI。.NET SDK 10.0.405，.NET 与 Win
 
 本机 `review` 目录保留原 ZIP、同名校验文件和隔离截图。重点检查 `low-zh.png`、`reset-zh.png`、`quota-detail-zh.png`、`routine-zh.png` 及 `mixed-en.png`。未读为零时的首页和计时页中文截图与 1.5 对应截图 SHA-256 相同。
 
-**未实测**　真实账户额度及限额服务、个人会话、真实 Codex 故障和中断、实体键鼠、输入法、读屏、Explorer 与 Win+B、虚拟桌面、多屏与物理 DPI 切换、实际睡眠锁屏及系统重启、开启来源后的长期负载、其他用户的桌面环境和签名发行。额度请求是否成功还取决于安装渠道、上游版本、登录和网络。未运行 Mac 工程。
+**未实测**　真实账户额度及限额服务、个人会话、真实 Codex 故障和中断、实体键鼠、输入法、读屏、Explorer 与 Win+B、虚拟桌面、多屏与物理 DPI 切换、实际睡眠锁屏及系统重启、开启来源后的长期负载、其他机器和签名发行。额度请求是否成功还取决于安装渠道、上游版本、登录和网络。未运行 Mac 工程。
 
-## 复跑命令
+## 1.7 复跑命令
 
-复核发布包时，使用 .NET SDK 10.0.405 并保留 LF 换行。可以用 `git -c core.autocrlf=false clone --branch windows-v1.6.0 https://github.com/Sealdot/focus-garden.git` 新建副本。检查 `dotnet --version`，确认实际使用的 SDK。
-
-进入 `Windows/`。每轮使用新的隔离目录，避开用户正在使用的客户端。以下命令使用已安装的兼容 Codex 和临时合成轮次。额度仅在 `sync` 中用内存响应测试。不要为自动化测试启用个人账号。
+准备 .NET 10 SDK，进入 `Windows/`。每轮使用新的隔离目录，避开用户正在使用的客户端。以下命令使用已安装的兼容 Codex 和临时合成轮次。额度仅在 `sync` 中用内存响应测试。不要为自动化测试启用个人账号。
 
 ```powershell
 $ErrorActionPreference = "Stop"
 $run = Join-Path (Get-Location) ("artifacts\verify-" + [Guid]::NewGuid().ToString("N"))
-$pkg = "FocusGarden-Windows-1.6.0"
+$pkg = "FocusGarden-Windows-1.7.0"
 # 含 dotnet build、dotnet test tests/FocusGarden.Tests -c Release 和 win-x64 自包含发布
 .\Build-Trial.ps1 -Output $run
 $zip = "$run\$pkg-win-x64.zip"
 if ((Get-FileHash -LiteralPath $zip).Hash -ne ((Get-Content "$zip.sha256") -split ' ')[0]) {
     throw "ZIP checksum mismatch"
 }
-dotnet build tests/FocusGarden.DesktopTests -c Release -m:1 -o "$run\driver"
+dotnet build tests/FocusGarden.DesktopTests -c Release -m:1 -p:UseSharedCompilation=false -o "$run\driver"
 if ($LASTEXITCODE) { throw "Driver build failed" }
 $driver = "$run\driver\FocusGarden.DesktopTests.dll"
 foreach ($lib in "FocusGarden.Core.dll","FocusGarden.Windows.dll") {
     Copy-Item -LiteralPath "$run\$pkg\$lib" -Destination "$run\driver"
 }
-foreach ($test in "sync","reminders","ui","recovery","codex","resources") {
+foreach ($test in "care","issues","sync","reminders","ui","recovery","codex","care-load") {
     dotnet $driver $test "$run\$test"
     if ($LASTEXITCODE) { throw "$test failed" }
 }
-foreach ($test in "alert-package","typing","package") {
+foreach ($test in "care-package","typing","alert-package","package") {
     $target = "$run\中文 试用 $test"
     Expand-Archive -LiteralPath $zip -DestinationPath $target
     dotnet $driver $test "$run\$test" "$target\$pkg\FocusGarden.Windows.exe"

@@ -107,8 +107,8 @@ public partial class Card
             SourceResult.Text=Center.CheckedAt is DateTime time ?
                 L("手动检查结束 · ","Check finished · ")+time.ToString("HH:mm:ss") :
                 L("只复查已开启的任务来源和查询失败的额度。","Rechecks selected task sources and retries failed limit queries only.");
-            SourcePolicy.Text = L("只检查你选中的来源。选择会保留，关闭后停止检查。不会替你确认或运行任务。",
-                "Only selected sources are checked. Choices are saved. No task is run or approved for you.");
+            SourcePolicy.Text = L("关闭任务来源会停止检查，普通未读移入记录，待确认和验收项保留。不会终止或批准原任务。",
+                "Disabling a task source stops checks and archives ordinary alerts. Pending decisions and reviews stay. No job is stopped or approved.");
             CodexEnabled.Content = L("本机 Codex","Local Codex");
             CodexHint.Text = L("在后台启动本机 Codex 查询近期轮次的编号、时间和状态。时景不请求消息、标题或密钥。此接口不提供待确认信号。",
                 "Starts local Codex in the background for recent turn IDs, times and status. No messages, titles or keys requested. Approval signals are unavailable.");
@@ -170,7 +170,7 @@ public partial class Card
         OpenList.Children.Clear();
         foreach (var row in book.Open)
         {
-            var button = Tile(row,PhaseName(row.Signal.Phase),row.Requested ? L("已选提醒","Watching") : L("本轮设置","This turn"));
+            var button = Tile(row,PhaseName(row.Signal.Phase),row.Requested ? L("已选提醒","Watching") : L("未设本轮提醒","No turn alert"));
             button.Click += (_,_) =>
             {
                 selectedRound = row.Signal.Id;

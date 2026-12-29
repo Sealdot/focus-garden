@@ -39,6 +39,7 @@
           <Button x:Name="RetryPreferences" Style="{StaticResource RetryAction}"/>
         </StackPanel>
         <StackPanel x:Name="Home">
+          <Button x:Name="MeetingStatus" Style="{StaticResource Sub}" Visibility="Collapsed" Margin="0,0,0,10"/>
           <StackPanel x:Name="Idle">
             <Grid>
               <TextBox x:Name="TaskName" MaxLength="160"/>
@@ -49,6 +50,7 @@
             <Button x:Name="ResumeTodo" Style="{StaticResource Small}" HorizontalAlignment="Right" Visibility="Collapsed"/>
             <StackPanel x:Name="LinkedTodo" Visibility="Collapsed" Margin="0,6,0,0">
               <TextBlock x:Name="LinkedNext" Style="{StaticResource SmallText}"/>
+              <Button x:Name="LinkProject" Style="{StaticResource Small}" HorizontalAlignment="Left"/>
               <CheckBox x:Name="KeepTitle" Margin="1,5,0,0"/>
             </StackPanel>
             <DockPanel Margin="0,10,0,0">
@@ -108,6 +110,7 @@
           <Button x:Name="RecoverPet" Style="{StaticResource Small}" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="Collapsed"/>
           <TextBlock x:Name="ListWarning" Style="{StaticResource SmallText}" Foreground="{StaticResource Clay}" Visibility="Collapsed"/>
           <Button x:Name="WaitReturn" Style="{StaticResource Small}" Visibility="Collapsed"/>
+          <Button x:Name="ContinueStory" Style="{StaticResource Sub}" Visibility="Collapsed" Margin="0,5,0,0"/>
           <Button x:Name="ContinueChat" Style="{StaticResource Sub}" Visibility="Collapsed" Margin="0,5,0,0"/>
           <Separator Margin="0,16,0,9"/>
           <DockPanel>
@@ -134,6 +137,7 @@
           <Button x:Name="Records" Tag="M 10,1 A9,9 0 1 0 10.01,1 M 10,5 L10,10 14,12" Style="{StaticResource Row}"/>
           <Button x:Name="WaitLink" Tag="M 4,2 H18 M4,20 H18 M6,2 V6 L16,16 V20 M16,2 V6 L6,16 V20" Style="{StaticResource Row}"/>
           <Button x:Name="ReminderLink" Tag="M 3,16 L5,13 V8 A6,6 0 0 1 17,8 V13 L19,16 Z M9,19 Q11,22 13,19 M11,0 V2" Style="{StaticResource Row}"/>
+          <Button x:Name="MeetingLink" Tag="M 19,15 A9,9 0 1 1 8,3 A9,9 0 0 0 19,15 Z" Style="{StaticResource Row}"/>
           <Button x:Name="CareLink" Tag="M 1,11 H6 L9,3 L13,19 L16,11 H21" Style="{StaticResource Row}"/>
           <Button x:Name="Desktop" Tag="M 1,2 H21 V16 H1 Z M 11,16 V20 M 6,20 H16" Style="{StaticResource Row}"/>
           <Button x:Name="Settings" Tag="M 1,5 H5 M 11,5 H21 M 1,16 H12 M 18,16 H21 M8,2 A3,3 0 1 0 8.01,2 M15,13 A3,3 0 1 0 15.01,13" Style="{StaticResource Row}"/>
@@ -162,6 +166,21 @@
           <TextBlock x:Name="ReminderWarning" Foreground="{StaticResource Clay}" TextWrapping="Wrap"
                      AutomationProperties.LiveSetting="Polite" Margin="0,0,0,6"/>
           <Button x:Name="RetryReminders" Style="{StaticResource Sub}" Margin="0,0,0,10"/>
+        </StackPanel>
+        <StackPanel x:Name="MeetingPage" Visibility="Collapsed">
+          <Border Background="{StaticResource Leaf}" CornerRadius="12" Padding="13,12">
+            <StackPanel>
+              <TextBlock x:Name="MeetingHeading" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold"/>
+              <TextBlock x:Name="MeetingHelp" Style="{StaticResource SmallText}" Margin="0,5,0,0"/>
+            </StackPanel>
+          </Border>
+          <Button x:Name="EndMeeting" Style="{StaticResource Main}" Margin="0,10,0,0"/>
+          <UniformGrid Columns="3" Margin="0,10,0,5">
+            <Button x:Name="Meet30" Style="{StaticResource Sub}" Padding="3,7" Margin="0,0,3,0"/>
+            <Button x:Name="Meet60" Style="{StaticResource Sub}" Padding="3,7" Margin="3,0"/>
+            <Button x:Name="Meet120" Style="{StaticResource Sub}" Padding="3,7" Margin="3,0,0,0"/>
+          </UniformGrid>
+          <TextBlock x:Name="MeetingPrivacy" Style="{StaticResource SmallText}" Margin="0,6,0,0"/>
         </StackPanel>
         <StackPanel x:Name="CarePage" Visibility="Collapsed">
           <CheckBox x:Name="CareEnabled" Margin="1,3,0,8" FontWeight="SemiBold"/>
@@ -195,6 +214,7 @@
             <Expander x:Name="CareWhy" Margin="0,9,0,0">
               <TextBlock x:Name="CareReason" Style="{StaticResource SmallText}" Margin="1,6,0,0"/>
             </Expander>
+            <Button x:Name="CareAsk" Style="{StaticResource Sub}" Margin="0,10,0,0"/>
             <StackPanel x:Name="CareLog" Margin="0,9,0,0">
               <TextBlock x:Name="CareRecent" Style="{StaticResource SmallText}"/>
               <Button x:Name="ClearCare" Style="{StaticResource Small}" HorizontalAlignment="Left"/>
@@ -235,6 +255,7 @@
               <TextBlock x:Name="ModeTitle" FontWeight="SemiBold" FontSize="15"/>
               <TextBlock x:Name="ModeHint" Style="{StaticResource SmallText}" Margin="0,4,0,0"/>
               <CheckBox x:Name="EveryRound" Margin="0,11,0,1"/>
+              <TextBlock x:Name="MuteHelp" Style="{StaticResource SmallText}" Margin="0,5,0,0"/>
               <Button x:Name="MuteAlerts" Style="{StaticResource Small}" HorizontalAlignment="Left" Margin="0,5,0,0"/>
             </StackPanel>
           </Border>
@@ -294,6 +315,7 @@
           <TextBlock x:Name="PasteHelp" Style="{StaticResource SmallText}" Margin="0,0,0,8"/>
           <TextBox x:Name="PlainList" MaxLength="4096" AcceptsReturn="True" TextWrapping="Wrap" Height="108" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
           <Button x:Name="PreviewList" Style="{StaticResource Sub}" Margin="0,10,0,6"/>
+          <TextBlock x:Name="ListCounts" Style="{StaticResource SmallText}" Margin="0,2,0,6" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
           <StackPanel x:Name="Candidates"/>
         </StackPanel>
         <StackPanel x:Name="WaitPage" Visibility="Collapsed">
@@ -317,36 +339,109 @@
           <Separator Margin="0,12,0,12"/>
           <Button x:Name="DraftLink" Style="{StaticResource Sub}"/>
           <Button x:Name="NewsLink" Style="{StaticResource Sub}" Margin="0,7,0,0"/>
+          <Button x:Name="TopicLink" Style="{StaticResource Sub}" Margin="0,7,0,0"/>
+        </StackPanel>
+        <StackPanel x:Name="TopicsPage" Visibility="Collapsed">
+          <TextBlock x:Name="LocalHelp" Style="{StaticResource SmallText}" Margin="0,0,0,9"/>
+          <Button x:Name="LocalInvite" Style="{StaticResource Sub}"/>
+          <Button x:Name="LocalQuiet" Style="{StaticResource Small}"/>
+          <TextBlock x:Name="TopicLabel" FontWeight="SemiBold" Margin="1,10,0,5"/>
+          <TextBox x:Name="TopicName" MaxLength="30" IsUndoEnabled="False"/>
+          <UniformGrid Columns="2" Margin="0,7,0,0">
+            <Button x:Name="AddInterest" Style="{StaticResource Sub}" Margin="0,0,3,0"/>
+            <Button x:Name="AddProject" Style="{StaticResource Sub}" Margin="3,0,0,0"/>
+          </UniformGrid>
+          <TextBlock x:Name="NameProblem" Style="{StaticResource SmallText}" Foreground="{StaticResource Clay}" Margin="1,5,1,0" AutomationProperties.LiveSetting="Polite"/>
+          <StackPanel x:Name="TopicList" Margin="0,7,0,0"/>
+        </StackPanel>
+        <StackPanel x:Name="TopicPage" Visibility="Collapsed">
+          <TextBlock x:Name="TopicHeading" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"/>
+          <StackPanel x:Name="ProjectOptions">
+            <TextBlock x:Name="ProjectContext" Style="{StaticResource SmallText}" Margin="0,6,0,2"/>
+            <Button x:Name="AssignTodo" Style="{StaticResource Sub}" Margin="0,5,0,0"/>
+            <Border x:Name="Recall" Background="{StaticResource Leaf}" Padding="11" CornerRadius="11" Margin="0,9,0,0">
+              <StackPanel>
+                <TextBlock x:Name="RecallLabel" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="RecallText" TextWrapping="Wrap" Margin="0,5,0,4"/>
+                <Button x:Name="UseCheck" Style="{StaticResource Main}" FontSize="14" Margin="0,3,0,5"/>
+                <Button x:Name="AskReminder" Style="{StaticResource Sub}"/>
+                <Button x:Name="ForgetReminder" Style="{StaticResource Small}"/>
+              </StackPanel>
+            </Border>
+            <Expander x:Name="MemoryEditor" Margin="0,9,0,0">
+              <StackPanel Margin="0,5,0,0">
+                <TextBox x:Name="MemoryText" TextWrapping="Wrap" Height="54" MaxLength="160" IsUndoEnabled="False" VerticalScrollBarVisibility="Auto"/>
+                <Button x:Name="UseNote" Style="{StaticResource Small}"/>
+                <Button x:Name="SaveMemory" Style="{StaticResource Sub}" Margin="0,6,0,0"/>
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+          <Border Background="{StaticResource Field}" Padding="12" CornerRadius="12" Margin="0,10,0,0">
+            <StackPanel>
+              <TextBlock x:Name="Exercise" FontSize="15" TextWrapping="Wrap" LineHeight="22"/>
+              <Button x:Name="NextExercise" Style="{StaticResource Small}"/>
+              <Button x:Name="AskTopic" Style="{StaticResource Sub}"/>
+            </StackPanel>
+          </Border>
+          <TextBlock x:Name="TopicPrivacy" Style="{StaticResource SmallText}" Margin="0,8,0,0"/>
+          <UniformGrid Columns="2">
+            <Button x:Name="MoreTopic" Style="{StaticResource Small}"/>
+            <Button x:Name="PauseTopic" Style="{StaticResource Small}"/>
+          </UniformGrid>
+          <Button x:Name="ForgetTopic" Style="{StaticResource Small}" Foreground="{StaticResource Clay}"/>
+          <Button x:Name="AllTopics" Style="{StaticResource Small}"/>
+        </StackPanel>
+        <StackPanel x:Name="TopicFault" Visibility="Collapsed">
+          <TextBlock x:Name="TopicWarning" Style="{StaticResource SmallText}" Foreground="{StaticResource Clay}" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+          <Button x:Name="RetryTopics" Style="{StaticResource Sub}"/>
+        </StackPanel>
+        <StackPanel x:Name="SwitchQuestion" Visibility="Collapsed" Margin="0,8,0,0">
+          <TextBlock x:Name="ReplaceHelp" TextWrapping="Wrap"/>
+          <Button x:Name="KeepQuestion" Style="{StaticResource Sub}" Margin="0,6,0,0"/>
+          <Button x:Name="ReplaceQuestion" Style="{StaticResource Small}"/>
         </StackPanel>
         <StackPanel x:Name="DraftPage" Visibility="Collapsed">
           <TextBlock x:Name="DraftHelp" Style="{StaticResource SmallText}" Margin="0,0,0,8"/>
+          <TextBlock x:Name="ChatSource" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6"/>
           <StackPanel x:Name="ConversationPage">
-            <TextBlock x:Name="ChatSource" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6"/>
+            <Button x:Name="UseExample" Style="{StaticResource Sub}" Visibility="Collapsed" Margin="0,0,0,5">
+              <TextBlock x:Name="ExampleText" TextWrapping="Wrap" TextAlignment="Center"/>
+            </Button>
             <ScrollViewer x:Name="Reading" Height="234" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,6">
               <StackPanel x:Name="Turns"/>
             </ScrollViewer>
             <TextBlock x:Name="QuestionLabel" Style="{StaticResource SmallText}" Margin="1,4"/>
             <TextBox x:Name="DraftText" IsUndoEnabled="False" TextWrapping="Wrap" AcceptsReturn="True" Height="82" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+            <TextBlock x:Name="SavedHint" Style="{StaticResource SmallText}" Visibility="Collapsed" Margin="0,4"/>
+            <Button x:Name="DropEdit" Style="{StaticResource Small}" Visibility="Collapsed"/>
             <Button x:Name="PreviewChat" Style="{StaticResource Main}" Margin="0,8,0,0"/>
             <UniformGrid Columns="2" Margin="0,4,0,0">
               <Button x:Name="SelectDraft" Style="{StaticResource Small}"/>
               <Button x:Name="ChatNews" Style="{StaticResource Small}"/>
             </UniformGrid>
+            <Button x:Name="ChatTopics" Style="{StaticResource Small}"/>
           </StackPanel>
           <StackPanel x:Name="ReviewPage" Visibility="Collapsed">
             <TextBox x:Name="ReviewText" IsUndoEnabled="False" TextWrapping="Wrap" AcceptsReturn="True" Height="225" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
             <TextBlock x:Name="ByteCount" Style="{StaticResource SmallText}" Margin="1,6,1,8"/>
             <Button x:Name="SendChat" Style="{StaticResource Main}"/>
-            <Button x:Name="ReviseChat" Style="{StaticResource Sub}" Margin="0,6,0,0"/>
+            <UniformGrid Columns="2" Margin="0,6,0,0">
+              <Button x:Name="ReviseChat" Style="{StaticResource Sub}" Margin="0,0,3,0"/>
+              <Button x:Name="CopyPreview" Style="{StaticResource Sub}" Margin="3,0,0,0"/>
+            </UniformGrid>
+            <TextBlock x:Name="CopyStatus" Style="{StaticResource SmallText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
           </StackPanel>
           <TextBlock x:Name="ChatStatus" Style="{StaticResource SmallText}" Foreground="{StaticResource Clay}" Margin="1,8,1,0" AutomationProperties.LiveSetting="Polite"/>
           <Button x:Name="ClearDraft" Style="{StaticResource Small}" Margin="0,3,0,0"/>
         </StackPanel>
         <StackPanel x:Name="NewsPage" Visibility="Collapsed">
-          <TextBlock x:Name="NewsHelp" Style="{StaticResource SmallText}" Margin="0,0,0,10"/>
-          <Button x:Name="ReadNews" Style="{StaticResource Main}"/>
-          <Button x:Name="FollowNews" Style="{StaticResource Sub}" Margin="0,6,0,0"/>
-          <Button x:Name="QuietNews" Style="{StaticResource Small}" Margin="0,4,0,0"/>
+          <Expander x:Name="RecentNews" Visibility="Collapsed" Margin="0,0,0,7">
+            <StackPanel>
+              <TextBlock x:Name="RecentHelp" Style="{StaticResource SmallText}" Margin="0,5"/>
+              <Button x:Name="ClearRecent" Style="{StaticResource Small}"/>
+              <StackPanel x:Name="RecentList"/>
+            </StackPanel>
+          </Expander>
           <TextBlock x:Name="NewsWarning" Style="{StaticResource SmallText}" Foreground="{StaticResource Clay}" Margin="1,4" AutomationProperties.LiveSetting="Polite"/>
           <Button x:Name="RetryNews" Style="{StaticResource Small}"/>
           <TextBlock x:Name="NewsStatus" Style="{StaticResource SmallText}" Margin="0,8,0,3" AutomationProperties.LiveSetting="Polite"/>
@@ -356,6 +451,10 @@
             <Button x:Name="KeepChat" Style="{StaticResource Sub}"/>
             <Button x:Name="ChangeChat" Style="{StaticResource Small}"/>
           </StackPanel>
+          <TextBlock x:Name="NewsHelp" Style="{StaticResource SmallText}" Margin="0,4,0,8"/>
+          <Button x:Name="ReadNews" Style="{StaticResource Main}"/>
+          <Button x:Name="FollowNews" Style="{StaticResource Sub}" Margin="0,6,0,0"/>
+          <Button x:Name="QuietNews" Style="{StaticResource Small}" Margin="0,4,0,0"/>
         </StackPanel>
         <StackPanel x:Name="SourcePage" Visibility="Collapsed">
           <TextBlock x:Name="SourcePolicy" Style="{StaticResource SmallText}" Margin="1,0,0,8"/>

@@ -72,7 +72,7 @@ public sealed partial record ReminderBook(Reminder[] Rows, bool Every = false, b
         var result = source == TaskSource.Codex ? this with { Codex=value } : this with { Script=value };
         if (value) return result;
         // Keep the watch for its specific turn. Stop exposing stale running states.
-        return result with { Rows = Rows.Select(r => r.Signal.Id.Source == source ? r with { Unread=false } : r).ToArray() };
+        return result with { Rows = Rows.Select(r => r.Signal.Id.Source == source && !r.Protected ? r with { Unread=false } : r).ToArray() };
     }
 
     public ReminderBook Mode(bool every) => this with
