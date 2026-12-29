@@ -37,6 +37,7 @@ internal sealed partial class Garden : IDisposable
     internal Bubble? TaskBubble => reminderTip;
     internal void HideReminder()
     {
+        NewsTip?.Dismiss();
         reminderTip?.Dismiss();
         CareTip?.Dismiss();
         Suggestion?.Dismiss();
@@ -123,6 +124,7 @@ internal sealed partial class Garden : IDisposable
         Gate = new GateHost(directory,gateCheck ?? (tick => WorkGate.Inspect(Care.State,tick,!PcReadings.AcceptsTips)));
         Gate.Changed += OnGate;
         automaticTips = shell;
+        StartNews();
         suggestionTimer.Tick += (_,_) => ConsiderTip();
         lastUnread = Reminders.Book.Unread;
         Reminders.Changed += OnReminders;
@@ -279,6 +281,11 @@ internal sealed partial class Garden : IDisposable
     private void OnReminders(Notice? alert)
     {
         if (Quitting) return;
+        if (alert!=null)
+        {
+            latestNotice=PcReadings.Now;
+            NewsTip?.Dismiss();
+        }
         var book = Reminders.Book;
         Care.SetRunning(book.ComputerCare && !suspended);
         UpdateExtras();
@@ -332,7 +339,7 @@ internal sealed partial class Garden : IDisposable
         if (Quitting) return;
         var state = Care.State;
         if (Gate.Plan.Enabled) Gate.Update();
-        if (state.Busy) Suggestion?.Dismiss();
+        if (state.Busy) { Suggestion?.Dismiss(); NewsTip?.Dismiss(); }
         var view = Engine.View();
         Paint(view);
         animation.IsEnabled = !Prefs.Hidden && !Still;
@@ -363,7 +370,7 @@ internal sealed partial class Garden : IDisposable
     {
         Engine.Tick();
         var v = Engine.View();
-        if (v.Active != null) Suggestion?.Dismiss();
+        if (v.Active != null) { Suggestion?.Dismiss(); NewsTip?.Dismiss(); }
         if (v.Saved is { } saved && announced != saved.Id)
         {
             petUntil = 0;
@@ -431,6 +438,7 @@ internal sealed partial class Garden : IDisposable
         timer.Stop();
         suggestionTimer.Stop();
         card?.StopNews();
+        EndNews();
         Gate.Dispose();
         Care.Dispose();
         Reminders.Dispose();

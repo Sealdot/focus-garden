@@ -25,6 +25,7 @@
         </DockPanel>
         <Grid x:Name="Navigation" Margin="0,0,0,14" Visibility="Collapsed">
           <Button x:Name="Back" Style="{StaticResource Small}" HorizontalAlignment="Left"/>
+          <Button x:Name="CollapseChat" Style="{StaticResource Small}" HorizontalAlignment="Right" Visibility="Collapsed"/>
           <TextBlock x:Name="TitleText" HorizontalAlignment="Center" FontSize="17" FontWeight="Bold"
                      VerticalAlignment="Center" MaxWidth="202" TextWrapping="Wrap"/>
         </Grid>
@@ -107,6 +108,7 @@
           <Button x:Name="RecoverPet" Style="{StaticResource Small}" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="Collapsed"/>
           <TextBlock x:Name="ListWarning" Style="{StaticResource SmallText}" Foreground="{StaticResource Clay}" Visibility="Collapsed"/>
           <Button x:Name="WaitReturn" Style="{StaticResource Small}" Visibility="Collapsed"/>
+          <Button x:Name="ContinueChat" Style="{StaticResource Sub}" Visibility="Collapsed" Margin="0,5,0,0"/>
           <Separator Margin="0,16,0,9"/>
           <DockPanel>
             <Button x:Name="More" Style="{StaticResource Small}" DockPanel.Dock="Right" FontWeight="SemiBold"/>
@@ -317,16 +319,43 @@
           <Button x:Name="NewsLink" Style="{StaticResource Sub}" Margin="0,7,0,0"/>
         </StackPanel>
         <StackPanel x:Name="DraftPage" Visibility="Collapsed">
-          <TextBlock x:Name="DraftHelp" Style="{StaticResource SmallText}" Margin="0,0,0,10"/>
-          <TextBox x:Name="DraftText" MaxLength="2048" TextWrapping="Wrap" AcceptsReturn="True" Height="128" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
-          <Button x:Name="SelectDraft" Style="{StaticResource Sub}" Margin="0,8,0,0"/>
-          <Button x:Name="ClearDraft" Style="{StaticResource Small}"/>
+          <TextBlock x:Name="DraftHelp" Style="{StaticResource SmallText}" Margin="0,0,0,8"/>
+          <StackPanel x:Name="ConversationPage">
+            <TextBlock x:Name="ChatSource" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6"/>
+            <ScrollViewer x:Name="Reading" Height="234" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,6">
+              <StackPanel x:Name="Turns"/>
+            </ScrollViewer>
+            <TextBlock x:Name="QuestionLabel" Style="{StaticResource SmallText}" Margin="1,4"/>
+            <TextBox x:Name="DraftText" IsUndoEnabled="False" TextWrapping="Wrap" AcceptsReturn="True" Height="82" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+            <Button x:Name="PreviewChat" Style="{StaticResource Main}" Margin="0,8,0,0"/>
+            <UniformGrid Columns="2" Margin="0,4,0,0">
+              <Button x:Name="SelectDraft" Style="{StaticResource Small}"/>
+              <Button x:Name="ChatNews" Style="{StaticResource Small}"/>
+            </UniformGrid>
+          </StackPanel>
+          <StackPanel x:Name="ReviewPage" Visibility="Collapsed">
+            <TextBox x:Name="ReviewText" IsUndoEnabled="False" TextWrapping="Wrap" AcceptsReturn="True" Height="225" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+            <TextBlock x:Name="ByteCount" Style="{StaticResource SmallText}" Margin="1,6,1,8"/>
+            <Button x:Name="SendChat" Style="{StaticResource Main}"/>
+            <Button x:Name="ReviseChat" Style="{StaticResource Sub}" Margin="0,6,0,0"/>
+          </StackPanel>
+          <TextBlock x:Name="ChatStatus" Style="{StaticResource SmallText}" Foreground="{StaticResource Clay}" Margin="1,8,1,0" AutomationProperties.LiveSetting="Polite"/>
+          <Button x:Name="ClearDraft" Style="{StaticResource Small}" Margin="0,3,0,0"/>
         </StackPanel>
         <StackPanel x:Name="NewsPage" Visibility="Collapsed">
           <TextBlock x:Name="NewsHelp" Style="{StaticResource SmallText}" Margin="0,0,0,10"/>
           <Button x:Name="ReadNews" Style="{StaticResource Main}"/>
+          <Button x:Name="FollowNews" Style="{StaticResource Sub}" Margin="0,6,0,0"/>
+          <Button x:Name="QuietNews" Style="{StaticResource Small}" Margin="0,4,0,0"/>
+          <TextBlock x:Name="NewsWarning" Style="{StaticResource SmallText}" Foreground="{StaticResource Clay}" Margin="1,4" AutomationProperties.LiveSetting="Polite"/>
+          <Button x:Name="RetryNews" Style="{StaticResource Small}"/>
           <TextBlock x:Name="NewsStatus" Style="{StaticResource SmallText}" Margin="0,8,0,3" AutomationProperties.LiveSetting="Polite"/>
           <StackPanel x:Name="StoryCard"/>
+          <StackPanel x:Name="SwitchStory" Visibility="Collapsed">
+            <TextBlock x:Name="SwitchHelp" Style="{StaticResource SmallText}" Margin="0,6"/>
+            <Button x:Name="KeepChat" Style="{StaticResource Sub}"/>
+            <Button x:Name="ChangeChat" Style="{StaticResource Small}"/>
+          </StackPanel>
         </StackPanel>
         <StackPanel x:Name="SourcePage" Visibility="Collapsed">
           <TextBlock x:Name="SourcePolicy" Style="{StaticResource SmallText}" Margin="1,0,0,8"/>

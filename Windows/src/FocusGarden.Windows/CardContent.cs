@@ -73,7 +73,7 @@ public partial class Card
                 Sheet.Edit => L("待办和下一步","To-do & next step"),
                 Sheet.Paste => L("挑一条","Pick one item"),
                 Sheet.Wait => L("陪我等 AI","Wait with me"),
-                Sheet.Draft => L("问题草稿","Question draft"),
+                Sheet.Draft => L("聊一句","Chat"),
                 Sheet.News => L("AI 前沿","AI news"),
                 Sheet.Sources => L("提醒来源","Sources"),
                 Sheet.Notice => L("提醒详情","Alert details"),

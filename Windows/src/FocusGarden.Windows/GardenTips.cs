@@ -20,6 +20,7 @@ internal sealed partial class Garden
 
     private void UpdateExtras()
     {
+        UpdateNewsTimer();
         var book = Reminders.Book;
         Gate.Enable(book.Coordinate && Care.Running && !suspended && !Quitting);
         bool enabled = book.Suggestions.Enabled && !suspended;
@@ -55,7 +56,7 @@ internal sealed partial class Garden
         if (Quitting) return;
         var plan = Gate.Plan;
         if (!plan.Enabled || !plan.NeedsDecision) GateTip?.Dismiss();
-        if (plan.NeedsDecision) Suggestion?.Dismiss();
+        if (plan.NeedsDecision) { Suggestion?.Dismiss(); NewsTip?.Dismiss(); }
         var view = Engine.View();
         tray?.Update(TrayCaption(view),view);
         if (card?.IsVisible == true) card.Refresh(view);
@@ -90,7 +91,7 @@ internal sealed partial class Garden
         var book = Reminders.Book;
         bool quiet = Quiet || Gate.Plan.Jobs.Any(j => j.Waiting || j.Uncertain ||
             j.Phase is WorkPhase.Issued or WorkPhase.Running) || Care.State.Busy ||
-            GateTip?.IsVisible == true || Suggestion?.IsVisible == true;
+            GateTip?.IsVisible == true || Suggestion?.IsVisible == true || NewsTip?.IsVisible == true;
         if (book.Suggestions.Choose(now,uptime,idle,quiet,Choices(uptime)) is not { } tip || !canNotify()) return;
         var schedule = book.Suggestions.Seen(tip,now);
         if (!Reminders.Change(book with { Tips=schedule })) return;

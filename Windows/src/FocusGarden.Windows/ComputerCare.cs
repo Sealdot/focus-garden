@@ -27,6 +27,10 @@ internal static class PcReadings
     [DllImport("kernel32", CharSet=CharSet.Unicode)]
     private static extern bool GetDiskFreeSpaceEx(string path, out ulong free, out ulong total, out ulong available);
     [DllImport("user32")] private static extern bool GetLastInputInfo(ref LastInput input);
+    [DllImport("kernel32")] private static extern uint GetCurrentThreadId();
+    [DllImport("user32")] private static extern nint GetThreadDesktop(uint thread);
+    [DllImport("user32",CharSet=CharSet.Unicode)]
+    private static extern bool GetUserObjectInformation(nint handle,int index,out int value,int size,out int needed);
     [DllImport("shell32", ExactSpelling=true)] private static extern int SHQueryUserNotificationState(out int state);
 
     internal static CareReading Read(bool disk, CancellationToken token)
@@ -46,6 +50,8 @@ internal static class PcReadings
     internal static long Now => (long)GetTickCount64();
 
     internal static bool AcceptsTips => SHQueryUserNotificationState(out int state) == 0 && state == 5;
+    // UOI_IO is true only when our desktop is receiving input. Never switch desktops.
+    internal static bool InputDesktop => GetUserObjectInformation(GetThreadDesktop(GetCurrentThreadId()),6,out int active,4,out _) && active!=0;
     internal static uint IdleMilliseconds()
     {
         var input = new LastInput { Size=(uint)Marshal.SizeOf<LastInput>() };

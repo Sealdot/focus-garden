@@ -34,6 +34,7 @@ internal sealed class ReminderCenter : IDisposable
     internal bool Checking => manualTurns || manualLimit;
     internal bool CanCheck => !Checking && (polling!=null || QuotaUnavailable && quotaStop!=null && quotaTimer.IsEnabled);
     internal DateTime? CheckedAt { get; private set; }
+    internal long? LastSourcePoll { get; private set; }
     private bool manualTurns,manualLimit;
     internal event Action<Notice?>? Changed;
     internal int Revision { get; private set; }
@@ -120,6 +121,7 @@ internal sealed class ReminderCenter : IDisposable
     private void Restart()
     {
         manualTurns=false;
+        LastSourcePoll=null;
         CheckedAt=null;
         poll.Stop();
         polling?.Cancel();
@@ -204,6 +206,7 @@ internal sealed class ReminderCenter : IDisposable
                 catch (Exception e) when (e is not OutOfMemoryException) { badCodex = true; }
             }
             if (token.IsCancellationRequested) return;
+            LastSourcePoll=Now;
             bool health = badCodex != CodexUnavailable || badScript != ScriptUnavailable;
             CodexUnavailable = badCodex;
             ScriptUnavailable = badScript;

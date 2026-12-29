@@ -141,9 +141,10 @@ internal static partial class Isolated
         ValuePattern Field(nint card,string id) =>
             (ValuePattern)FindControl(card,id).GetCurrentPattern(ValuePattern.Pattern);
         var version = FileVersionInfo.GetVersionInfo(oldExe);
-        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7 or 8;
-        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart is 7 or 8;
-        bool legacyTips = version.FileMajorPart==1 && version.FileMinorPart==8;
+        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7 or 8 or 9;
+        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart is 7 or 8 or 9;
+        bool legacyTips = version.FileMajorPart==1 && version.FileMinorPart is 8 or 9;
+        bool legacyTodos = version.FileMajorPart==1 && version.FileMinorPart==9;
         using (var old = Spawn(desktop,oldExe,"",oldPath))
         {
             try
@@ -161,6 +162,12 @@ internal static partial class Isolated
                 }
                 if (hasHub) { Press(card,"Back"); Press(card,"Back"); }
                 Field(card,"TaskName").SetValue("整理插画");
+                if (legacyTodos)
+                {
+                    Press(card,"SaveTask");
+                    Check(new TodoStore(source).List.Items.Single().Title=="整理插画","1.9 to-do created in the previous ZIP");
+                    Field(card,"TaskName").SetValue("整理插画");
+                }
                 Press(card,"Start");
                 Field(card,"Note").SetValue("检查配色");
                 Press(card,"Pause");
@@ -190,6 +197,7 @@ internal static partial class Isolated
             File.Copy(Path.Combine(source,name),Path.Combine(target,name));
         string reminderFile = Path.Combine(target,"reminders.json");
         if (legacyAlerts) File.Copy(Path.Combine(source,"reminders.json"),reminderFile);
+        if (legacyTodos) File.Copy(Path.Combine(source,"todos.json"),Path.Combine(target,"todos.json"));
         using var current = Spawn(desktop,newExe,"",newPath);
         try
         {
@@ -198,8 +206,11 @@ internal static partial class Isolated
                 Field(card,"Note").Current.Value == "检查配色","paused state, language and note restored");
             var alerts = ReminderBook.Load(reminderFile);
             Check(alerts.Every == legacyAlerts && !alerts.Quota && !alerts.Codex && !alerts.Script && alerts.ComputerCare==legacyCare &&
-                !alerts.Coordinate && alerts.Suggestions.Enabled==legacyTips && !File.Exists(Path.Combine(target,"todos.json")) &&
+                !alerts.Coordinate && alerts.Suggestions.Enabled==legacyTips && File.Exists(Path.Combine(target,"todos.json"))==legacyTodos &&
+                !File.Exists(Path.Combine(target,"frontier.json")) &&
                 !Directory.Exists(Path.Combine(target,"TaskSignals")),"legacy choices restored without new sources");
+            if (legacyTodos) Check(new TodoStore(target).List.Items.Single().Id==new TodoStore(source).List.Items.Single().Id,
+                "1.9 to-do identity preserved");
             if (legacyAlerts)
             {
                 Press(card,"More"); Press(card,"ReminderLink"); Press(card,"Sources");

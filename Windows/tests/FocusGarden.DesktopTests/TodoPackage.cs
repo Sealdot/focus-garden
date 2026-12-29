@@ -32,16 +32,21 @@ internal static partial class Isolated
                 Open(app);
                 Field("TaskName").SetValue("虚构清单");
                 Click("SaveTask");
+                // UIA Invoke queues a dispatcher action. Do not infer a save from
+                // the fixed delay in Press or issue the action a second time.
+                Until(()=>File.Exists(Path.Combine(data,"todos.json")),"first to-do committed");
                 var list=new TodoStore(data).List;
                 id=list.Items.Single().Id;
                 Check(list.Items[0].Title=="虚构清单" && new DiskLibrary(data).Load().Active==null,"record a to-do without starting");
                 Click("TodoLink"); Click("Use"+id.ToString("N"));
                 Check(Field("TaskName").Current.Value=="虚构清单","selection fills Home");
                 Click("Start");
+                FindControl(card,"Note");
                 Check(new DiskLibrary(data).Load().Active is { Task:"" } s && s.TodoId==id,"actual timer linked privately");
                 Click("More"); Click("WaitLink"); Click("BeginWait");
                 Field("WaitNote").SetValue("检查虚构样例");
                 Click("WaitTodo"); Click("StoreTodo");
+                FindControl(card,"StopWaiting");
                 Check(new TodoStore(data).List.Items.Count(t=>t.Wait!=null)==1,"one saved wait check");
                 Click("StopWaiting"); Click("ClearWait");
                 Click("Back"); Click("Back");

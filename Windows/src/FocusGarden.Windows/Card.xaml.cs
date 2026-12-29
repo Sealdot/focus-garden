@@ -150,6 +150,7 @@ public partial class Card : Window
         BindGate(Watch);
         BindTodos();
         BindWait();
+        BindChat();
         ResetPosition.Click += (_,_) => garden.Change(garden.Prefs with { Position = null, Hidden = false });
         RestoreClicks.Click += (_,_) => RestoreMouse();
         RecoverPet.Click += (_,_) =>
@@ -254,19 +255,21 @@ public partial class Card : Window
 
     private void GoBack()
     {
+        if (Page==Sheet.Draft && preview!=null) { LeaveReview(); return; }
         if (Page == Sheet.Home && confirming) { Confirm(false); return; }
         if (trail.TryPop(out var previous))
         {
             Navigate(previous.Page);
             if (previous.ReturnTo.IsVisible && previous.ReturnTo.IsEnabled) previous.ReturnTo.Focus();
         }
-        else if (Page is Sheet.Desktop or Sheet.Reminders or Sheet.Notice or Sheet.Care or Sheet.Gate) HomePage();
+        else if (Page is Sheet.Desktop or Sheet.Reminders or Sheet.Notice or Sheet.Care or Sheet.Gate or Sheet.Draft or Sheet.News) HomePage();
         else Dismiss(true);
     }
 
     private void Navigate(Sheet page)
     {
-        if (Page==Sheet.News && page!=Sheet.News) reading?.Cancel();
+        if (Page==Sheet.News && page!=Sheet.News) StopReading();
+        if (Page==Sheet.Draft && page!=Sheet.Draft) PauseChat();
         if (Page==Sheet.Edit && page!=Sheet.Edit) ResetEditor();
         if (Page==Sheet.Paste && page!=Sheet.Edit) { PlainList.Clear(); Candidates.Children.Clear(); }
         ResetExposure();
@@ -277,6 +280,7 @@ public partial class Card : Window
         UpdateLayout();
         Place();
         FocusPrimary();
+        if (Page==Sheet.Draft) RestoreReading();
     }
 
     private void FocusPrimary()
@@ -302,7 +306,7 @@ public partial class Card : Window
             Sheet.Edit => TodoTitle,
             Sheet.Paste => PlainList,
             Sheet.Wait => waitingId.HasValue ? WaitNote : BeginWait,
-            Sheet.Draft => DraftText,
+            Sheet.Draft => preview!=null ? ReviewText : conversation.Turns.Count>0 ? Reading : DraftText,
             Sheet.News => ReadNews,
             Sheet.Sources => CodexEnabled,
             Sheet.Watch => NotifyOnce,
@@ -322,6 +326,7 @@ public partial class Card : Window
             return;
         }
         garden.HideReminder();
+        garden.CancelInvite();
         trail.Clear();
         closedOnTray = 0;
         if (page == Sheet.Shortcut) shortcutSession = garden.Engine.View().Active?.Id;
@@ -344,7 +349,8 @@ public partial class Card : Window
 
     internal void Dismiss(bool deliberate = false)
     {
-        reading?.Cancel();
+        StopReading();
+        if (Page==Sheet.Draft) PauseChat();
         var before = Center.Book;
         var next = deliberate && IsVisible && Page == Sheet.Home ? before.ReadVisible(exposed) : before;
         ResetExposure();

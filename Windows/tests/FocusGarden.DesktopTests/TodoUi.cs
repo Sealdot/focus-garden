@@ -103,7 +103,7 @@ internal static partial class Isolated
             var date=DateTimeOffset.UtcNow.AddDays(-1);
             string fixture=request.RequestUri!.AbsolutePath.EndsWith(".xml") ? "<rss/>" :
                 System.Text.Json.JsonSerializer.Serialize(new[] { new { paper=new { id=date.ToString("yyMM")+".01001",
-                    title="Offline fixture",summary="Sample only",publishedAt=date } } });
+                    title="Offline fixture · KV cache",summary="Sample only",publishedAt=date } } });
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content=new StringContent(fixture) });
         }
     }
@@ -135,12 +135,13 @@ internal static partial class Isolated
         Check(source.Reads==0,"news page requires another click");
         Click(c.ReadNews);
         for (int i=0;i<100 && c.StoryCard.Children.Count==0;i++) await Task.Delay(25);
-        Check(source.Reads==2 && c.StoryCard.Children.Count==1,"public feed UI via isolated handler");
+        Check(source.Reads==3 && c.StoryCard.Children.Count==1,"public feed UI via isolated handler");
         g.Change(g.Prefs with {English=true});
         Capture(c,"news-fixture-en");
         Click(ActionButton(c.StoryCard,"StoryDraft"));
-        Check(c.DraftText.Text.StartsWith("本地问题") && c.DraftText.Text.Contains("Offline fixture") && source.Reads==2,
-            "title appends without sending or replacing the question");
+        Check(c.SwitchStory.IsVisible && source.Reads==3,"a new topic needs a separate decision");
+        Click(c.KeepChat);
+        Check(c.DraftText.Text=="本地问题" && source.Reads==3,"untrusted title does not enter an existing question");
         Click(c.Back); Click(c.Back); Click(c.StopWaiting);
         Check(c.EndWaitPrompt.IsVisible,"confirm before losing draft");
         Click(c.KeepWaiting); c.Dismiss();

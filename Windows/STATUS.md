@@ -1,5 +1,62 @@
 # Windows 接续记录
 
+## Windows 1.10.0 x64 本地候选 · 2026-12-29
+
+`windows/wait-reading` 基于保留的 `windows/todo-wait` 提交 `03c6040b457e74f2b5ca26d387d8e839b3b8cb02`。仅 Windows 目录。按 [babeaf2 的等待页说明](https://github.com/Sealdot/focus-garden/blob/babeaf2ece06d4d8ee3b0437bb8036066176954b/docs/mac-ai-wait.md)、WaitingGuide.swift、WaitingCard.swift、WaitingIdeas.swift、FrontierNews.swift 和 CodexStatusReader.swift 对照。未推送、发布或改动用户的工具设置。详细入口见[试用说明](TRIAL.txt)，未覆盖范围见[差距表](ALIGNMENT.md)。
+
+**下一步**　在独立 Windows 测试环境复核系统免打扰、锁屏、屏幕休眠、多屏和读屏操作。后续若获准联网验证，优先复核三个公开源的可用性，以及商店版 Codex 在专用测试订阅上的授权与额度回执。此次不使用真实订阅，不调用模型。私人兴趣、项目记忆、照看摘要问答、Devin 接入及 Mac 平台专用功能未补齐。
+
+### 使用和边界
+
+- **本地聊天**　更多 → 陪我等 AI → 聊一句。查看、编辑全部正文后逐条确认。首页仅有返回入口，收起后恢复草稿、预览编辑和滚动位置。新回答从本轮问题开始。结束陪等保留已有对话的追问。清空、切换文章和退出丢弃旧对话。内存保留最近四轮，按剩余空间取最近两轮中未改写的节选。总长按最终正文计算，最多 3200 个 UTF-8 字节。超长交回用户编辑。发送后关闭只停止本机等待，无法撤回已发请求。
+- **Codex**　仅从 Windows 商店包定位 CLI，通过 [App Server](https://developers.openai.com/codex/app-server/) 私有标准输入输出使用原有 ChatGPT 登录。每次确认单独创建连接，限制为 ChatGPT 方式，不继承 API 密钥，不调用登录接口，不允许提供方或模型回退。两次核对身份、订阅方案、普通用量许可和非空额度窗口。无法核实则停止。前后检查挂钩列表。要求临时目录、无历史、无工作区或项目、空工具、禁用环境、无指令来源、只读及禁止沙盒联网的回执。上游接口不兼容、工具请求、账号变动、额度不足、失联时保留草稿，不重发，不将中间输出当成最终回答。
+- **协议证据**　本机商店 CLI `0.180.0-alpha.5.1` 支持实验字段 `isolatedDynamicTools` 及空工具数组。在空白主目录、临时凭据和不可达代理下，仅做本地会话建立验证，未发模型轮次。没有测试账号，无法核实实际订阅与后端普通额度许可。账号和配额响应、输入、回答、失联与拒绝路径均来自隔离替身。应用内没有样例回答。不能据此宣称真实订阅问答已实测。
+- **AI 前沿**　单次浏览和关注分离。只取三个固定公开列表，拒绝跳转和 Cookie，标题和资料只作不可信文本。按标题选 14 天内的技术内容，UTC 日期，列表在内存复用 4 小时，自动失败后至少等 15 分钟。只有用户确认才会发出带公开资料的提问。关注状态、静默与上次邀请时间、等待批次摘要、最近 80 条链接摘要保存在 `Data/frontier.json`。撤回立即停用，清空当前摘要。原子保存的备份可能保留旧值。
+- **邀请**　手动等待优先，接入轮次要求最近一次来源检查不足 45 秒、可用且进行中、状态更新不足一小时。满 5 分钟且空闲 30 至 150 秒，重叠等待批次一次，至少间隔半小时，短暂空批容忍 25 秒。读取前后复查同一等待和安静条件。今天安静到本地午夜，可提前恢复。专注、通知静音、桌宠隐藏或穿透、卡片、待确认、最近 90 秒消息、繁忙、系统不便通知等优先。Windows 用输入桌面和通知状态做保守判断，未接入独立会议识别。只用离线源验证，未访问真实新闻列表。
+
+### 试用包和原件
+
+Windows 11 x64 26300，.NET SDK 10.0.405。命名互斥 `Local\SealdotWindowsBuild_1229`，低优先级、单节点构建，检查其他进程后错峰。只用永不切到前台的私有桌面、合成轮次和独立解压目录。未使用真实用户资料、授权配置、账号或额度。主程序和测试器构建均 0 警告、0 错误。目录 `GARDEN-WIN-SYNC-1229/review110` 存放 ZIP、校验文件、干净解压副本、离屏截图和前置提交为 `18028ce` 的累计 bundle。测试原件保存在 `work110`。
+
+| 对象 | SHA-256 |
+| --- | --- |
+| FocusGarden-Windows-1.10.0-win-x64.zip（70,595,378 字节） | `72e196ceb90d8abcc62b3df5c34b276573589819d0dc7ce211ca4b4366d94db1` |
+| final-files.tsv | `05fff3ff3e106a3551933dd9f2c21bc55b5c4e28ae60ddeaf4d9ab8b89a00638` |
+| FocusGarden.Windows.exe | `4b55f133d437d1c8258f049ab82dd79a1a5c522aef1569b1eb42998d358f1d7b` |
+| FocusGarden.Core.dll | `ad9a1b2efe48aa81372322234b4a492f7da5e00e29bc18659fb307b266160225` |
+| FocusGarden.Windows.dll | `a7b5b2c1a194143c809997ec77e08252b8ffd65aff6bb2211f8436e5aae6c332` |
+
+`final-build.log` 记录构建和归档，`final-audit.log` 记录 ZIP 逐项验证。共 272 个文件，含运行时和使用说明，无 Data、测试器、符号或日志。`final/tests/core.trx` 单元测试 171/171 通过，无失败和跳过。开发阶段曾将 1000 个汉字加短资料误判为超过 3200 字节，现已按实际 UTF-8 长度核对，并保留 3200 / 3201 的固定边界验证。
+
+以 `work110/checks.csv` 的逐组相对路径和 SHA-256 为准。**26 组桌面与本地协议检查，590 条 PASS**，其中 26 条是组首的私有桌面隔离验证，其他 564 条。每条均为测试器断言或等待条件记录，不能与独立单元测试数相加。只统计下表列出的成功运行。原始日志在 `work110/checks/<模式>/<模式>.log` 和 `work110/checks/from-<版本>/upgrade/upgrade.log`，待办原包例外见下方。
+
+| 分组 | 通过记录 |
+| --- | --- |
+| 新增阅读、协议与前沿 | chat-protocol 37、chat 22、news 25、chat-package 16 |
+| 既有待办和等待 | todos 18、wait 21 |
+| 照看、推荐、重任务 | adapter 4、gate 28、tips 12、care 35 |
+| 提醒、主界面和恢复 | issues 13、sync 37、reminders 33、ui 41、recovery 4、codex 7 |
+| 其他原包界面 | todo-package 16、gate-package 15、care-package 18、typing 10、alert-package 42、package 65 |
+| 原版直接升级至 1.10 | 1.9.0 共 20、1.8.0 共 18、1.7.0 共 17、1.6.0 共 16 |
+
+`work110/checks/todo-package/todo-package.log` 保留首跑失败。当时测试器在 UI 自动化点击后固定等待 150 毫秒便读取空列表，稍后磁盘上已有正确的唯一合成条目。只改测试器，等待文件提交与下一页控件出现，不重复点击。用 `-p:BuildProjectReferences=false` 单独编译测试器，核对同包 DLL 与 ZIP 哈希，另行全新解压后通过。原件为 `work110/retry-build.log` 和 `work110/retry/todo-package/todo-package.log`。计时原包核对单条精确 60 秒记录及重启不重复，升级用例检查暂停状态和原轮次编号、语言、提醒选择与有效时长，另从 1.9 确认待办编号保留。
+
+`work110/old-hashes.csv` 保存四个升级原包的复核摘要。
+
+上一轮 1.9 的 `work19/checks.csv` 有 **21 组**，按引用日志的原始 PASS 行核验为 **468 条**。每组首行验证私有桌面，共 21 条，剩余 447 条。已复查旧 ZIP 和累计 bundle 的 SHA-256，与交付记录一致。
+
+按下方 1.8 的方式先准备桌面测试器，并用实际发布目录中的两个 DLL 替换测试目录的应用程序集。各模式使用不同的空白目录。原包界面测试和升级每次重新完整解压，在独立中文与空格路径运行。以下是此次新增模式的复现命令。禁止向真实服务发送测试提问。
+
+~~~powershell
+dotnet $driver chat-protocol "$lab\chat-protocol"
+dotnet $driver chat "$lab\chat"
+dotnet $driver news "$lab\news"
+dotnet $driver chat-package "$lab\chat-package" $freshExe
+dotnet $driver upgrade "$lab\from-1.9.0\upgrade" $oldFreshExe $newFreshExe
+~~~
+
+累计交接从 `18028ce04ffbcb517851813bcc73b4bd951e08ca` 开始。以该提交为唯一前置条件，在只装有此前置历史的临时裸仓中执行 `git bundle verify`、本地导入、`git fsck --full` 和文件树比对。复核点为分支 HEAD、Windows 树与每个新增提交仅涉及 Windows 目录。日志文件名为 `work110/bundle-<短提交号>.log`。
+
 ## Windows 1.9.0 x64 本地候选 · 2026-12-29
 
 独立分支 `windows/todo-wait` 基于 `windows/work-gate` 的 `90279249203657bdf24ae400b7cec0013de7f484`，保留 1.7、1.8 分支与试用包。继续按 [Mac 3.15.0](https://github.com/Sealdot/focus-garden/releases/tag/v3.15.0) 和 [babeaf2](https://github.com/Sealdot/focus-garden/commit/babeaf2ece06d4d8ee3b0437bb8036066176954b) 的源码对照。未修改 Mac、服务端、真实账户或工具配置，无发布、上传或调度。使用范围见 [TRIAL.txt](TRIAL.txt)、[接入说明](WORK-GATE.md) 和[逐项差距](ALIGNMENT.md)。
@@ -27,7 +84,7 @@
 
 使用 Windows x64、.NET SDK 10.0.405、低优先级单节点构建。重活与其他项目共享命名互斥，检查既有编译后串行运行。主程序与测试器零警告零错误。只计本轮最终构建，`work19/final/tests/core.trx` 有 150 项通过，0 失败，0 跳过。构建与归档记录为 `work19/final-build.log`、`work19/final-audit.log` 和 `work19/final-files.tsv`。
 
-最终通过 468 项桌面检查，按 PASS 行计，含 21 项私有桌面隔离验证。计数、日志相对路径和各自的 SHA-256 存于 `work19/checks.csv`。原件在 `work19/checks/<模式>/<模式>.log` 和 `work19/checks/from-<版本>/upgrade/upgrade.log`。完整计时采用下述复跑原件，首轮失败的部分检查未计入。
+1.9 共 **21 组**桌面检查，按原始日志统计 **468 条 PASS**。每组首行各有一条私有桌面隔离验证，共 21 条，其他检查 447 条。计数、日志相对路径和各自的 SHA-256 存于 `work19/checks.csv`。原件在 `work19/checks/<模式>/<模式>.log` 和 `work19/checks/from-<版本>/upgrade/upgrade.log`。完整计时采用下述复跑原件，首轮失败的部分检查未计入。
 
 | 组别 | 通过项 |
 | --- | --- |

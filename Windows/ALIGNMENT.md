@@ -4,6 +4,8 @@
 
 后续增量 1.9.0 继续使用上述协调协议，在同一资料库内增加待办、陪等、按需阅读和提醒控制。
 
+1.10.0 在 [Mac 等待页](https://github.com/Sealdot/focus-garden/blob/babeaf2ece06d4d8ee3b0437bb8036066176954b/docs/mac-ai-wait.md) 的基础上补充阅读位置、追问、可编辑发送预览和前沿关注。按 [Codex App Server](https://developers.openai.com/codex/app-server/) 与本机实际协议回执检查。版本号独立，功能和证据分列。
+
 ## 照看与放行
 
 对照 [Mac 说明](https://github.com/Sealdot/focus-garden/blob/babeaf2ece06d4d8ee3b0437bb8036066176954b/docs/mac-work-gate.md)、FeatureTips.swift、ComputerCare.swift、CareCoordination.swift 和 garden_run.py。
@@ -20,12 +22,13 @@
 
 对照 [AI 陪等](https://github.com/Sealdot/focus-garden/blob/babeaf2ece06d4d8ee3b0437bb8036066176954b/docs/mac-ai-wait.md)、[待办](https://github.com/Sealdot/focus-garden/blob/babeaf2ece06d4d8ee3b0437bb8036066176954b/docs/mac-todos.md)、GardenTodos.swift、WaitingGuide.swift 和 FrontierNews.swift。
 
-| 项目 | Windows 1.9.0 范围 | 待补或未验证 |
+| 项目 | Windows 1.10.0 范围 | 待补或未验证 |
 | --- | --- | --- |
 | 待办与续做 | 只记一件、手动清单预览、标题入历史可选、最近五轮留到下次、跨轮统计、下一步、改名、完成和重开。纸条或结果按来源编号防重 | 单一清单，无多项目分配、删除、工作室旧记录浏览或同步 |
 | 陪等 | 独立本机计时和纸条、与专注并行，可从首五个已关注轮次选择一个跟随，开启完成提醒，核对项主动转存 | 结束不取消原工具工作或提醒。未处理跨进程或跨设备延续 |
-| 等待聊天 | 本地草稿可选中手动复制，也可把公开文章标题和链接带入 | 不发送问题。无模型回答、连续追问、订阅鉴权、兴趣建议和主动搭话 |
-| AI 前沿 | 单次显式请求 Hugging Face 公开论文与博客，14 天窗口、4 小时内存缓存、同批链接防重、出处与原文节选 | 使用隔离响应测试。真实网络、来源格式与可用率未验。缺 NVIDIA 来源、关注与后台邀请、跨次已读去重、解释原理 |
+| 等待聊天 | 首页回到阅读位置，保留输入和预览编辑，清空及换题。内存四轮、至多两轮节选。每次预览后手动确认。订阅和普通额度双检、独立临时空工具会话、只接受匹配轮次的最终回答 | 依赖商店版 Codex 的实验接口。空白环境仅实测会话建立，订阅、额度、连续追问、账号切换和故障用协议替身。未用真实登录或模型。无私人兴趣、项目记忆、标题授权和照看页摘要问答 |
+| AI 前沿 | 单次或独立关注，Hugging Face 论文与博客、NVIDIA 中国开发者博客。UTC 日期、14 天、4 小时内存缓存、失败退避、最近 80 条摘要、讲解和追问。手动或已连接的进行中轮次共用邀请条件 | 固定列表仅用离线响应验收。线上可达性、格式变化和内容质量未验。提供可选中原文地址，无自动打开页面。无项目或兴趣邀请 |
+| 静默 | 等满 5 分钟，空闲 30 至 150 秒，重叠批次一次，间隔至少 30 分钟。今天安静可撤回。Windows [输入桌面](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getuserobjectinformationw)和[通知状态](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ne-shellapi-query_user_notification_state)替代 Mac 的锁屏、通知条件 | 真实锁屏、会议、显示器休眠与系统免打扰未做真机验证。未接入会议识别，不保证检测到所有通话 |
 | 任务来源 | 本机商店版 Codex 状态接口，Windows 零字节脚本信号。检查连接仅复查已开启的来源和失败的额度查询 | 脚本可显式上报待确认。无通用权限钩子、Devin Local 自动发现、回原对话或登录启动。Codex 只验空白资料和合成轮次 |
 | 消息 | 默认静默成功，按轮与每轮选项、未读、失败和中断逐条知道了。待确认和验收保护，支持暂停气泡 30 分钟 | 没有自动批准、重试或撤销外部操作。需专用环境验证真实通知免打扰、键鼠和多屏 |
 | 额度 | Codex 剩余、阈值、用尽与周期变化独立开关 | 仅验隔离回应，未登录查真实额度。尚无 Devin 日周额度或账号切换连续性证明 |
