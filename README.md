@@ -13,7 +13,7 @@
 <p align="center">
   <strong>Download 下载</strong> · <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/v3.15.0/FocusGarden-3.15.0-Mac.zip">Mac</a></strong>
   ·
-  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/windows-v1.12.0/FocusGarden-Windows-1.12.0-win-x64.zip">Windows 11 preview</a></strong><br>
+  <strong><a href="https://github.com/Sealdot/focus-garden/releases/download/windows-v1.14.0/FocusGarden-Windows-1.14.0-win-x64.zip">Windows 11 preview</a></strong><br>
   <a href="#install-on-mac">Mac 安装</a> · <a href="#install-on-windows">Windows 安装</a> · <a href="#build-locally">Build from source</a>
 </p>
 
@@ -59,13 +59,13 @@ Quit the previous version, unzip the [Mac download](https://github.com/Sealdot/f
 
 ### Install on Windows
 
-**Windows 1.12.0 preview · Windows 11 x64** · [Windows guide 使用指南](Windows/README.md) · [Release notes 更新说明](https://github.com/Sealdot/focus-garden/releases/tag/windows-v1.12.0) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.12.0/SHA256SUMS.txt)
+**Windows 1.14.0 preview · Windows 11 x64** · [Windows guide 使用指南](Windows/README.md) · [Release notes 更新说明](https://github.com/Sealdot/focus-garden/releases/tag/windows-v1.14.0) · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.14.0/SHA256SUMS.txt)
 
-Extract the entire [Windows ZIP](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.12.0/FocusGarden-Windows-1.12.0-win-x64.zip) into a new writable folder. Run **FocusGarden.Windows.exe** and look for the paw in the system tray. This preview is unsigned. When upgrading, quit the old app, back up **Data** and copy it beside the new executable before starting.
+Extract the entire [Windows ZIP](https://github.com/Sealdot/focus-garden/releases/download/windows-v1.14.0/FocusGarden-Windows-1.14.0-win-x64.zip) into a new writable folder. Run **FocusGarden.Windows.exe** and look for the paw in the system tray. This preview is unsigned. When upgrading, quit the old app, back up **Data** and copy it beside the new executable before starting.
 
 完整解压到新的可写目录，运行 **FocusGarden.Windows.exe**，在通知区域找爪印。试用版未签名。升级时先退出旧版、备份 **Data**，把它复制到新程序旁再启动。
 
-[Windows 1.12.0 verification notes · 实测范围](Windows/STATUS.md) cover tests with simulated data. The [hosted Windows check](https://github.com/Sealdot/focus-garden/actions/runs/52471562415) also tested live recommendations, clipboard copy and browser launch. 另在独立 Windows 环境验证了在线推荐、复制和浏览器启动。真实订阅问答尚未实测。
+[Windows 1.14.0 verification notes · 实测范围](Windows/STATUS.md) cover the paw calendar, session history, clean starts and upgrades. [GitHub Windows 测试](https://github.com/Sealdot/focus-garden/actions/runs/52483194945)验证了爪印日历、记录回看、解压启动和从 1.12.0 升级。真实订阅问答尚未实测。
 
 ## Everyday uses · 更多日常场景
 
@@ -88,7 +88,7 @@ Mac 可以关注 Codex 和 Devin Local，Windows 可以关注本机 Codex 和脚
 
 ## Start from the paw · 点爪印就能开始
 
-点 Mac 菜单栏或 Windows 任务栏通知区域的爪印。任务可以留空，点 **开始专注 25 分钟** 即可计时。**改时长** 只改变本轮选择。计时中可以暂停、继续或提前结束。收起小卡和隐藏栗子都不会停表。点底栏 **待办** 看清单，点 **更多** 找外观和设置。在 Mac 上，点栗子名字下方的时长可以看今天的记录。
+点 Mac 菜单栏或 Windows 任务栏通知区域的爪印。任务可以留空，点 **开始专注 25 分钟** 即可计时。点 **改时长** 可临时调整本轮时长。Windows 也可以保存个人或项目默认时长。计时中可以暂停、继续或提前结束。收起小卡和隐藏栗子都不会停表。点底栏 **待办** 看清单，点 **更多** 找外观和设置。在 Mac 上，点栗子名字下方的时长可以看今天的记录。
 
 <p align="center">
   <img src="docs/screenshots/paw/mac-home.png" width="318" alt="Mac 菜单栏首屏，开始专注、改时长和待办">
@@ -110,11 +110,22 @@ Both apps work offline in English and Simplified Chinese. Choose **Duration** to
 
 Open **To-dos** at the bottom of the paw menu. Press **⌘ Return** to save a task for later, or **Return** to start focusing. **Continue** brings back your pinned task or the last open to-do you worked on. New captures leave your current timer and your place intact. To-dos stay on this Mac. You choose when to mark a task complete and whether its title goes into the focus record. [操作与隐私说明](docs/mac-todos.md)
 
+### Windows · 爪印日历与专注记录
+
+点今天的时长，再选 **爪印日历**。在月历里找有记录的日子，或从周图点进某一天，查看每轮的结果和手记。上午专注 18 分钟，下午再做 7 分钟，今天就有一枚整印。暂停和休息不计入专注。
+
+[Windows 1.14.0](docs/releases/windows-v1.14.0.md) lets you pick a day in the paw calendar and revisit its sessions. Count up from zero or choose a timer for the task at hand. Record your progress and leave the to-do open for tomorrow.
+
+<p align="center">
+  <img src="docs/screenshots/paw/windows-month.png" width="318" alt="Windows 爪印月历，选择日期查看当天的专注记录">
+  <img src="docs/screenshots/paw/windows-week.png" width="318" alt="Windows 周图，按天回看专注时间和整印">
+</p>
+
 ### Windows · 读原文、项目提醒与会议免扰
 
 打开 **更多 → 陪我等 AI → 看看 AI 前沿**。点标题或 **读原文**，用浏览器查看来源。点 **问 AI** 可以先写问题，再核对实际发送的文字。错过邀请，从 **近期推荐** 找回文章。浏览文章不消耗模型额度。
 
-[Windows 1.12.0](docs/releases/windows-v1.12.0.md) opens the original article in your browser. Revisit recent recommendations or draft a question and review the text before sending it to Codex. You can also attach a project reminder to a to-do or silence bubbles for a meeting while your timer keeps running.
+Windows also opens the original article in your browser. Revisit recent recommendations or draft a question and review the text before sending it to Codex. You can also attach a project reminder to a to-do or silence bubbles for a meeting while your timer keeps running.
 
 <p align="center">
   <img src="docs/screenshots/paw/windows-wait.png" width="292" alt="陪我等 AI，写下核对项后可加入待办、提问或浏览公开资料">
@@ -142,7 +153,7 @@ Open **To-dos** at the bottom of the paw menu. Press **⌘ Return** to save a ta
 
 Mac 可以关注 Codex 和 Devin Local。Codex 的自动任务和额度提醒共用一个后台读取进程。只开额度提醒时，检查完就释放。待确认提醒需另行授权。Windows 的任务来源有本机 Codex 和本机脚本，两者默认关闭。只有脚本可以报告待确认。
 
-**Windows 任务提醒**　失败或中断可逐条点「知道了」。可单独开启本机 Codex 额度提醒。点掉栗子的额度气泡，托盘里那条未读也会消失。气泡自己收起时，低额度和重置提醒会在专注区下方留一行。看完收起小卡即可。待确认和写了验收项的任务仍留给你处理。
+**Windows 任务提醒**　失败或中断可逐条点「知道了」。可单独开启本机 Codex 额度提醒。点掉栗子的额度气泡，托盘里那条未读也会消失。气泡自己收起时，低额度和重置提醒会在专注区下方留一行。看完收起小卡即可。待确认和带验收项的任务可选「稍后处理」，徽标会保留。清理已读记录需要单独确认。
 
 <p align="center">
   <img src="docs/screenshots/paw/mac-alerts.png" width="274" alt="Mac 示例，只有一条待确认消息，12 轮普通完成已折叠">
@@ -186,7 +197,7 @@ Chestnut can warn you about resource pressure, hold opted-in local builds until 
   <img src="docs/screenshots/waiting/invitation.png" width="296" alt="栗子分享一篇跨层共享 KV 缓存的论文，附来源、日期和让 Codex 讲讲按钮">
 </p>
 
-**Windows**　点 **爪印 → 更多 → 陪我等 AI → 看看 AI 前沿**，选「只看这一次」或「关注并看一条」。点「查看内容」可以先编辑问题，确认发送才会尝试使用本机商店版 Codex 的 ChatGPT 订阅。读回答时收起小卡，点首页「继续阅读」可回到原处。真实账号问答和在线新闻尚未实测。
+**Windows**　点 **爪印 → 更多 → 陪我等 AI → 看看 AI 前沿**，选「只看这一次」或「关注并看一条」。点「查看内容」可以先编辑问题，确认发送才会尝试使用本机商店版 Codex 的 ChatGPT 订阅。读回答时收起小卡，点首页「继续阅读」可回到原处。本版用离线资料测试，真实账号问答尚未实测。
 
 **Mac**　从 **爪印 → 更多 → 提醒与聊天 → 聊一句 → 看看 AI 前沿** 进去。可以只看一条，也可以点 **关注并看一条**。等任务满 5 分钟，手边空下来时，栗子会从近两周的论文和技术博客里挑一条，带上日期和出处。
 
