@@ -36,7 +36,8 @@ public sealed record ReminderChange(ReminderBook Book, Reminder? Alert = null);
 /// One immutable row per source, session and turn. Times are UTC milliseconds.
 /// A terminal result is absorbing, even if another poll delivers an older status.
 public sealed partial record ReminderBook(Reminder[] Rows, bool Every = false, bool Codex = false, bool Script = false,
-    long CodexFloor = 0, long ScriptFloor = 0, bool Quota = false, Allowance[]? Limits = null)
+    long CodexFloor = 0, long ScriptFloor = 0, bool Quota = false, Allowance[]? Limits = null,
+    bool ComputerCare = false, bool Coordinate = false, FeatureTips? Tips = null)
 {
     public static ReminderBook Empty => new([]);
     public bool Enabled(TaskSource source) => source == TaskSource.Codex ? Codex : Script;
@@ -62,6 +63,7 @@ public sealed partial record ReminderBook(Reminder[] Rows, bool Every = false, b
             limits.DistinctBy(q => q.Window.Key).Count() != limits.Length ||
             limits.Where(q => q.Unread).Select(q => q.Id).Distinct().Count() != limits.Count(q => q.Unread)))
             throw new JsonException("Invalid saved quota");
+        if (book.Coordinate && !book.ComputerCare) throw new JsonException("PC care required for coordination");
         return book;
     }
 

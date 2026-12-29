@@ -100,13 +100,20 @@ internal static partial class Isolated
             Until(() => Book().Unread == 4,"three important results plus requested completion",35);
             Check(Book().Inbox.First().Signal.Phase == TurnPhase.Waiting,"pending input first");
             Open(trial.Id);
+            var failed = Book().Inbox.Single(r => r.Signal.Phase == TurnPhase.Failed);
+            Click("More"); Click("ReminderLink"); Click("GotIt"+failed.Signal.Id.Turn.ToString("N"));
+            Until(() => Book().Unread==3 && Book().Inbox.Any(r => r.Signal.Phase==TurnPhase.Waiting) &&
+                Book().Inbox.Any(r => r.Signal.Phase==TurnPhase.Interrupted) && Book().Inbox.Any(r => r.Check=="核对图例"),
+                "dismiss only this failure, keep input, interruption and review");
+            Click("Back"); Click("Back");
             Click("HomeTask");
-            Check(Book().Unread==4,"approval detail keeps unread");
+            Check(Book().Unread==3,"approval detail keeps unread");
             Click("ReviewNotice");
-            Until(() => Book().Unread==3 && Book().Open.Any(r => r.Signal.Phase == TurnPhase.Waiting),
+            Until(() => Book().Unread==2 && Book().Open.Any(r => r.Signal.Phase == TurnPhase.Waiting),
                 "manual read does not approve");
-            Click("More"); Click("ReminderLink"); Click("ReadAll");
+            Click("HomeGotIt");
             Until(() => Book().Unread==1 && Book().Inbox.Single().Check=="核对图例","preserve checklist");
+            Click("More"); Click("ReminderLink");
             Click("Notice"+turn.ToString("N"));
             Click("ReviewNotice");
             Until(() => Book().Unread==0,"review checklist");

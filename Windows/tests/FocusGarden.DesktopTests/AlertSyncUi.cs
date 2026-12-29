@@ -126,7 +126,8 @@ internal static partial class Isolated
         Click(c.CloseCard);
         Check(center.Book.Unread==2,"home close keeps failure and hidden ordinary");
         Home(); Click(c.More); Click(c.ReminderLink);
-        Click((Button)c.InboxList.Children[0]);
+        var line = (DockPanel)c.InboxList.Children[0];
+        Click((Button)line.Children[1]);
         Check(c.Page==Sheet.Notice && c.NoticeHeading.Text.Contains("失败") && center.Book.Unread==1,
             "inbox failure opens read detail");
         c.Dismiss();
@@ -185,6 +186,7 @@ internal static partial class Isolated
             return finish.Task;
         }
         using var center = new ReminderCenter(data,true,Fixture);
+        center.CheckConnections();
         Check(calls==0,"no quota request before consent");
         var blocker=Directory.CreateDirectory(Path.Combine(data,"reminders.json.tmp"));
         Check(!center.Change(center.Book.WithQuota(true)) && !center.Book.Quota && calls==0,
@@ -193,13 +195,15 @@ internal static partial class Isolated
         center.Change(center.Book.WithQuota(true));
         for (int i=0;i<100 && !center.QuotaChecked;i++) await Task.Delay(25);
         Check(calls==1 && center.QuotaUnavailable && center.Book.Unread==0,"unavailable source invents nothing");
-        center.Change(center.Book.WithQuota(false));
-        center.Change(center.Book.WithQuota(true));
+        center.CheckConnections();
+        center.CheckConnections();
         var pending=await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Check(calls==2 && center.Checking && !center.CanCheck,"manual retry coalesces and never starts other sources");
         center.Change(center.Book.WithQuota(false));
         finish.SetResult([new(300,0,null)]);
         await Task.Delay(100);
         Check(pending.IsCancellationRequested && center.Book.Unread==0 && center.Book.Limits==null &&
-            !center.QuotaUnavailable && !center.Book.Quota,"opt-out cancels poll and rejects a late reply");
+            !center.QuotaUnavailable && !center.Book.Quota && !center.Checking && !center.CanCheck,
+            "opt-out cancels poll and rejects a late reply");
     }
 }

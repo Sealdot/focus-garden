@@ -67,12 +67,13 @@ public partial class Card
         ReminderPage.Visibility = ShowIf(Page == Sheet.Reminders);
         SourcePage.Visibility = ShowIf(Page == Sheet.Sources);
         WatchPage.Visibility = ShowIf(Page == Sheet.Watch);
-        bool config = Page is Sheet.Reminders or Sheet.Sources or Sheet.Watch or Sheet.Notice;
+        bool config = Page is Sheet.Reminders or Sheet.Sources or Sheet.Watch or Sheet.Notice or Sheet.Care or Sheet.Gate or Sheet.Tips;
         ReminderWarnings.Visibility = ShowIf(config && (Center.Unreadable || Center.WriteFailed));
         if (!config) return;
         ReminderWarning.Text = Center.Unreadable ? L("无法读取提醒，已停止检查并保留原文件。","Cannot read alerts. Polling stopped. The file was preserved.")
             : L("更改未保存。退出前请检查写入权限并重试。","Changes not saved. Check write access before quitting.");
         RetryReminders.Content = Center.Unreadable ? L("重新读取提醒","Reload alerts") : L("再存一次","Save again");
+        if (Page is Sheet.Care or Sheet.Gate or Sheet.Tips) return;
         EveryRound.IsEnabled = CodexEnabled.IsEnabled = QuotaEnabled.IsEnabled = ScriptEnabled.IsEnabled = !Center.Unreadable;
         EveryRound.IsChecked = book.Every;
         CodexEnabled.IsChecked = book.Codex;
@@ -101,6 +102,11 @@ public partial class Card
         SignalWarning.Visibility = SourceHealth.Visibility = ShowIf(warning.Length != 0);
         if (Page == Sheet.Sources)
         {
+            CheckSources.Content=Center.Checking ? L("正在检查…","Checking…") : L("检查连接","Check connections");
+            CheckSources.IsEnabled=!Center.Unreadable && Center.CanCheck;
+            SourceResult.Text=Center.CheckedAt is DateTime time ?
+                L("手动检查结束 · ","Check finished · ")+time.ToString("HH:mm:ss") :
+                L("只复查已开启的任务来源和查询失败的额度。","Rechecks selected task sources and retries failed limit queries only.");
             SourcePolicy.Text = L("只检查你选中的来源。选择会保留，关闭后停止检查。不会替你确认或运行任务。",
                 "Only selected sources are checked. Choices are saved. No task is run or approved for you.");
             CodexEnabled.Content = L("本机 Codex","Local Codex");
@@ -149,7 +155,16 @@ public partial class Card
             if (note.Task is { } task)
                 AutomationProperties.SetAutomationId(button,"Notice"+task.Signal.Id.Turn.ToString("N"));
             button.Click += (_,_) => ViewNotice(note,button);
-            InboxList.Children.Add(button);
+            if (note.CanAcknowledge)
+            {
+                var line = new DockPanel();
+                var ack = AcknowledgeButton(note,false);
+                DockPanel.SetDock(ack,Dock.Right);
+                line.Children.Add(ack);
+                line.Children.Add(button);
+                InboxList.Children.Add(line);
+            }
+            else InboxList.Children.Add(button);
         }
 
         OpenList.Children.Clear();

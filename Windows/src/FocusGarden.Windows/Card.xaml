@@ -25,6 +25,7 @@
         </DockPanel>
         <Grid x:Name="Navigation" Margin="0,0,0,14" Visibility="Collapsed">
           <Button x:Name="Back" Style="{StaticResource Small}" HorizontalAlignment="Left"/>
+          <Button x:Name="CollapseChat" Style="{StaticResource Small}" HorizontalAlignment="Right" Visibility="Collapsed"/>
           <TextBlock x:Name="TitleText" HorizontalAlignment="Center" FontSize="17" FontWeight="Bold"
                      VerticalAlignment="Center" MaxWidth="202" TextWrapping="Wrap"/>
         </Grid>
@@ -44,6 +45,12 @@
               <TextBlock x:Name="Placeholder" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
                          Margin="13,0,0,0" IsHitTestVisible="False"/>
             </Grid>
+            <Button x:Name="SaveTask" Style="{StaticResource Small}" HorizontalAlignment="Right" Visibility="Collapsed"/>
+            <Button x:Name="ResumeTodo" Style="{StaticResource Small}" HorizontalAlignment="Right" Visibility="Collapsed"/>
+            <StackPanel x:Name="LinkedTodo" Visibility="Collapsed" Margin="0,6,0,0">
+              <TextBlock x:Name="LinkedNext" Style="{StaticResource SmallText}"/>
+              <CheckBox x:Name="KeepTitle" Margin="1,5,0,0"/>
+            </StackPanel>
             <DockPanel Margin="0,10,0,0">
               <Button x:Name="Options" DockPanel.Dock="Right" Margin="9,0,0,0" MinWidth="83"
                       Style="{StaticResource Sub}"/>
@@ -85,14 +92,27 @@
                   Margin="0,7,0,0" Padding="3,2" MinHeight="26" Visibility="Collapsed">
             <TextBlock x:Name="LimitBrief" TextTrimming="CharacterEllipsis"/>
           </Button>
-          <Button x:Name="HomeTask" Margin="0,7,0,0" Background="{StaticResource Field}"
-                  HorizontalContentAlignment="Left" Visibility="Collapsed">
-            <TextBlock x:Name="TaskBrief" TextTrimming="CharacterEllipsis" FontSize="13"/>
+          <DockPanel>
+            <StackPanel x:Name="HomeAcknowledge" DockPanel.Dock="Right" Margin="0,7,0,0" Visibility="Collapsed"/>
+            <Button x:Name="HomeTask" Margin="0,7,0,0" Background="{StaticResource Field}"
+                    HorizontalContentAlignment="Left" Visibility="Collapsed">
+              <TextBlock x:Name="TaskBrief" TextWrapping="Wrap" FontSize="13"/>
+            </Button>
+          </DockPanel>
+          <Button x:Name="HomeGate" Style="{StaticResource Small}" HorizontalContentAlignment="Left"
+                  Margin="0,7,0,0" Visibility="Collapsed"/>
+          <Button x:Name="HomeCare" Style="{StaticResource Small}" HorizontalContentAlignment="Left"
+                  Margin="0,7,0,0" Padding="3,2" MinHeight="26" Visibility="Collapsed">
+            <TextBlock x:Name="CareBrief" TextWrapping="Wrap"/>
           </Button>
           <Button x:Name="RecoverPet" Style="{StaticResource Small}" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="Collapsed"/>
+          <TextBlock x:Name="ListWarning" Style="{StaticResource SmallText}" Foreground="{StaticResource Clay}" Visibility="Collapsed"/>
+          <Button x:Name="WaitReturn" Style="{StaticResource Small}" Visibility="Collapsed"/>
+          <Button x:Name="ContinueChat" Style="{StaticResource Sub}" Visibility="Collapsed" Margin="0,5,0,0"/>
           <Separator Margin="0,16,0,9"/>
           <DockPanel>
             <Button x:Name="More" Style="{StaticResource Small}" DockPanel.Dock="Right" FontWeight="SemiBold"/>
+            <Button x:Name="TodoLink" Style="{StaticResource Small}" DockPanel.Dock="Right" FontWeight="SemiBold" Margin="0,0,5,0"/>
             <Path Data="M 8,1 A7,7 0 1 0 8.01,1 M 8,4 L8,8 11,10" Stroke="#9D6745" StrokeThickness="1.5"
                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="1,0,7,0"/>
             <TextBlock x:Name="Today" Style="{StaticResource SmallText}" VerticalAlignment="Center"/>
@@ -112,7 +132,9 @@
         </StackPanel>
         <StackPanel x:Name="Hub" Visibility="Collapsed">
           <Button x:Name="Records" Tag="M 10,1 A9,9 0 1 0 10.01,1 M 10,5 L10,10 14,12" Style="{StaticResource Row}"/>
+          <Button x:Name="WaitLink" Tag="M 4,2 H18 M4,20 H18 M6,2 V6 L16,16 V20 M16,2 V6 L6,16 V20" Style="{StaticResource Row}"/>
           <Button x:Name="ReminderLink" Tag="M 3,16 L5,13 V8 A6,6 0 0 1 17,8 V13 L19,16 Z M9,19 Q11,22 13,19 M11,0 V2" Style="{StaticResource Row}"/>
+          <Button x:Name="CareLink" Tag="M 1,11 H6 L9,3 L13,19 L16,11 H21" Style="{StaticResource Row}"/>
           <Button x:Name="Desktop" Tag="M 1,2 H21 V16 H1 Z M 11,16 V20 M 6,20 H16" Style="{StaticResource Row}"/>
           <Button x:Name="Settings" Tag="M 1,5 H5 M 11,5 H21 M 1,16 H12 M 18,16 H21 M8,2 A3,3 0 1 0 8.01,2 M15,13 A3,3 0 1 0 15.01,13" Style="{StaticResource Row}"/>
         </StackPanel>
@@ -129,6 +151,7 @@
                     </DockPanel>
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding Note}" Style="{StaticResource SmallText}" Margin="0,4,0,0" Visibility="{Binding HasNote}"/>
+                    <Button Content="{Binding Action}" Tag="{Binding Saved}" Click="LeaveForNext" Style="{StaticResource Small}" HorizontalAlignment="Right"/>
                   </StackPanel>
                 </Border>
               </DataTemplate>
@@ -140,12 +163,79 @@
                      AutomationProperties.LiveSetting="Polite" Margin="0,0,0,6"/>
           <Button x:Name="RetryReminders" Style="{StaticResource Sub}" Margin="0,0,0,10"/>
         </StackPanel>
+        <StackPanel x:Name="CarePage" Visibility="Collapsed">
+          <CheckBox x:Name="CareEnabled" Margin="1,3,0,8" FontWeight="SemiBold"/>
+          <TextBlock x:Name="CareIntro" Style="{StaticResource SmallText}" Margin="1,0,0,12"/>
+          <Button x:Name="GateLink" Style="{StaticResource Sub}" Margin="0,0,0,12"/>
+          <StackPanel x:Name="CareReadings" Visibility="Collapsed">
+            <Border x:Name="CarePanel" Background="{StaticResource Leaf}" Padding="13,12" CornerRadius="12">
+              <StackPanel>
+                <TextBlock x:Name="CareHeading" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock x:Name="CareHint" Style="{StaticResource SmallText}" Margin="0,5,0,0"/>
+                <Grid Margin="0,11,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="27"/><RowDefinition Height="27"/><RowDefinition Height="27"/>
+                  </Grid.RowDefinitions>
+                  <TextBlock x:Name="CpuLabel" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="MemoryLabel" Grid.Row="1" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="DiskLabel" Grid.Row="2" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="CpuValue" Grid.Column="1" VerticalAlignment="Center" TextAlignment="Right" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="MemoryValue" Grid.Column="1" Grid.Row="1" VerticalAlignment="Center" TextAlignment="Right" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="DiskValue" Grid.Column="1" Grid.Row="2" VerticalAlignment="Center" TextAlignment="Right" FontWeight="SemiBold"/>
+                </Grid>
+              </StackPanel>
+            </Border>
+            <CheckBox x:Name="TellOnRecovery" Margin="1,13,0,3"/>
+            <Button x:Name="DismissCare" Style="{StaticResource Sub}" Margin="0,11,0,0"/>
+            <TextBlock x:Name="CareFrequency" Style="{StaticResource SmallText}" Margin="1,11,0,0"/>
+            <Expander x:Name="CareWhy" Margin="0,9,0,0">
+              <TextBlock x:Name="CareReason" Style="{StaticResource SmallText}" Margin="1,6,0,0"/>
+            </Expander>
+            <StackPanel x:Name="CareLog" Margin="0,9,0,0">
+              <TextBlock x:Name="CareRecent" Style="{StaticResource SmallText}"/>
+              <Button x:Name="ClearCare" Style="{StaticResource Small}" HorizontalAlignment="Left"/>
+            </StackPanel>
+          </StackPanel>
+          <Separator/>
+          <TextBlock x:Name="CarePrivacy" Style="{StaticResource SmallText}" Margin="1,0,0,4"/>
+        </StackPanel>
+        <StackPanel x:Name="GatePage" Visibility="Collapsed">
+          <CheckBox x:Name="GateEnabled" FontWeight="SemiBold" Margin="1,2,0,7"/>
+          <TextBlock x:Name="GateIntro" Style="{StaticResource SmallText}"/>
+          <Button x:Name="GoCare" Style="{StaticResource Sub}" Margin="0,10,0,0"/>
+          <TextBlock x:Name="GateHealth" Foreground="{StaticResource Clay}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+          <StackPanel x:Name="GateControls">
+            <Button x:Name="Reserve" Style="{StaticResource Sub}" Margin="0,8,0,8"/>
+            <TextBlock x:Name="GateSummary" Style="{StaticResource SmallText}" Margin="1,1,1,6"/>
+            <StackPanel x:Name="GateJobs"/>
+            <StackPanel x:Name="GateGrants"/>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel x:Name="GrantPage" Visibility="Collapsed">
+          <TextBlock x:Name="GrantHeading" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="16"/>
+          <Border CornerRadius="12" Background="{StaticResource Field}" Padding="12" Margin="0,10">
+            <TextBlock x:Name="GrantScope" TextWrapping="Wrap" LineHeight="21"/>
+          </Border>
+          <TextBlock x:Name="GrantHelp" Style="{StaticResource SmallText}"/>
+          <Button x:Name="Approve" Style="{StaticResource Main}" Margin="0,12,0,0"/>
+          <Button x:Name="Decline" Style="{StaticResource Small}" Margin="0,6,0,0"/>
+        </StackPanel>
+        <StackPanel x:Name="TipsPage" Visibility="Collapsed">
+          <CheckBox x:Name="TipsEnabled" Margin="1,2,0,8" FontWeight="SemiBold"/>
+          <TextBlock x:Name="TipsIntro" Style="{StaticResource SmallText}"/>
+          <StackPanel x:Name="TipList" Margin="0,10,0,0"/>
+        </StackPanel>
         <StackPanel x:Name="ReminderPage" Visibility="Collapsed">
           <Border Background="#E9EDE1" Padding="13,11" CornerRadius="12">
             <StackPanel>
               <TextBlock x:Name="ModeTitle" FontWeight="SemiBold" FontSize="15"/>
               <TextBlock x:Name="ModeHint" Style="{StaticResource SmallText}" Margin="0,4,0,0"/>
               <CheckBox x:Name="EveryRound" Margin="0,11,0,1"/>
+              <Button x:Name="MuteAlerts" Style="{StaticResource Small}" HorizontalAlignment="Left" Margin="0,5,0,0"/>
             </StackPanel>
           </Border>
           <DockPanel Margin="1,9,0,4">
@@ -176,7 +266,96 @@
             <TextBlock x:Name="NoticeBody" TextWrapping="Wrap" LineHeight="22"/>
           </Border>
           <TextBlock x:Name="NoticeHelp" Style="{StaticResource SmallText}" Margin="0,10,0,0"/>
+          <Button x:Name="NoticeTodo" Style="{StaticResource Sub}" Margin="0,10,0,0"/>
           <Button x:Name="ReviewNotice" Style="{StaticResource Main}" Margin="0,14,0,0"/>
+        </StackPanel>
+        <StackPanel x:Name="TodosPage" Visibility="Collapsed">
+          <TextBlock x:Name="TodoHelp" Style="{StaticResource SmallText}" Margin="1,0,0,8"/>
+          <UniformGrid Columns="2">
+            <Button x:Name="NewTodo" Style="{StaticResource Sub}" Margin="0,0,4,0"/>
+            <Button x:Name="PasteTodo" Style="{StaticResource Sub}" Margin="4,0,0,0"/>
+          </UniformGrid>
+          <Button x:Name="ReadTodos" Style="{StaticResource Sub}"/>
+          <StackPanel x:Name="TodoRows" Margin="0,8,0,2"/>
+          <Button x:Name="MoreTodos" Style="{StaticResource Small}"/>
+          <Button x:Name="ShowCompleted" Style="{StaticResource Small}"/>
+        </StackPanel>
+        <StackPanel x:Name="EditPage" Visibility="Collapsed">
+          <TextBlock x:Name="EditHelp" Style="{StaticResource SmallText}" Margin="1,0,0,8"/>
+          <TextBox x:Name="TodoTitle" MaxLength="160" TextWrapping="Wrap" MinHeight="40"/>
+          <TextBlock x:Name="NextLabel" FontWeight="SemiBold" Margin="1,12,0,5"/>
+          <TextBox x:Name="TodoNext" MaxLength="320" AcceptsReturn="True" TextWrapping="Wrap" Height="78" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+          <TextBlock x:Name="TodoWarning" Style="{StaticResource SmallText}" Foreground="{StaticResource Clay}" Margin="1,7,0,0"/>
+          <Button x:Name="StoreTodo" Style="{StaticResource Main}" Margin="0,10,0,0"/>
+          <Button x:Name="UseText" Style="{StaticResource Small}"/>
+          <StackPanel x:Name="TodoHistory"/>
+        </StackPanel>
+        <StackPanel x:Name="PastePage" Visibility="Collapsed">
+          <TextBlock x:Name="PasteHelp" Style="{StaticResource SmallText}" Margin="0,0,0,8"/>
+          <TextBox x:Name="PlainList" MaxLength="4096" AcceptsReturn="True" TextWrapping="Wrap" Height="108" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+          <Button x:Name="PreviewList" Style="{StaticResource Sub}" Margin="0,10,0,6"/>
+          <StackPanel x:Name="Candidates"/>
+        </StackPanel>
+        <StackPanel x:Name="WaitPage" Visibility="Collapsed">
+          <TextBlock x:Name="WaitingClock" Foreground="{StaticResource Moss}" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="32"/>
+          <TextBlock x:Name="WaitHelp" Style="{StaticResource SmallText}" Margin="0,4,0,10"/>
+          <Button x:Name="BeginWait" Style="{StaticResource Main}"/>
+          <StackPanel x:Name="DuringWait">
+            <StackPanel x:Name="BoundTurns" Margin="0,0,0,5"/>
+            <TextBlock x:Name="WaitLabel" FontWeight="SemiBold" Margin="0,2,0,5"/>
+            <TextBox x:Name="WaitNote" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="160" Height="69" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+            <Button x:Name="WaitTodo" Style="{StaticResource Sub}" Margin="0,8,0,4"/>
+            <Button x:Name="StopWaiting" Style="{StaticResource Small}"/>
+            <StackPanel x:Name="EndWaitPrompt" Visibility="Collapsed">
+              <TextBlock x:Name="EndWaitHelp" Style="{StaticResource SmallText}" Margin="0,8,0,4"/>
+              <UniformGrid Columns="2">
+                <Button x:Name="KeepWaiting" Style="{StaticResource Sub}" Margin="0,0,3,0"/>
+                <Button x:Name="ClearWait" Foreground="{StaticResource Clay}" Background="{StaticResource Blush}" Margin="3,0,0,0"/>
+              </UniformGrid>
+            </StackPanel>
+          </StackPanel>
+          <Separator Margin="0,12,0,12"/>
+          <Button x:Name="DraftLink" Style="{StaticResource Sub}"/>
+          <Button x:Name="NewsLink" Style="{StaticResource Sub}" Margin="0,7,0,0"/>
+        </StackPanel>
+        <StackPanel x:Name="DraftPage" Visibility="Collapsed">
+          <TextBlock x:Name="DraftHelp" Style="{StaticResource SmallText}" Margin="0,0,0,8"/>
+          <StackPanel x:Name="ConversationPage">
+            <TextBlock x:Name="ChatSource" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6"/>
+            <ScrollViewer x:Name="Reading" Height="234" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,6">
+              <StackPanel x:Name="Turns"/>
+            </ScrollViewer>
+            <TextBlock x:Name="QuestionLabel" Style="{StaticResource SmallText}" Margin="1,4"/>
+            <TextBox x:Name="DraftText" IsUndoEnabled="False" TextWrapping="Wrap" AcceptsReturn="True" Height="82" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+            <Button x:Name="PreviewChat" Style="{StaticResource Main}" Margin="0,8,0,0"/>
+            <UniformGrid Columns="2" Margin="0,4,0,0">
+              <Button x:Name="SelectDraft" Style="{StaticResource Small}"/>
+              <Button x:Name="ChatNews" Style="{StaticResource Small}"/>
+            </UniformGrid>
+          </StackPanel>
+          <StackPanel x:Name="ReviewPage" Visibility="Collapsed">
+            <TextBox x:Name="ReviewText" IsUndoEnabled="False" TextWrapping="Wrap" AcceptsReturn="True" Height="225" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+            <TextBlock x:Name="ByteCount" Style="{StaticResource SmallText}" Margin="1,6,1,8"/>
+            <Button x:Name="SendChat" Style="{StaticResource Main}"/>
+            <Button x:Name="ReviseChat" Style="{StaticResource Sub}" Margin="0,6,0,0"/>
+          </StackPanel>
+          <TextBlock x:Name="ChatStatus" Style="{StaticResource SmallText}" Foreground="{StaticResource Clay}" Margin="1,8,1,0" AutomationProperties.LiveSetting="Polite"/>
+          <Button x:Name="ClearDraft" Style="{StaticResource Small}" Margin="0,3,0,0"/>
+        </StackPanel>
+        <StackPanel x:Name="NewsPage" Visibility="Collapsed">
+          <TextBlock x:Name="NewsHelp" Style="{StaticResource SmallText}" Margin="0,0,0,10"/>
+          <Button x:Name="ReadNews" Style="{StaticResource Main}"/>
+          <Button x:Name="FollowNews" Style="{StaticResource Sub}" Margin="0,6,0,0"/>
+          <Button x:Name="QuietNews" Style="{StaticResource Small}" Margin="0,4,0,0"/>
+          <TextBlock x:Name="NewsWarning" Style="{StaticResource SmallText}" Foreground="{StaticResource Clay}" Margin="1,4" AutomationProperties.LiveSetting="Polite"/>
+          <Button x:Name="RetryNews" Style="{StaticResource Small}"/>
+          <TextBlock x:Name="NewsStatus" Style="{StaticResource SmallText}" Margin="0,8,0,3" AutomationProperties.LiveSetting="Polite"/>
+          <StackPanel x:Name="StoryCard"/>
+          <StackPanel x:Name="SwitchStory" Visibility="Collapsed">
+            <TextBlock x:Name="SwitchHelp" Style="{StaticResource SmallText}" Margin="0,6"/>
+            <Button x:Name="KeepChat" Style="{StaticResource Sub}"/>
+            <Button x:Name="ChangeChat" Style="{StaticResource Small}"/>
+          </StackPanel>
         </StackPanel>
         <StackPanel x:Name="SourcePage" Visibility="Collapsed">
           <TextBlock x:Name="SourcePolicy" Style="{StaticResource SmallText}" Margin="1,0,0,8"/>
@@ -189,6 +368,8 @@
           <CheckBox x:Name="ScriptEnabled" FontWeight="SemiBold"/>
           <TextBlock x:Name="ScriptHint" Style="{StaticResource SmallText}" Margin="22,0,0,9"/>
           <TextBlock x:Name="SourceHealth" TextWrapping="Wrap" Foreground="{StaticResource Clay}" Margin="1,6,0,1"/>
+          <Button x:Name="CheckSources" Style="{StaticResource Sub}" Margin="0,8,0,4"/>
+          <TextBlock x:Name="SourceResult" Style="{StaticResource SmallText}" Margin="1,3,0,0" AutomationProperties.LiveSetting="Polite"/>
         </StackPanel>
         <StackPanel x:Name="WatchPage" Visibility="Collapsed">
           <TextBlock x:Name="WatchName" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -216,6 +397,7 @@
             <TextBlock x:Name="LanguageLabel" VerticalAlignment="Center"/>
           </DockPanel>
           <CheckBox x:Name="Reduce" Margin="0,16,0,8"/>
+          <Button x:Name="TipsLink" Style="{StaticResource Sub}" Margin="0,7,0,0"/>
           <Separator/>
           <Button x:Name="Quit" HorizontalAlignment="Stretch" Foreground="{StaticResource Clay}" Background="{StaticResource Blush}" MinHeight="39"/>
         </StackPanel>

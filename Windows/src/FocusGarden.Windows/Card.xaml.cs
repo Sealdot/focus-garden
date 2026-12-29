@@ -13,7 +13,7 @@ using static FocusGarden.Windows.Native;
 
 namespace FocusGarden.Windows;
 
-internal enum Sheet { Home, Duration, More, Records, Desktop, Settings, Exit, Shortcut, Reminders, Sources, Watch, Notice }
+internal enum Sheet { Home, Duration, More, Records, Desktop, Settings, Exit, Shortcut, Reminders, Sources, Watch, Notice, Care, Gate, Grant, Tips, Todos, Edit, Paste, Wait, Draft, News }
 
 public partial class Card : Window
 {
@@ -62,6 +62,7 @@ public partial class Card : Window
             {
                 e.Handled = true;
                 if (Minutes.IsKeyboardFocused) UseCustom();
+                else if (Keyboard.Modifiers == ModifierKeys.Control) RememberTask();
                 else Begin();
             }
         };
@@ -75,6 +76,12 @@ public partial class Card : Window
         TaskName.TextChanged += (_,_) =>
         {
             Placeholder.Visibility = ShowIf(TaskName.Text.Length == 0);
+            if (!syncing && !fillingTodo)
+            {
+                selectedTodo=null;
+                KeepTitle.IsChecked=false;
+                ShowHomeTodo();
+            }
             if (!syncing && garden.Engine.View() is { Active: null, SaveFailed: true })
             {
                 garden.Engine.DiscardFailedStart();
@@ -138,6 +145,12 @@ public partial class Card : Window
         Watch(Through, () => garden.Change(garden.Prefs with { Through = Through.IsChecked == true }));
         Watch(Reduce, () => garden.Change(garden.Prefs with { ReducedMotion = Reduce.IsChecked == true }));
         BindReminders(Watch);
+        CheckSources.Click += (_,_) => Center.CheckConnections();
+        BindCare(Watch);
+        BindGate(Watch);
+        BindTodos();
+        BindWait();
+        BindChat();
         ResetPosition.Click += (_,_) => garden.Change(garden.Prefs with { Position = null, Hidden = false });
         RestoreClicks.Click += (_,_) => RestoreMouse();
         RecoverPet.Click += (_,_) =>
@@ -167,7 +180,7 @@ public partial class Card : Window
         Quit.Click += (_,_) =>
         {
             var v = garden.Engine.View();
-            if (v.Active is { Paused:false } || garden.NeedsRetry(v) || Center.WriteFailed || TaskName.Text.Length != 0)
+            if (v.Active is { Paused:false } || garden.NeedsRetry(v) || Center.WriteFailed || HasDrafts)
                 Go(Sheet.Exit,Quit);
             else garden.Quit();
         };
@@ -191,9 +204,11 @@ public partial class Card : Window
     private void Begin()
     {
         if (!garden.CanStart || garden.Engine.View().Active != null) return;
-        if (garden.Engine.Start(Selected,TaskName.Text))
+        var item = LinkedItem;
+        if (garden.Engine.Start(Selected,item==null || KeepTitle.IsChecked==true ? TaskName.Text : "",item?.Id))
         {
             garden.SelectedMinutes = 25;
+            selectedTodo=null;
             TaskName.Clear();
         }
         garden.Refresh();
@@ -240,18 +255,23 @@ public partial class Card : Window
 
     private void GoBack()
     {
+        if (Page==Sheet.Draft && preview!=null) { LeaveReview(); return; }
         if (Page == Sheet.Home && confirming) { Confirm(false); return; }
         if (trail.TryPop(out var previous))
         {
             Navigate(previous.Page);
             if (previous.ReturnTo.IsVisible && previous.ReturnTo.IsEnabled) previous.ReturnTo.Focus();
         }
-        else if (Page is Sheet.Desktop or Sheet.Reminders or Sheet.Notice) HomePage();
+        else if (Page is Sheet.Desktop or Sheet.Reminders or Sheet.Notice or Sheet.Care or Sheet.Gate or Sheet.Draft or Sheet.News) HomePage();
         else Dismiss(true);
     }
 
     private void Navigate(Sheet page)
     {
+        if (Page==Sheet.News && page!=Sheet.News) StopReading();
+        if (Page==Sheet.Draft && page!=Sheet.Draft) PauseChat();
+        if (Page==Sheet.Edit && page!=Sheet.Edit) ResetEditor();
+        if (Page==Sheet.Paste && page!=Sheet.Edit) { PlainList.Clear(); Candidates.Children.Clear(); }
         ResetExposure();
         Page = page;
         confirming = false;
@@ -260,6 +280,7 @@ public partial class Card : Window
         UpdateLayout();
         Place();
         FocusPrimary();
+        if (Page==Sheet.Draft) RestoreReading();
     }
 
     private void FocusPrimary()
@@ -277,6 +298,16 @@ public partial class Card : Window
             Sheet.Desktop => ShowPet,
             Sheet.Settings => SwitchLanguage,
             Sheet.Reminders => Sources,
+            Sheet.Care => CareEnabled,
+            Sheet.Gate => GateEnabled.IsEnabled ? GateEnabled : GoCare,
+            Sheet.Grant => Decline,
+            Sheet.Tips => TipsEnabled,
+            Sheet.Todos => NewTodo.IsEnabled ? NewTodo : ReadTodos,
+            Sheet.Edit => TodoTitle,
+            Sheet.Paste => PlainList,
+            Sheet.Wait => waitingId.HasValue ? WaitNote : BeginWait,
+            Sheet.Draft => preview!=null ? ReviewText : conversation.Turns.Count>0 ? Reading : DraftText,
+            Sheet.News => ReadNews,
             Sheet.Sources => CodexEnabled,
             Sheet.Watch => NotifyOnce,
             Sheet.Exit => CancelQuit,
@@ -295,6 +326,7 @@ public partial class Card : Window
             return;
         }
         garden.HideReminder();
+        garden.CancelInvite();
         trail.Clear();
         closedOnTray = 0;
         if (page == Sheet.Shortcut) shortcutSession = garden.Engine.View().Active?.Id;
@@ -317,6 +349,8 @@ public partial class Card : Window
 
     internal void Dismiss(bool deliberate = false)
     {
+        StopReading();
+        if (Page==Sheet.Draft) PauseChat();
         var before = Center.Book;
         var next = deliberate && IsVisible && Page == Sheet.Home ? before.ReadVisible(exposed) : before;
         ResetExposure();

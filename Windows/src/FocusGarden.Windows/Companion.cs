@@ -11,6 +11,7 @@ internal sealed class Companion : NativeWindow, IDisposable
 {
     internal event Action<Target>? Clicked;
     internal event Action? RightClicked, DisplayChange;
+    internal event Action<bool>? Suspended;
     internal event Action<Placement>? Moved;
     internal event Action<int, nint, nint>? ShellMessage;
     internal Rectangle Bounds { get; private set; }
@@ -112,6 +113,9 @@ internal sealed class Companion : NativeWindow, IDisposable
         var p = new Point(unchecked((short)(long)m.LParam), unchecked((short)((long)m.LParam >> 16)));
         switch (m.Msg)
         {
+            case 0x218: // WM_POWERBROADCAST: suspend / automatic resume
+                if (m.WParam == 4 || m.WParam == 0x12) Suspended?.Invoke(m.WParam == 4);
+                break;
             case MouseActivate: m.Result = 3; return; // MA_NOACTIVATE, keep the click.
             case 0x201: // WM_LBUTTONDOWN
                 if (prefs.Through || art == null) return;

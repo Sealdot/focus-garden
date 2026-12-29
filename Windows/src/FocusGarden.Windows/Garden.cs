@@ -24,7 +24,7 @@ internal static class Program
     }
 }
 
-internal sealed class Garden : IDisposable
+internal sealed partial class Garden : IDisposable
 {
     private readonly DispatcherTimer animation = new() { Interval = TimeSpan.FromMilliseconds(800) };
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -35,7 +35,20 @@ internal sealed class Garden : IDisposable
     private Bubble? reminderTip;
     private Notice? showing;
     internal Bubble? TaskBubble => reminderTip;
-    internal void HideReminder() => reminderTip?.Dismiss();
+    internal void HideReminder()
+    {
+        NewsTip?.Dismiss();
+        reminderTip?.Dismiss();
+        CareTip?.Dismiss();
+        Suggestion?.Dismiss();
+        GateTip?.Dismiss();
+    }
+    internal ComputerCare Care { get; }
+    internal TodoStore Todos { get; }
+    internal Bubble? CareTip { get; private set; }
+    private readonly Func<bool> canNotify;
+    private bool suspended;
+    private bool Still => Prefs.ReducedMotion || Care.State.Busy;
     private int lastUnread;
     internal ReminderCenter Reminders { get; }
     internal bool ReminderVisible => reminderTip?.IsVisible == true;
@@ -77,9 +90,11 @@ internal sealed class Garden : IDisposable
         }
     }
 
-    internal Garden(string directory, bool shell = true, IClock? clock = null)
+    internal Garden(string directory, bool shell = true, IClock? clock = null, Func<bool>? canNotify = null,
+        ComputerCare? care = null, Func<long,WorkHold>? gateCheck = null)
     {
         this.directory = directory;
+        Todos = new TodoStore(directory);
         this.clock = clock ?? new SystemClock();
         preferences = Path.Combine(directory,"desktop.json");
         try { Prefs = AtomicFile.Load(preferences,new Preferences()); }
@@ -103,9 +118,27 @@ internal sealed class Garden : IDisposable
             };
         }
         bubble = new Bubble(() => Card.Open(Sheet.Home,Companion.Bounds));
+        this.canNotify = canNotify ?? PcReadings.CanNotify;
+        Care = care ?? new ComputerCare(shell ? PcReadings.Read : null);
         Reminders = new ReminderCenter(directory,shell);
+        Gate = new GateHost(directory,gateCheck ?? (tick => WorkGate.Inspect(Care.State,tick,!PcReadings.AcceptsTips)));
+        Gate.Changed += OnGate;
+        automaticTips = shell;
+        StartNews();
+        suggestionTimer.Tick += (_,_) => ConsiderTip();
         lastUnread = Reminders.Book.Unread;
         Reminders.Changed += OnReminders;
+        Care.Changed += OnCare;
+        Companion.Suspended += value =>
+        {
+            suspended = value;
+            if (!Quitting)
+            {
+                if (suspended) UpdateExtras();
+                Care.SetRunning(Reminders.Book.ComputerCare && !suspended);
+                if (!suspended) UpdateExtras();
+            }
+        };
         Companion.Clicked += target => { if (target == Target.Cup) Peek(); else Pet(); };
         Companion.RightClicked += () => Card.Open(Sheet.Desktop,Companion.Bounds);
         Companion.Moved += position =>
@@ -113,7 +146,7 @@ internal sealed class Garden : IDisposable
             Prefs = Prefs with { Position = position };
             SavePreferences();
             bubble.Dismiss();
-            reminderTip?.Dismiss();
+            HideReminder();
             Refresh();
         };
         Companion.DisplayChange += () => Dispatcher.CurrentDispatcher.BeginInvoke(() =>
@@ -121,7 +154,7 @@ internal sealed class Garden : IDisposable
             if (Quitting) return;
             Companion.Apply(Prefs);
             bubble.Dismiss();
-            reminderTip?.Dismiss();
+            HideReminder();
             Refresh();
         });
         animation.Tick += (_,_) =>
@@ -130,6 +163,8 @@ internal sealed class Garden : IDisposable
             Paint(Engine.View());
         };
         timer.Tick += (_,_) => Refresh();
+        Care.SetRunning(Reminders.Book.ComputerCare);
+        UpdateExtras();
         Refresh();
     }
 
@@ -196,7 +231,9 @@ internal sealed class Garden : IDisposable
     {
         int count = Reminders.Book.Unread;
         return L("时景","Focus Garden") + " · " + Caption(v) +
-            (count == 0 ? "" : L($" · {count} 条任务提醒",$" · {count} task alerts"));
+            (count == 0 ? "" : L($" · {count} 条任务提醒",$" · {count} task alerts")) +
+            (Care.State.Busy ? L(" · 已减轻动画"," · Motion reduced") : "") +
+            (Gate.Plan.NeedsDecision ? L(" · 有重任务待确认"," · Review a job") : "");
     }
 
     internal string NoticeText(Notice note)
@@ -244,7 +281,14 @@ internal sealed class Garden : IDisposable
     private void OnReminders(Notice? alert)
     {
         if (Quitting) return;
+        if (alert!=null)
+        {
+            latestNotice=PcReadings.Now;
+            NewsTip?.Dismiss();
+        }
         var book = Reminders.Book;
+        Care.SetRunning(book.ComputerCare && !suspended);
+        UpdateExtras();
         if (lastUnread != book.Unread)
         {
             var view = Engine.View();
@@ -256,12 +300,15 @@ internal sealed class Garden : IDisposable
         if (showing != null)
         {
             showing = book.Notices.FirstOrDefault(n => n.Matches(showing));
-            if (showing == null) HideReminder();
+            if (showing == null) reminderTip?.Dismiss();
             else if (ReminderVisible) reminderTip!.UpdateText(NoticeText(showing));
         }
-        if (alert == null || Prefs.Hidden || Prefs.Through || bubble.IsVisible || card?.IsVisible == true ||
+        if (alert == null || Muted || Prefs.Hidden || Prefs.Through || bubble.IsVisible || card?.IsVisible == true ||
             !book.Notices.Any(alert.Matches)) return;
         if (ReminderVisible && showing != null && showing.Priority <= alert.Priority) return;
+        CareTip?.Dismiss();
+        Suggestion?.Dismiss();
+        GateTip?.Dismiss();
         reminderTip ??= new Bubble(() => ActOnBubble(true),() => ActOnBubble(false)) { Title="时景 · Task alerts" };
         showing = alert;
         string close = alert.Protected ? L("关闭气泡，保留提醒","Close and keep unread")
@@ -270,10 +317,52 @@ internal sealed class Garden : IDisposable
         ReminderPopups++;
     }
 
+    internal string CareStatus()
+    {
+        var state = Care.State;
+        if (!state.Sampled) return L("正在读取本机状态…","Checking this PC…");
+        if (state.Settling) return L("负载已下降，观察一分钟","Load has eased. Checking for a minute.");
+        if (state.Busy) return state.Reason switch
+        {
+            PressureReason.Memory => L("可用内存持续偏少","Memory is running low"),
+            PressureReason.Processor => L("处理器持续繁忙","The processor has been busy"),
+            PressureReason.Disk => L("系统盘空间不足","System drive space is low"),
+            _ => L("仍在确认是否恢复","Waiting to confirm recovery")
+        };
+        if (state.Checking) return L("负载有变化，正在确认","Checking if this persists");
+        return state.Incomplete ? L("部分读数暂不可用","Some readings are unavailable")
+            : L("电脑运行平稳","Your PC is running smoothly");
+    }
+
+    private void OnCare()
+    {
+        if (Quitting) return;
+        var state = Care.State;
+        if (Gate.Plan.Enabled) Gate.Update();
+        if (state.Busy) { Suggestion?.Dismiss(); NewsTip?.Dismiss(); }
+        var view = Engine.View();
+        Paint(view);
+        animation.IsEnabled = !Prefs.Hidden && !Still;
+        tray?.Update(TrayCaption(view),view);
+        if (card?.IsVisible == true) card.Refresh(view);
+        if (!Care.Running || state.Settling) CareTip?.Dismiss();
+        if (state.Pending == CareMessage.None || Muted || Prefs.Hidden || Prefs.Through || view.Active is { Paused:false } ||
+            card?.IsVisible == true || bubble.IsVisible || ReminderVisible || GateTip?.IsVisible == true || !canNotify()) return;
+        string text = state.TakeMessage() == CareMessage.Busy
+            ? CareStatus()+L("，栗子先歇一会儿。"," · Motion reduced.")
+            : L("电脑缓过来了。","Your PC has settled down.");
+        CareTip ??= new Bubble(() =>
+        {
+            Care.State.Dismiss();
+            Card.Open(Sheet.Care,Companion.Bounds,tray != null);
+        },() => Care.State.Dismiss()) { Title="时景 · PC care" };
+        CareTip.Say(text,Companion.Bounds,5,L("关闭电脑提示","Dismiss PC tip"));
+    }
+
     private void Paint(Snapshot v)
     {
         var pose = Environment.TickCount64 < petUntil && v.Pose != Pose.Due ? Pose.Pet : v.Pose;
-        Current = new Picture(pose,v.Marks,Prefs.ReducedMotion ? 0 : frame);
+        Current = new Picture(pose,v.Marks,Still ? 0 : frame);
         Companion.Paint(Current);
     }
 
@@ -281,6 +370,7 @@ internal sealed class Garden : IDisposable
     {
         Engine.Tick();
         var v = Engine.View();
+        if (v.Active != null) { Suggestion?.Dismiss(); NewsTip?.Dismiss(); }
         if (v.Saved is { } saved && announced != saved.Id)
         {
             petUntil = 0;
@@ -292,14 +382,15 @@ internal sealed class Garden : IDisposable
         Paint(v);
         tray?.Update(TrayCaption(v),v);
         if (card?.IsVisible == true) card.Refresh(v);
-        animation.IsEnabled = !Prefs.Hidden && !Prefs.ReducedMotion;
+        animation.IsEnabled = !Prefs.Hidden && !Still;
         timer.IsEnabled = (v.Active != null && !v.Active.Paused && !(v.Pose == Pose.Due && v.SaveFailed))
-            || v.Saved != null || Environment.TickCount64 < petUntil || card is { IsVisible:true, Page:Sheet.Home };
+            || v.Saved != null || Environment.TickCount64 < petUntil || card is { IsVisible:true, Page:Sheet.Home or Sheet.Wait }
+            || card is { IsVisible:true, Page:Sheet.Reminders } && mutedUntil!=0;
     }
 
     private void Say(string text,int seconds)
     {
-        reminderTip?.Dismiss();
+        HideReminder();
         if (!Prefs.Hidden && !Prefs.Through) bubble.Say(text,Companion.Bounds,seconds);
     }
 
@@ -329,7 +420,7 @@ internal sealed class Garden : IDisposable
         Prefs = next;
         SavePreferences();
         bubble.Dismiss();
-        reminderTip?.Dismiss();
+        HideReminder();
         Companion.Apply(Prefs);
         Refresh();
     }
@@ -345,6 +436,11 @@ internal sealed class Garden : IDisposable
         Quitting = true;
         animation.Stop();
         timer.Stop();
+        suggestionTimer.Stop();
+        card?.StopNews();
+        EndNews();
+        Gate.Dispose();
+        Care.Dispose();
         Reminders.Dispose();
         Engine.Tick(true);
         tray?.Dispose();

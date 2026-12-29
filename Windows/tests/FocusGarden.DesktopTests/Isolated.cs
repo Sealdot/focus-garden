@@ -86,7 +86,8 @@ internal static partial class Isolated
             {
                 using (child)
                 {
-                    if (!child.WaitForExit(roles.Length > 1 ? 350000 : 260000)) { child.Kill(true); failure++; }
+                    if (!child.WaitForExit(r is "idle" or "focus" or "hidden" or "care-load" ? 350000 : 260000))
+                    { child.Kill(true); failure++; }
                     else if (!GetExitCodeProcess(child.Handle,out int exit) || exit != 0) failure++;
                     CloseDesktop(desk);
                 }
@@ -109,11 +110,19 @@ internal static partial class Isolated
             if (role == "package") return RunPackage(args[4]);
             if (role == "upgrade") return RunUpgrade(args[4],args[5]);
             if (role == "codex") return ProbeCodex();
+            if (role == "chat-protocol") return ProbeChat().GetAwaiter().GetResult();
+            if (role == "chat-package") return CheckChatPackage(args[4]);
             if (role == "alert-package") return CheckAlertPackage(args[4]);
+            if (role == "care-package") return CheckCarePackage(args[4]);
+            if (role == "gate-package") return CheckGatePackage(args[4]);
+            if (role == "todo-package") return CheckTodoPackage(args[4]);
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            var data = Path.Combine(folder,role+"-data");
+            var data = Path.Combine(folder,role=="adapter" ? "Data" : role+"-data");
+            if (role=="adapter" && Directory.Exists(data)) throw new IOException("Use a fresh adapter fixture");
             if (role == "recovery") SeedRecovery(data);
-            using var garden = new Garden(data,false,role is "ui" or "reminders" or "sync" ? demo : null);
+            using var garden = new Garden(data,false,role is "ui" or "reminders" or "sync" or "care" or "todos" or "wait" or "chat" or "news" ? demo : null,
+                () => allowTips,role == "care-load" ? new ComputerCare(PcReadings.Read) : null,
+                role is "gate" or "adapter" ? _ => gatePressure : null);
             app.DispatcherUnhandledException += (_,e) =>
             {
                 Log(e.Exception.ToString());
@@ -121,6 +130,15 @@ internal static partial class Isolated
                 app.Shutdown(1);
             };
             if (role == "ui") app.Dispatcher.BeginInvoke(() => RunUi(garden));
+            else if (role == "care") app.Dispatcher.BeginInvoke(() => CheckCare(garden,data));
+            else if (role == "issues") app.Dispatcher.BeginInvoke(() => CheckIssues(garden,data));
+            else if (role == "gate") app.Dispatcher.BeginInvoke(() => CheckGate(garden,data));
+            else if (role == "tips") app.Dispatcher.BeginInvoke(() => CheckTips(garden,data));
+            else if (role == "adapter") app.Dispatcher.BeginInvoke(() => CheckAdapter(garden));
+            else if (role == "todos") app.Dispatcher.BeginInvoke(() => CheckTodos(garden,data));
+            else if (role == "wait") app.Dispatcher.BeginInvoke(() => CheckWait(garden,data));
+            else if (role == "chat") app.Dispatcher.BeginInvoke(() => CheckChat(garden,data));
+            else if (role == "news") app.Dispatcher.BeginInvoke(() => CheckNews(garden,data));
             else if (role == "sync") app.Dispatcher.BeginInvoke(() => CheckAlertSync(garden,data));
             else if (role == "reminders") app.Dispatcher.BeginInvoke(() => CheckReminders(garden,data));
             else if (role == "recovery") app.Dispatcher.BeginInvoke(() => CheckRecovery(garden,data));
@@ -132,6 +150,13 @@ internal static partial class Isolated
 
     private static void Sample(Garden garden)
     {
+        int samples = 0;
+        if (role == "care-load")
+        {
+            garden.Care.Changed += () => { if (garden.Care.State.Sampled) samples++; };
+            Check(!garden.Care.Running && garden.Reminders.Change(ReminderBook.Empty with { ComputerCare=true }),
+                "fresh opt-in for aggregate PC readings only");
+        }
         if (role == "focus") Check(garden.Engine.Start(), "25 min");
         if (role == "hidden") garden.Change(garden.Prefs with { Hidden = true });
         garden.Refresh();
@@ -151,7 +176,14 @@ internal static partial class Isolated
             Record();
             if (watch.Elapsed < TimeSpan.FromSeconds(300)) return;
             timer.Stop();
-            Check(garden.Animating == (role != "hidden"),"final animation policy");
+            Check(garden.Animating == (role != "hidden" && !garden.Care.State.Busy),"final animation policy");
+            if (role == "care-load")
+            {
+                Log($"readings {samples}");
+                Check(samples is >= 18 and <= 21 && !garden.Care.State.Incomplete,"native CPU, RAM and disk at low cadence");
+                garden.Reminders.Change(ReminderBook.Empty);
+                Check(!garden.Care.Running && !garden.Care.State.Sampled,"stopped and cleared readings");
+            }
             garden.Quit();
         };
         timer.Start();
