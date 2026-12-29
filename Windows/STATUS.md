@@ -1,5 +1,68 @@
 # Windows 接续记录
 
+## Windows 1.13.0 x64 本地试用 · 2026-12-29
+
+独立分支 `windows/focus-studio`，以 1.12.0 `windows/read-originals` 的 `c7dd7d8bed48f59850549e3cb3b838f7a34b3e11` 为直接基线。保留旧分支与 `review112` 原件。仅改 Windows 目录。未签名、未推送或发布，未操作 Mac 或服务端。本次按协调方的 3.16.0 清单和 [Mac 指南](https://github.com/Sealdot/focus-garden/blob/main/docs/focus-companion.md)对照，未取得 3.16.0 标签，不据此推定完整对齐。见[试用说明](TRIAL.txt)、[验收用例](ACCEPTANCE.md)和[差距表](ALIGNMENT.md)。
+
+**下一项可以做**　先在独立分支加有记录日期的跳转和按周回看，覆盖夏令时、仅暂停的日期与旧记录。随后可做个人和项目默认时长、计时中补写标题。专用测试机可复核锁屏和实际睡眠恢复、键鼠、缩放、多屏及辅助技术。
+
+### 记录与专注
+
+- 首页三种计时模式。选模式不启动。正计时从零开始，按有效时间累计，点「保存记录」直接结算，满 24 小时自动结算。提前结束倒计时与休息需确认。休息默认 5 分钟，单独改时长，保留原任务输入，不进入专注历史。休息结束后需主动开始下一轮。
+- 首页时长进入按日视图。「更多 → 记录与工作室」查看最近五轮，可继续加载或跳到开始日期。按本地日期切分暂停区间和有效秒数，汇总包含筛选内所有轮次，跨午夜的分片仍共用原编号。计时写入失败时保留原截止点，工作室更改不会覆盖待重试的计时。
+- 完成了、有进展、被打断均需主动选择并保存，未选择为未反馈。可单独补充文字，保留手记。结果未保存时可收起后返回，限一份本次运行草稿。待办另行完成或重开。新关联只写编号，原来可选的标题写入不变。旧轮次也可以留到下次，不按同名合并。
+- 待确认和带验收项的提醒均可稍后处理，保留未读和徽标。清理最近列表须单独确认，保留未读和验收项，已移除轮次保留防重复所需的时间、状态和编号。关闭电脑照看先展示影响，确认后才停止并清除照看记录和对应聊天。单独清空照看记录不停止采样或排队。
+
+### 本机验收
+
+Windows 11 26300 x64，PowerShell 7.6.9，.NET SDK 10.0.405，自包含 .NET 与 Windows Desktop 10.0.16。重活进程持有 `Local\SealdotWindowsBuild_1229`，检查空闲内存、磁盘和在途任务后低优先级串行执行，编译并行度 1，停用共享编译器。主程序和测试器最终构建 0 警告、0 错误。单元测试 240/240，无跳过。与离屏检查分别计数。
+
+| 场景 | 组数 | 原始 PASS 行（每组含 1 行隔离检查） |
+| --- | ---: | ---: |
+| 同包 DLL、协议与模块 | 20 | 495 |
+| 全新解压的独立程序 | 9 | 227 |
+| 从 1.12.0 直升 | 1 | 28 |
+| 总计 | 30 | 750 |
+
+- 同包工作室 40 行，覆盖日期切换、旧记录、时长、草稿、关联、长清单、磁盘失败和重试。原包工作室 23 行，分别启动、恢复暂停、保存及再开验证。1.12.0 原包先生成合成数据，新包读入同一轮次，核对编号、语言、开关、暂停计时、工作室结果及同名待办。没有修改冻结包或读取实际用户资料。
+- 其余包含来源与提醒、协调回执、照看与清理、文章、聊天、等待、会议免扰、待办、输入焦点、损坏恢复等。仅在未切换的 Win32 私有桌面和隔离目录验收。系统打开和复制使用记录请求的替身。Codex 仅用空白隔离资料、合成轮次和协议替身，不发起真实模型请求或额度查询。原包照看检查仅看本机整机汇总读数。
+- 开发期首轮跨午夜断言把 1.2 秒与 1.9 秒的合计算错，已分验两天的 1 秒和 2 秒及总计 3 秒。中间构建发现的命名空间引用已修正。项目提醒原包首轮的检查名写死了 1.12，已改为读取程序版本。保留原始日志，使用同一 ZIP 在 label-check 目录重新解压并复跑，仅计新版日志。直升日志中的 1.8 和 1.11 指功能引入版本，原包版本以审计为准。 开发期试跑不计入最终结果。
+
+### 可复核原件
+
+任务目录 `D:\FocusGarden\artifacts\GARDEN-WIN-SYNC-1229`。原始结果在 `work113`，试用件在 `review113`。
+
+- `review113\FocusGarden-Windows-1.13.0-win-x64.zip`，70,633,929 字节，SHA-256 `48cb9c451b1af9e4263a49a1d55bd59337828ace0548079a7fe604714a03df46`。解压文件夹含 `FocusGarden.Windows.exe`，普通用户运行。已验证 272 个文件，清单摘要 `850cd3f406302fe9cd2917796ef51c22f75e733c2d333dca01e37cbb137bae8b`。
+- `work113\final\tests\core.trx` 为原始单测。`checks.csv` 逐组列出日志路径、行数和 SHA-256。`checks\from-1.12.0\upgrade\upgrade.log` 为直升日志。`driver-build.log`、`final-build.log`、`final-audit.log`、`final-files.tsv`、`old-hashes.csv` 为构建、包审计、文件清单和基线校验。`copies.csv` 核对所有新版副本的 272 个交付文件，`studio-audit.json` 另查隔离数据中的关联编号和标题。
+- `review113\REVIEW.md` 列出提交、增量 bundle 与哈希、截图、原件链接和边界。还原时须具备 c7dd7d8b 基线，在空白本地裸仓导入该基线，再验证并导入增量，执行 `git fsck --full` 和 Windows 目录树比对。不要在已有用户目录执行升级测试。
+
+### 复跑要点
+
+以下从 Windows 目录执行。准备可写的新路径，使用已配置的本机 .NET 10 SDK，确保同用户没有打开其他试用程序。先检查资源并持有上面的进程互斥，勿切换用户桌面。`$out` 是空的验收目录，`$old` 是单独解压的 1.12.0 原程序路径。每个程序模式都用另一份全新解压副本，不使用真实数据或已绑定账户。
+
+```powershell
+dotnet build tests/FocusGarden.DesktopTests -c Release -m:1 -p:UseSharedCompilation=false -o "$out\runner"
+.\Build-Trial.ps1 -Output "$out\trial"
+$trial = 'FocusGarden-Windows-1.13.0'
+$driver = "$out\runner\FocusGarden.DesktopTests.dll"
+foreach ($dll in 'FocusGarden.Windows.dll','FocusGarden.Core.dll') {
+    Copy-Item -LiteralPath "$out\trial\$trial\$dll" -Destination "$out\runner"
+}
+foreach ($mode in 'studio','ui','todos','care','gate','reminders') {
+    dotnet $driver $mode "$out\checks\$mode"
+    if ($LASTEXITCODE) { throw $mode }
+}
+foreach ($mode in 'studio-package','upgrade') {
+    [IO.Compression.ZipFile]::ExtractToDirectory("$out\trial\$trial-win-x64.zip","$out\$mode")
+    $exe = "$out\$mode\$trial\FocusGarden.Windows.exe"
+    if ($mode -eq 'upgrade') { dotnet $driver upgrade "$out\checks\upgrade" $old $exe }
+    else { dotnet $driver $mode "$out\checks\$mode" $exe }
+    if ($LASTEXITCODE) { throw $mode }
+}
+```
+
+未验真实用户账号、额度、在线问答、线上原文、系统浏览器和系统剪贴板，未操作真实任务或验证实际第三方接入。未验真实桌面和多屏、休眠、锁屏、生产会议免扰、跨账户及管理员运行。未做安装器、签名或发布。
+
 ## Windows 1.12.0 x64 本地试用 · 2026-12-29
 
 本地独立分支 `windows/read-originals`，直接基线为 1.11.0 `5a5a6655c6e7fede28a2035c4ab651076fa00a1a`。1.10.0 与 1.11.0 分支、包和交接件保留。按协调方提供的 Mac 3.16 本地开发方向实现，未操作 Mac 任务。只改 Windows 目录，不推送或发布。入口见[试用说明](TRIAL.txt)，其余缺口见[对照表](ALIGNMENT.md)。

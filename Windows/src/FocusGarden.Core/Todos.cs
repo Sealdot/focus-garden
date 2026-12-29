@@ -6,8 +6,8 @@ namespace FocusGarden.Core;
 public sealed record Todo(Guid Id, string Title, string Next = "", bool Done = false,
     Guid? Session = null, RoundId? Turn = null, Guid? Wait = null)
 {
-    public bool Includes(Session s) => s.TodoId == Id || s.Id == Session;
-    public long Seconds(IEnumerable<Session> history) => history.Where(Includes).Sum(s => (long)(s.Recorded ?? 0));
+    public bool Includes(Session s) => s.Kind!=TimerKind.Break && (s.TodoId is Guid id ? id==Id : s.Id==Session);
+    public long Seconds(IEnumerable<Session> history) => history.Where(Includes).DistinctBy(s=>s.Id).Sum(s => (long)(s.Recorded ?? 0));
 }
 
 public sealed record TodoList(Todo[] Items, Guid? Pinned = null)
@@ -27,9 +27,9 @@ public sealed record TodoList(Todo[] Items, Guid? Pinned = null)
         for (int i = history.Length-1; i >= 0; i--)
         {
             var s = history[i];
-            if (s.Recorded is not > 0) continue;
+            if (s.Kind==TimerKind.Break || s.Recorded is not > 0) continue;
             if (s.TodoId is Guid id && open.TryGetValue(id,out var linked)) return linked;
-            if (initial.TryGetValue(s.Id,out var saved)) return saved;
+            if (s.TodoId==null && initial.TryGetValue(s.Id,out var saved)) return saved;
         }
         return null;
     }
@@ -39,6 +39,7 @@ public sealed record TodoList(Todo[] Items, Guid? Pinned = null)
     {
         if (turn.HasValue && ForTurn(turn.Value)!=null || wait.HasValue && ForWait(wait.Value)!=null) return this;
         if (saved != null && ForSession(saved) is { } linked) return Update(linked.Id,linked.Title,next);
+        if (saved is { TodoId:not null } or { Kind:TimerKind.Break }) return this;
         var todo = new Todo(Guid.NewGuid(),title.Trim().ReplaceLineEndings(" "),next.Trim(),Session:saved?.Id,Turn:turn,Wait:wait);
         return this with { Items=[todo,..Items],Pinned=saved==null ? Pinned : todo.Id };
     }

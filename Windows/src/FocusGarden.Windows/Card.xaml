@@ -41,6 +41,13 @@
         <StackPanel x:Name="Home">
           <Button x:Name="MeetingStatus" Style="{StaticResource Sub}" Visibility="Collapsed" Margin="0,0,0,10"/>
           <StackPanel x:Name="Idle">
+            <UniformGrid Columns="3" Margin="0,0,0,9">
+              <Button x:Name="CountdownMode" Style="{StaticResource Small}"/>
+              <Button x:Name="CountUpMode" Style="{StaticResource Small}"/>
+              <Button x:Name="BreakMode" Style="{StaticResource Small}"/>
+            </UniformGrid>
+            <TextBlock x:Name="ModeHelp" Style="{StaticResource SmallText}" Margin="2,0,2,8"/>
+            <StackPanel x:Name="TaskInput">
             <Grid>
               <TextBox x:Name="TaskName" MaxLength="160"/>
               <TextBlock x:Name="Placeholder" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
@@ -52,6 +59,7 @@
               <TextBlock x:Name="LinkedNext" Style="{StaticResource SmallText}"/>
               <Button x:Name="LinkProject" Style="{StaticResource Small}" HorizontalAlignment="Left"/>
               <CheckBox x:Name="KeepTitle" Margin="1,5,0,0"/>
+            </StackPanel>
             </StackPanel>
             <DockPanel Margin="0,10,0,0">
               <Button x:Name="Options" DockPanel.Dock="Right" Margin="9,0,0,0" MinWidth="83"
@@ -84,12 +92,14 @@
                 <Button x:Name="ConfirmEnd" Margin="4,0,0,0" Background="{StaticResource Clay}" Style="{StaticResource Main}"/>
               </UniformGrid>
             </StackPanel>
-            <Grid Margin="0,10,0,0">
+            <TextBlock x:Name="TimerHelp" Style="{StaticResource SmallText}" Margin="2,9,2,0"/>
+            <Grid x:Name="NoteInput" Margin="0,10,0,0">
               <TextBox x:Name="Note" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="4096"
                        Height="59" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
               <TextBlock x:Name="NoteHint" Margin="13,9,0,0" IsHitTestVisible="False" Foreground="{StaticResource Muted}"/>
             </Grid>
           </StackPanel>
+          <Button x:Name="HomeResult" Style="{StaticResource Small}" Margin="0,6,0,0" Visibility="Collapsed"/>
           <Button x:Name="HomeLimit" Style="{StaticResource Small}" HorizontalContentAlignment="Left"
                   Margin="0,7,0,0" Padding="3,2" MinHeight="26" Visibility="Collapsed">
             <TextBlock x:Name="LimitBrief" TextTrimming="CharacterEllipsis"/>
@@ -116,9 +126,9 @@
           <DockPanel>
             <Button x:Name="More" Style="{StaticResource Small}" DockPanel.Dock="Right" FontWeight="SemiBold"/>
             <Button x:Name="TodoLink" Style="{StaticResource Small}" DockPanel.Dock="Right" FontWeight="SemiBold" Margin="0,0,5,0"/>
-            <Path Data="M 8,1 A7,7 0 1 0 8.01,1 M 8,4 L8,8 11,10" Stroke="#9D6745" StrokeThickness="1.5"
-                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="1,0,7,0"/>
-            <TextBlock x:Name="Today" Style="{StaticResource SmallText}" VerticalAlignment="Center"/>
+            <Button x:Name="TodayLink" Style="{StaticResource Small}" Padding="1,3" HorizontalContentAlignment="Left">
+              <TextBlock x:Name="Today" Style="{StaticResource SmallText}" VerticalAlignment="Center"/>
+            </Button>
           </DockPanel>
         </StackPanel>
         <StackPanel x:Name="Picker" Visibility="Collapsed">
@@ -143,7 +153,26 @@
           <Button x:Name="Settings" Tag="M 1,5 H5 M 11,5 H21 M 1,16 H12 M 18,16 H21 M8,2 A3,3 0 1 0 8.01,2 M15,13 A3,3 0 1 0 15.01,13" Style="{StaticResource Row}"/>
         </StackPanel>
         <StackPanel x:Name="History" Visibility="Collapsed">
-          <TextBlock x:Name="HistoryLabel" Style="{StaticResource SmallText}" Margin="2,0,0,8"/>
+          <Button x:Name="StudioDraft" Style="{StaticResource Sub}" Margin="0,0,0,7"/>
+          <UniformGrid Columns="2" Margin="0,0,0,9">
+            <Button x:Name="RecentTab" Style="{StaticResource Small}"/>
+            <Button x:Name="DailyTab" Style="{StaticResource Small}"/>
+          </UniformGrid>
+          <Border Background="{StaticResource Leaf}" CornerRadius="12" Padding="12,9" Margin="0,0,0,6">
+            <StackPanel>
+              <DockPanel>
+                <Button x:Name="DayNext" DockPanel.Dock="Right" Style="{StaticResource Small}" Content="›" MinWidth="34" FontSize="19"/>
+                <Button x:Name="DayEarlier" DockPanel.Dock="Left" Style="{StaticResource Small}" Content="‹" MinWidth="34" FontSize="19"/>
+                <TextBlock x:Name="Period" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold"/>
+              </DockPanel>
+              <TextBlock x:Name="PeriodTotal" FontSize="26" Foreground="{StaticResource Moss}" FontWeight="SemiBold"
+                         HorizontalAlignment="Center" Margin="0,3,0,2" Typography.NumeralAlignment="Tabular"/>
+              <TextBlock x:Name="HistoryLabel" Style="{StaticResource SmallText}" TextAlignment="Center"/>
+              <Button x:Name="DayToday" Style="{StaticResource Small}"/>
+            </StackPanel>
+          </Border>
+          <TextBlock x:Name="EmptyStudio" Style="{StaticResource SmallText}" Margin="2,9,2,7"/>
+          <Button x:Name="StudioFocus" Style="{StaticResource Main}"/>
           <ItemsControl x:Name="Entries">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
@@ -154,13 +183,44 @@
                       <TextBlock Text="{Binding When}" Style="{StaticResource SmallText}"/>
                     </DockPanel>
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Info}" Style="{StaticResource SmallText}" Margin="0,3,0,0"/>
                     <TextBlock Text="{Binding Note}" Style="{StaticResource SmallText}" Margin="0,4,0,0" Visibility="{Binding HasNote}"/>
-                    <Button Content="{Binding Action}" Tag="{Binding Saved}" Click="LeaveForNext" Style="{StaticResource Small}" HorizontalAlignment="Right"/>
+                    <TextBlock Text="{Binding Outcome}" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{StaticResource Moss}" Visibility="{Binding HasResult}"/>
+                    <WrapPanel Margin="0,4,0,0">
+                      <Button Content="{Binding Action}" Tag="{Binding Saved}" Click="LeaveForNext" Visibility="{Binding CanLeave}" Style="{StaticResource Small}"/>
+                      <Button Content="{Binding Edit}" IsEnabled="{Binding Editable}" Click="EditOutcome" AutomationProperties.AutomationId="{Binding EditId}" Style="{StaticResource Small}" Background="{StaticResource Leaf}"/>
+                      <Button Content="{Binding Day}" Click="JumpToDay" Visibility="{Binding CanJump}" Style="{StaticResource Small}"/>
+                    </WrapPanel>
                   </StackPanel>
                 </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <Button x:Name="MoreRecords" Style="{StaticResource Sub}" Margin="0,7,0,0"/>
+          <TextBlock x:Name="StudioHint" Style="{StaticResource SmallText}" Margin="2,9,2,0"/>
+        </StackPanel>
+        <StackPanel x:Name="OutcomePage" Visibility="Collapsed">
+          <TextBlock x:Name="OutcomeSummary" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <UniformGrid Columns="3" Margin="0,10,0,0">
+            <Button x:Name="RoundDone" Style="{StaticResource Small}" Padding="2,5"/>
+            <Button x:Name="RoundProgress" Style="{StaticResource Small}" Padding="2,5"/>
+            <Button x:Name="RoundInterrupted" Style="{StaticResource Small}" Padding="2,5"/>
+          </UniformGrid>
+          <TextBlock x:Name="ResultHint" Style="{StaticResource SmallText}" Margin="0,8,0,6"/>
+          <TextBox x:Name="OutcomeText" MaxLength="320" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                   Height="78" VerticalScrollBarVisibility="Auto"/>
+          <TextBlock x:Name="ResultStatus" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+          <UniformGrid Columns="2" Margin="0,9,0,0">
+            <Button x:Name="ResetResult" Style="{StaticResource Sub}" Margin="0,0,4,0" Padding="3,5"/>
+            <Button x:Name="SaveResult" Style="{StaticResource Main}" Margin="4,0,0,0" Padding="3,5"/>
+          </UniformGrid>
+          <Separator/>
+          <TextBlock x:Name="OutcomeTodo" Style="{StaticResource SmallText}"/>
+          <Expander x:Name="ChooseLink" Margin="0,9,0,0">
+            <StackPanel x:Name="LinkChoices"/>
+          </Expander>
+          <Button x:Name="ToggleOutcomeTodo" Style="{StaticResource Sub}" Margin="0,7,0,0"/>
+          <TextBlock x:Name="LinkStatus" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite"/>
         </StackPanel>
         <StackPanel x:Name="ReminderWarnings" Visibility="Collapsed">
           <TextBlock x:Name="ReminderWarning" Foreground="{StaticResource Clay}" TextWrapping="Wrap"
@@ -184,6 +244,15 @@
         </StackPanel>
         <StackPanel x:Name="CarePage" Visibility="Collapsed">
           <CheckBox x:Name="CareEnabled" Margin="1,3,0,8" FontWeight="SemiBold"/>
+          <Border x:Name="StopCarePanel" Background="{StaticResource Blush}" CornerRadius="12" Padding="12" Margin="0,0,0,10" Visibility="Collapsed">
+            <StackPanel>
+              <TextBlock x:Name="StopCareImpact" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              <UniformGrid Columns="2" Margin="0,9,0,0">
+                <Button x:Name="KeepCare" Style="{StaticResource Sub}" Margin="0,0,4,0"/>
+                <Button x:Name="StopCare" Style="{StaticResource Main}" Background="{StaticResource Clay}" Margin="4,0,0,0"/>
+              </UniformGrid>
+            </StackPanel>
+          </Border>
           <TextBlock x:Name="CareIntro" Style="{StaticResource SmallText}" Margin="1,0,0,12"/>
           <Button x:Name="GateLink" Style="{StaticResource Sub}" Margin="0,0,0,12"/>
           <StackPanel x:Name="CareReadings" Visibility="Collapsed">
@@ -276,7 +345,17 @@
           <StackPanel x:Name="OpenList"/>
           <Separator/>
           <Expander x:Name="RecentRounds" IsExpanded="False" Foreground="{StaticResource Moss}" Padding="1,5">
-            <StackPanel x:Name="RoundList" Margin="0,6,0,0"/>
+            <StackPanel>
+              <Button x:Name="ClearReadTurns" Style="{StaticResource Small}" HorizontalAlignment="Left"/>
+              <StackPanel x:Name="ClearTurnsPrompt" Visibility="Collapsed">
+                <TextBlock x:Name="ClearTurnsImpact" Style="{StaticResource SmallText}" Margin="0,6,0,0"/>
+                <UniformGrid Columns="2" Margin="0,6,0,0">
+                  <Button x:Name="KeepTurns" Style="{StaticResource Sub}" Margin="0,0,4,0"/>
+                  <Button x:Name="ConfirmClearTurns" Style="{StaticResource Sub}" Margin="4,0,0,0"/>
+                </UniformGrid>
+              </StackPanel>
+              <StackPanel x:Name="RoundList" Margin="0,6,0,0"/>
+            </StackPanel>
           </Expander>
         </StackPanel>
         <StackPanel x:Name="NoticePage" Visibility="Collapsed">
@@ -288,6 +367,7 @@
           </Border>
           <TextBlock x:Name="NoticeHelp" Style="{StaticResource SmallText}" Margin="0,10,0,0"/>
           <Button x:Name="NoticeTodo" Style="{StaticResource Sub}" Margin="0,10,0,0"/>
+          <Button x:Name="LaterNotice" Style="{StaticResource Sub}" Margin="0,12,0,0"/>
           <Button x:Name="ReviewNotice" Style="{StaticResource Main}" Margin="0,14,0,0"/>
         </StackPanel>
         <StackPanel x:Name="TodosPage" Visibility="Collapsed">

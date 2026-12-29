@@ -141,11 +141,11 @@ internal static partial class Isolated
         ValuePattern Field(nint card,string id) =>
             (ValuePattern)FindControl(card,id).GetCurrentPattern(ValuePattern.Pattern);
         var version = FileVersionInfo.GetVersionInfo(oldExe);
-        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7 or 8 or 9 or 10 or 11;
-        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart is 7 or 8 or 9 or 10 or 11;
-        bool legacyTips = version.FileMajorPart==1 && version.FileMinorPart is 8 or 9 or 10 or 11;
-        bool legacyTodos = version.FileMajorPart==1 && version.FileMinorPart is 9 or 10 or 11;
-        bool legacyTopics=version.FileMajorPart==1 && version.FileMinorPart==11;
+        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12;
+        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart is 7 or 8 or 9 or 10 or 11 or 12;
+        bool legacyTips = version.FileMajorPart==1 && version.FileMinorPart is 8 or 9 or 10 or 11 or 12;
+        bool legacyTodos = version.FileMajorPart==1 && version.FileMinorPart is 9 or 10 or 11 or 12;
+        bool legacyTopics=version.FileMajorPart==1 && version.FileMinorPart is 11 or 12;
         using (var old = Spawn(desktop,oldExe,"",oldPath))
         {
             try
@@ -223,7 +223,7 @@ internal static partial class Isolated
                 !Directory.Exists(Path.Combine(target,"TaskSignals")),"legacy choices restored without new sources");
             if (legacyTodos) Check(new TodoStore(target).List.Items.Single().Id==new TodoStore(source).List.Items.Single().Id,
                 "to-do identity preserved");
-            if (version.FileMinorPart is 10 or 11)
+            if (version.FileMinorPart is 10 or 11 or 12)
             {
                 Press(card,"More"); Press(card,"MeetingLink");
                 Check(FindControl(card,"MeetingHeading").Current.Name.Contains("How long"),"meeting off on upgrade");
@@ -261,6 +261,19 @@ internal static partial class Isolated
             }
             Press(card,"End");
             Press(card,"ConfirmEnd");
+            if (version.FileMinorPart==12)
+            {
+                Press(card,"More"); Press(card,"Records");
+                Check(FindControl(card,"PeriodTotal").Current.Name==Garden.Duration(before.ActiveTicks/TimeSpan.TicksPerSecond),
+                    "1.12 paused timer appears once in the new studio");
+                Press(card,"Result"+before.Id.ToString("N"));
+                Field(card,"OutcomeText").SetValue("已校对");
+                Press(card,"SaveResult");
+                Until(()=>new DiskLibrary(target).Load().History.Single().Result=="已校对","new outcome saved against original ID");
+                Check(new TodoStore(target).List.Items.Single() is { Done:false, Session:null } && before.TodoId==null,
+                    "matching title does not link or complete legacy to-do");
+                Press(card,"Back"); Press(card,"Back"); Press(card,"Back");
+            }
             QuitFromHome(card);
             Check(current.WaitForExit(5000),"candidate exited");
             var after = new DiskLibrary(target).Load().History.Single();

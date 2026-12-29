@@ -3,9 +3,12 @@ namespace FocusGarden.Core;
 public readonly record struct Sample(Guid Boot, long Ticks, DateTimeOffset Wall);
 public interface IClock { Sample Read(); }
 public record Pause(long From, long? To);
+public enum TimerKind { Countdown, CountUp, Break }
+public enum FocusFeedback { None, Done, Progress, Interrupted }
 public record Session(Guid Id, DateTimeOffset Started, int Seconds, string Task, string Note,
     Sample Anchor, long LogicalTicks, Pause[] Pauses, bool CheckClock = false,
-    DateTimeOffset? Ended = null, int? Recorded = null, bool Completed = false, Guid? TodoId = null)
+    DateTimeOffset? Ended = null, int? Recorded = null, bool Completed = false, Guid? TodoId = null,
+    TimerKind Kind = TimerKind.Countdown, string? Result = null, FocusFeedback Feedback = FocusFeedback.None)
 {
     public bool Paused => Pauses.LastOrDefault() is { To: null };
     public long Duration => Seconds * TimeSpan.TicksPerSecond;
@@ -38,7 +41,11 @@ public interface ILibrary
     void Write(Library data);
 }
 
-public record Snapshot(Pose Pose, int? Remaining, int Marks, Session? Active, Session? Saved, bool SaveFailed);
+public record Snapshot(Pose Pose, int? Remaining, int Marks, Session? Active, Session? Saved, bool SaveFailed)
+{
+    public long? DisplaySeconds => Active is { Kind:TimerKind.CountUp } s
+        ? s.ActiveTicks / TimeSpan.TicksPerSecond : Remaining;
+}
 
 /// Only the dispatcher mutates this object. Transient responses are never replayed on launch.
 public sealed class Focus
@@ -65,22 +72,26 @@ public sealed class Focus
         if (data.Active is not { } a)
         {
             var saved = now.Ticks < responseUntil ? response : null;
-            return new(saved is null ? Pose.Waiting : saved.Completed ? Pose.Growth : Pose.Finished,
-                null, saved?.Completed == true ? 4 : 0, null, saved, failed);
+            bool growth = saved is { Completed:true, Kind:TimerKind.Countdown };
+            return new(saved is null ? Pose.Waiting : growth ? Pose.Growth : Pose.Finished,
+                null, growth ? 4 : 0, null, saved, failed);
         }
         var s = pendingEnd ?? a.At(now);
         long left = s.Duration - s.ActiveTicks;
         int remaining = (int)((left + TimeSpan.TicksPerSecond - 1) / TimeSpan.TicksPerSecond);
         var pose = left == 0 || pendingEnd != null ? Pose.Due : s.Paused ? Pose.Paused :
             left <= Math.Max(30 * TimeSpan.TicksPerSecond, s.Duration / 10) ? Pose.Focus : Pose.Working;
-        return new(pose, remaining, (int)Math.Min(3, s.ActiveTicks * 4 / s.Duration), s, null, failed);
+        return new(pose, s.Kind==TimerKind.CountUp ? null : remaining,
+            s.Kind==TimerKind.Countdown ? (int)Math.Min(3, s.ActiveTicks * 4 / s.Duration) : 0, s, null, failed);
     }
 
-    public bool Start(int minutes = 25, string task = "", Guid? todoId = null)
+    public bool Start(int minutes = 25, string task = "", Guid? todoId = null, TimerKind kind = TimerKind.Countdown)
     {
-        if (data.Active != null || minutes is < 1 or > 1440) return false;
+        if (data.Active != null || !Enum.IsDefined(kind) || minutes is < 1 or > 1440) return false;
+        if (kind==TimerKind.CountUp) minutes=1440;
+        if (kind==TimerKind.Break) { task=""; todoId=null; }
         var now = clock.Read();
-        var s = new Session(Guid.NewGuid(), now.Wall, minutes * 60, task.Trim(), "", now, 0, [],TodoId:todoId);
+        var s = new Session(Guid.NewGuid(), now.Wall, minutes * 60, task.Trim(), "", now, 0, [],TodoId:todoId,Kind:kind);
         response = null;
         return Save(data with { Active = s });
     }
@@ -102,12 +113,12 @@ public sealed class Focus
 
     public void WriteNote(string text)
     {
-        if (data.Active is not { } a || pendingEnd != null || a.Note == text) return;
+        if (data.Active is not { } a || a.Kind==TimerKind.Break || pendingEnd != null || a.Note == text) return;
         data = data with { Active = a with { Note = text } };
         if (!failed) Save(data with { Active = data.Active!.At(clock.Read()) });
     }
 
-    // The UI calls this only after confirmation. A failed attempt freezes the exact cut-off.
+    // A failed manual save freezes the exact cut-off, even while the UI is hidden.
     public void EndEarly()
     {
         if (data.Active is { } a && pendingEnd == null) Finish(a.At(clock.Read()));
@@ -142,11 +153,43 @@ public sealed class Focus
             Recorded = (int)(s.ActiveTicks / TimeSpan.TicksPerSecond)
         };
         pendingEnd = s;
-        var history = data.History.Any(x => x.Id == s.Id) ? data.History : [..data.History, end];
+        var history = s.Kind==TimerKind.Break || data.History.Any(x => x.Id == s.Id)
+            ? data.History : [..data.History, end];
         if (!Save(new Library(null, history))) return;
         pendingEnd = null;
         response = end;
         responseUntil = clock.Read().Ticks + 6 * TimeSpan.TicksPerSecond;
+    }
+
+    public bool SetResult(Guid id, string result, FocusFeedback? feedback=null)
+    {
+        if (result.Length>320 || feedback is { } f && !Enum.IsDefined(f)) return false;
+        string? value = string.IsNullOrWhiteSpace(result) ? null : result.Trim();
+        return EditRecord(id, s => s with { Result=value, Feedback=feedback ?? s.Feedback });
+    }
+
+    // Existing links can also originate in todos.json via "Next step".
+    public bool Link(Guid id, TodoList list, Guid todo)
+    {
+        if (list.ById(todo) is not { Done:false }) return false;
+        return EditRecord(id, s => s.TodoId==null && list.ForSession(s)==null ? s with { TodoId=todo } : null);
+    }
+
+    private bool EditRecord(Guid id, Func<Session,Session?> change)
+    {
+        // Never retry or settle an active timer as a side effect of editing history.
+        if (failed || pendingEnd!=null) return false;
+        var at=Array.FindIndex(data.History,s => s.Id==id);
+        if (at<0 || change(data.History[at]) is not { } updated) return false;
+        if (updated==data.History[at]) return true;
+        var history=(Session[])data.History.Clone();
+        history[at]=updated;
+        var candidate=data with { History=history };
+        try { store.Write(candidate); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        data=candidate;
+        if (response?.Id==id) response=updated;
+        return true;
     }
 
     private bool Save(Library candidate)

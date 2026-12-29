@@ -13,7 +13,7 @@ using static FocusGarden.Windows.Native;
 
 namespace FocusGarden.Windows;
 
-internal enum Sheet { Home, Duration, More, Records, Desktop, Settings, Exit, Shortcut, Reminders, Sources, Watch, Notice, Care, Gate, Grant, Tips, Todos, Edit, Paste, Wait, Draft, News, Topics, Topic, Meeting }
+internal enum Sheet { Home, Duration, More, Records, Outcome, Desktop, Settings, Exit, Shortcut, Reminders, Sources, Watch, Notice, Care, Gate, Grant, Tips, Todos, Edit, Paste, Wait, Draft, News, Topics, Topic, Meeting }
 
 public partial class Card : Window
 {
@@ -26,7 +26,7 @@ public partial class Card : Window
     private Drawing.Rectangle? anchor;
     private long closedOnTray;
     private bool closedShortcut;
-    private int Selected => garden.SelectedMinutes;
+    private int Selected => garden.NextKind==TimerKind.Break ? garden.BreakMinutes : garden.SelectedMinutes;
     private string L(string zh,string en) => garden.L(zh,en);
     private static Visibility ShowIf(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
     private static void Label(DependencyObject control,string text) => AutomationProperties.SetName(control,text);
@@ -69,7 +69,10 @@ public partial class Card : Window
         Back.Click += (_,_) => GoBack();
         CloseCard.Click += (_,_) => Dismiss(true);
         More.Click += (_,_) => Go(Sheet.More,More);
-        Records.Click += (_,_) => Go(Sheet.Records,Records);
+        BindStudio();
+        CountdownMode.Click += (_,_) => SelectTimer(TimerKind.Countdown);
+        CountUpMode.Click += (_,_) => SelectTimer(TimerKind.CountUp);
+        BreakMode.Click += (_,_) => SelectTimer(TimerKind.Break);
         Desktop.Click += (_,_) => Go(Sheet.Desktop,Desktop);
         Settings.Click += (_,_) => Go(Sheet.Settings,Settings);
         SwitchLanguage.Click += (_,_) => garden.Change(garden.Prefs with { English = !garden.Prefs.English });
@@ -112,7 +115,13 @@ public partial class Card : Window
         ApplyMinutes.Click += (_,_) => UseCustom();
         Start.Click += (_,_) => Begin();
         Pause.Click += (_,_) => Toggle();
-        End.Click += (_,_) => Confirm(true);
+        End.Click += (_,_) =>
+        {
+            if (garden.Engine.View().Active?.Kind!=TimerKind.CountUp) { Confirm(true); return; }
+            garden.Engine.EndEarly();
+            garden.Refresh();
+            FocusPrimary();
+        };
         CancelEnd.Click += (_,_) => Confirm(false);
         ConfirmEnd.Click += (_,_) =>
         {
@@ -203,15 +212,29 @@ public partial class Card : Window
     private void RestoreMouse() => garden.Change(garden.Prefs with { Through = false });
     private void Toggle() { garden.Engine.TogglePause(); garden.Refresh(); }
 
+    private void SelectTimer(TimerKind kind)
+    {
+        if (garden.Engine.Data.Active!=null || kind==garden.NextKind) return;
+        garden.Engine.DiscardFailedStart();
+        garden.NextKind=kind;
+        garden.Refresh();
+    }
+
     private void Begin()
     {
         if (!garden.CanStart || garden.Engine.View().Active != null) return;
         var item = LinkedItem;
-        if (garden.Engine.Start(Selected,item==null || KeepTitle.IsChecked==true ? TaskName.Text : "",item?.Id))
+        var kind=garden.NextKind;
+        if (garden.Engine.Start(Selected,item==null || KeepTitle.IsChecked==true ? TaskName.Text : "",item?.Id,kind))
         {
-            garden.SelectedMinutes = 25;
-            selectedTodo=null;
-            TaskName.Clear();
+            garden.NextKind=TimerKind.Countdown;
+            if (kind!=TimerKind.Break)
+            {
+                if (kind==TimerKind.Countdown) garden.SelectedMinutes = 25;
+                selectedTodo=null;
+                TaskName.Clear();
+            }
+            else garden.BreakMinutes=5;
         }
         garden.Refresh();
         if (!IsShortcut) FocusPrimary();
@@ -239,7 +262,8 @@ public partial class Card : Window
     private void Choose(int n)
     {
         if (n != Selected) garden.Engine.DiscardFailedStart();
-        garden.SelectedMinutes = n;
+        if (garden.NextKind==TimerKind.Break) garden.BreakMinutes=n;
+        else garden.SelectedMinutes = n;
         HomePage();
     }
 
@@ -257,6 +281,8 @@ public partial class Card : Window
 
     private void GoBack()
     {
+        if (Page==Sheet.Care && confirmCareOff) { CancelCareOff(); return; }
+        if (Page==Sheet.Reminders && clearPreview!=null) { CancelClearTurns(); return; }
         if (Page==Sheet.Draft && preview!=null) { LeaveReview(); return; }
         if (Page == Sheet.Home && confirming) { Confirm(false); return; }
         while (trail.TryPop(out var previous))
@@ -277,8 +303,10 @@ public partial class Card : Window
 
     private void Navigate(Sheet page)
     {
+        confirmCareOff=false;
         confirmForget=false;
         CancelQuestion();
+        if (Page==Sheet.Outcome && page!=Sheet.Outcome) ChooseLink.IsExpanded=false;
         if (Page==Sheet.Topic && page!=Sheet.Topic) MemoryText.Clear();
         if (Page==Sheet.News && page!=Sheet.News) StopReading();
         if (Page==Sheet.Draft && page!=Sheet.Draft) PauseChat();
@@ -307,6 +335,8 @@ public partial class Card : Window
             Sheet.Home when Pause.IsVisible => Pause,
             Sheet.Home => Start,
             Sheet.More => Records,
+            Sheet.Records => day.HasValue ? DailyTab : RecentTab,
+            Sheet.Outcome => OutcomeText,
             Sheet.Duration => Minutes,
             Sheet.Desktop => ShowPet,
             Sheet.Settings => SwitchLanguage,
@@ -366,6 +396,9 @@ public partial class Card : Window
 
     internal void Dismiss(bool deliberate = false)
     {
+        CancelClearTurns();
+        confirmCareOff=false;
+        ChooseLink.IsExpanded=false;
         CancelQuestion();
         confirmForget=false;
         StopReading();

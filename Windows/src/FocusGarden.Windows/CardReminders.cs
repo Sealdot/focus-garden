@@ -12,6 +12,7 @@ public partial class Card
 {
     private RoundId? selectedRound;
     private int listRevision = -1;
+    private ReminderBook? clearPreview;
     private bool listEnglish;
     private ReminderCenter Center => garden.Reminders;
 
@@ -25,6 +26,21 @@ public partial class Card
         watch(CodexEnabled, () => Center.Change(Center.Book.Enable(TaskSource.Codex,CodexEnabled.IsChecked == true)));
         watch(ScriptEnabled, () => Center.Change(Center.Book.Enable(TaskSource.Script,ScriptEnabled.IsChecked == true)));
         ReadAll.Click += (_,_) => Center.Change(Center.Book.Read());
+        ClearReadTurns.Click += (_,_) =>
+        {
+            clearPreview=Center.Book;
+            ClearTurnsPrompt.Visibility=Visibility.Visible;
+            KeepTurns.Focus();
+        };
+        KeepTurns.Click += (_,_) => CancelClearTurns();
+        RecentRounds.Collapsed += (_,e) => { if (e.OriginalSource==RecentRounds) CancelClearTurns(); };
+        ConfirmClearTurns.Click += (_,_) =>
+        {
+            var snapshot=clearPreview;
+            CancelClearTurns();
+            if (Page==Sheet.Reminders && RecentRounds.IsExpanded && ReferenceEquals(snapshot,Center.Book))
+                Center.Change(Center.Book.ClearReadTurns());
+        };
         RetryReminders.Click += (_,_) =>
         {
             if (Center.Unreadable) Center.Load(); else Center.Change(Center.Book);
@@ -34,6 +50,12 @@ public partial class Card
             if (selectedRound is not { } id || !Center.Book.Open.Any(r => r.Signal.Id == id)) return;
             if (Center.Change(Center.Book.Subscribe(id,NotifyOnce.IsChecked == true,CheckItem.Text))) GoBack();
         };
+    }
+
+    private void CancelClearTurns()
+    {
+        clearPreview=null;
+        ClearTurnsPrompt.Visibility=Visibility.Collapsed;
     }
 
     private string SourceName(TaskSource source) => source == TaskSource.Codex ? "Codex" : L("本机脚本","Local script");
@@ -57,6 +79,7 @@ public partial class Card
     private void ShowReminders()
     {
         var book = Center.Book;
+        if (clearPreview!=null && (Page!=Sheet.Reminders || !ReferenceEquals(clearPreview,book))) CancelClearTurns();
         int n = book.Unread;
         string count = n == 0 ? "" : $" · {n}";
         string more = L("更多","More") + count;
@@ -184,6 +207,12 @@ public partial class Card
             book.Codex || book.Script ? L("暂时没有进行中的轮次","No active turns yet") :
             L("开启来源后，可以为单轮设置提醒。","Enable a source to watch individual turns.");
         var groups = book.Recent.ToArray();
+        ClearReadTurns.Visibility=ShowIf(groups.SelectMany(g=>g).Any(r=>!r.Protected && !r.Unread));
+        ClearReadTurns.Content=L("清理已读记录…","Clear read turns…");
+        ClearTurnsImpact.Text=L("从列表移除已读且已结束的轮次，保留未读、待确认和验收项。防重复所需的编号、时间和状态暂留本机。不会关闭来源。",
+            "Remove read, finished turns from this list. Keep unread alerts, pending input and checks. IDs, times and status stay locally to prevent repeats. Sources stay on.");
+        KeepTurns.Content=L("取消","Cancel");
+        ConfirmClearTurns.Content=L("从列表移除","Remove");
         int total = groups.Sum(g => g.Count());
         RecentRounds.Header = L($"最近记录 · {total} / 30 轮",$"Recent turns · {total} / 30");
         RoundList.Children.Clear();

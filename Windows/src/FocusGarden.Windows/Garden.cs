@@ -67,6 +67,15 @@ internal sealed partial class Garden : IDisposable
     internal bool BubbleVisible => bubble.IsVisible;
     internal Card Card => card ??= new Card(this);
     internal int SelectedMinutes { get; set; } = 25;
+    internal int BreakMinutes { get; set; } = 5;
+    internal TimerKind NextKind { get; set; }
+    internal DateOnly Today => DateOnly.FromDateTime(clock.Read().Wall.LocalDateTime);
+    internal string StartLabel => NextKind switch
+    {
+        TimerKind.Break => L($"开始休息 {BreakMinutes} 分钟",$"Break for {BreakMinutes} min"),
+        TimerKind.CountUp => L("开始正计时","Start counting up"),
+        _ => L($"开始专注 {SelectedMinutes} 分钟",$"Focus for {SelectedMinutes} min")
+    };
     internal bool PreferencesFailed => prefsFailed;
     private Session[]? countedHistory;
     private DateTime countedDay;
@@ -185,6 +194,10 @@ internal sealed partial class Garden : IDisposable
     {
         if (loadFailed) return L("资料库不可用","Data unavailable");
         if (v.SaveFailed) return v.Active == null ? L("未能开始","Could not start") : L("等待保存","Pending save");
+        if (v.Saved?.Kind==TimerKind.Break) return L("休息结束，准备好再专注","Break over. Focus when ready.");
+        if (v.Saved?.Kind==TimerKind.CountUp) return L("正计时已保存","Count-up saved");
+        if (v.Active?.Kind==TimerKind.Break) return v.Active.Paused ? L("休息已暂停","Break paused") : L("休息中","On a break");
+        if (v.Active?.Kind==TimerKind.CountUp) return v.Active.Paused ? L("正计时已暂停","Count-up paused") : L("正计时 · 专注中","Focusing · Count up");
         return v.Pose switch
         {
             Pose.Paused => L("已暂停","Paused"),
@@ -226,7 +239,7 @@ internal sealed partial class Garden : IDisposable
         Refresh();
     }
 
-    private string Caption(Snapshot v) => Label(v) + (v.Remaining is int s ? " · " + Duration(s) : "");
+    private string Caption(Snapshot v) => Label(v) + (v.DisplaySeconds is long s ? " · " + Duration(s) : "");
 
     internal string TrayCaption(Snapshot v)
     {
@@ -386,7 +399,7 @@ internal sealed partial class Garden : IDisposable
         if (card?.IsVisible == true) card.Refresh(v);
         animation.IsEnabled = !Prefs.Hidden && !Still;
         timer.IsEnabled = (v.Active != null && !v.Active.Paused && !(v.Pose == Pose.Due && v.SaveFailed))
-            || v.Saved != null || Environment.TickCount64 < petUntil || card is { IsVisible:true, Page:Sheet.Home or Sheet.Wait }
+            || v.Saved != null || Environment.TickCount64 < petUntil || card is { IsVisible:true, Page:Sheet.Home or Sheet.Wait or Sheet.Records }
             || card is { IsVisible:true, Page:Sheet.Reminders } && mutedUntil!=0;
     }
 
@@ -409,7 +422,7 @@ internal sealed partial class Garden : IDisposable
     }
 
     internal string CupText(Snapshot v) => v.Active == null && CanStart && !v.SaveFailed
-        ? L($"开始专注 {SelectedMinutes} 分钟",$"Focus for {SelectedMinutes} min") : Caption(v);
+        ? StartLabel : Caption(v);
 
     private void SavePreferences()
     {

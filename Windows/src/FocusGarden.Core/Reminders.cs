@@ -18,7 +18,8 @@ public sealed record TurnSignal(RoundId Id, TurnPhase Phase, long Started, long 
         Changed <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds();
 }
 
-public sealed record Reminder(TurnSignal Signal, bool Watch = false, string Check = "", bool Unread = false)
+public sealed record Reminder(TurnSignal Signal, bool Watch = false, string Check = "", bool Unread = false,
+    [property: JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool RemovedFromRecent = false)
 {
     public bool Protected => Check.Length > 0 || Signal.Phase == TurnPhase.Waiting;
     public bool Requested => Watch || Check.Length > 0;
@@ -50,14 +51,23 @@ public sealed partial record ReminderBook(Reminder[] Rows, bool Every = false, b
         .OrderBy(r => r.Priority).ThenByDescending(r => r.Signal.Changed);
     [JsonIgnore]
     public IEnumerable<IGrouping<(TaskSource Source, Guid Session),Reminder>> Recent =>
-        Rows.Where(r => r.Signal.Finished).OrderByDescending(r => r.Signal.Changed).Take(30)
+        Rows.Where(r => r.Signal.Finished && !r.RemovedFromRecent).OrderByDescending(r => r.Signal.Changed).Take(30)
             .GroupBy(r => (r.Signal.Id.Source,r.Signal.Id.Session));
+
+    // Keep the same bounded terminal markers so a source snapshot cannot replay an old turn.
+    // Never move the time floors just because a user cleared the visible list.
+    public ReminderBook ClearReadTurns() => this with
+    {
+        Rows=Rows.Select(r=>r.Signal.Finished && !r.Unread && !r.Protected
+            ? r with { RemovedFromRecent=true, Watch=false } : r).ToArray()
+    };
 
     public static ReminderBook Load(string file)
     {
         var book = AtomicFile.Load(file,Empty);
         if (book.Rows == null || book.Rows.Any(r => r?.Signal is not { Valid:true } || r.Check == null ||
-            r.Check.Length > 160) || book.Rows.Select(r => r.Signal.Id).Distinct().Count() != book.Rows.Length)
+            r.Check.Length > 160 || r.RemovedFromRecent && (!r.Signal.Finished || r.Protected || r.Unread)) ||
+            book.Rows.Select(r => r.Signal.Id).Distinct().Count() != book.Rows.Length)
             throw new JsonException("Invalid task reminders");
         if (book.Limits is { } limits && (!book.Quota || limits.Length > 2 || limits.Any(q => q is not { Valid:true }) ||
             limits.DistinctBy(q => q.Window.Key).Count() != limits.Length ||

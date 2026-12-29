@@ -56,6 +56,9 @@ internal static partial class Isolated
             Check(Toggle().Current.ToggleState==ToggleState.On,"restored PC care preference");
             Until(() => FindControl(card,"MemoryValue").Current.Name.EndsWith('%'),"fresh reading after restart");
             Toggle().Toggle();
+            Check(FindControl(card,"StopCareImpact").Current.Name.Contains("采样") &&
+                ReminderBook.Load(file).ComputerCare,"confirmation precedes opt-out");
+            Press(card,"StopCare");
             Until(() => !ReminderBook.Load(file).ComputerCare && Toggle().Current.ToggleState==ToggleState.Off,
                 "opt-out saved and displayed");
             Quit();

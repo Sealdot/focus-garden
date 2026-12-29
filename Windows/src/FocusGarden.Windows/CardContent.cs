@@ -9,26 +9,6 @@ namespace FocusGarden.Windows;
 
 public partial class Card
 {
-    private sealed record Entry(string When, string Duration, string Title, string Note, Visibility HasNote, Session Saved,string Action);
-    private Session[]? displayedHistory;
-    private bool recordsInEnglish;
-
-    private void Recent()
-    {
-        var history = garden.Engine.Data.History;
-        if (displayedHistory == history && recordsInEnglish == garden.Prefs.English) return;
-        displayedHistory = history;
-        recordsInEnglish = garden.Prefs.English;
-        HistoryLabel.Text = history.Length == 0 ? L("还没有记录。完成一轮后，可以在这里查看。","Your sessions will appear here.") :
-            L("最近的专注","Recent sessions");
-        Entries.ItemsSource = history.TakeLast(5).Reverse().Select(s => new Entry(
-            s.Started.ToLocalTime().ToString(L("M 月 d 日  HH:mm","MMM d  HH:mm"),
-                System.Globalization.CultureInfo.InvariantCulture),
-            Garden.Duration(s.Recorded ?? 0),
-            string.IsNullOrWhiteSpace(s.Task) ? L("专注","Focus") : s.Task,
-            s.Note,ShowIf(!string.IsNullOrWhiteSpace(s.Note)),s,L("留到下次","Next step"))).ToArray();
-    }
-
     internal void Refresh(Snapshot v)
     {
         syncing = true;
@@ -59,10 +39,11 @@ public partial class Card
             Back.Content = L("‹  返回","‹  Back");
             TitleText.Text = Page switch
             {
-                Sheet.Duration => L("改时长","Duration"),
+                Sheet.Duration => garden.NextKind==TimerKind.Break ? L("休息时长","Break length") : L("专注时长","Focus length"),
                 Sheet.More => L("更多","More"),
                 Sheet.Desktop => L("栗子和桌面","Chestnut & desktop"),
-                Sheet.Records => L("我的记录","My sessions"),
+                Sheet.Outcome => L("本轮结果","Session outcome"),
+                Sheet.Records => L("记录与工作室","Records & studio"),
                 Sheet.Settings => L("设置","Settings"),
                 Sheet.Reminders => L("任务提醒","Task alerts"),
                 Sheet.Care => L("照看电脑","PC care"),
@@ -90,7 +71,7 @@ public partial class Card
             Warning.Visibility = ShowIf(home && Warning.Text.Length != 0);
             Reload.Content = L("重新读取记录","Reload records");
             Reload.Visibility = ShowIf(home && !garden.CanStart);
-            RetryStart.Content = L($"重新开始 {Selected} 分钟",$"Try starting {Selected} min again");
+            RetryStart.Content = L("重试 · ","Retry · ")+garden.StartLabel;
             RetryStart.Visibility = ShowIf(home && garden.CanStart && v.SaveFailed && s == null);
             Retry.Content = L("再存一次","Save again");
             Retry.Visibility = ShowIf(home && garden.CanStart && v.SaveFailed && s != null);
@@ -107,7 +88,22 @@ public partial class Card
             Idle.Visibility = ShowIf(s == null && garden.CanStart);
             Placeholder.Text = L("这一轮做什么？（选填）","What will you focus on? (optional)");
             Label(TaskName,Placeholder.Text);
-            string start = L($"开始专注 {Selected} 分钟",$"Focus for {Selected} min");
+            string start = garden.StartLabel;
+            var next=garden.NextKind;
+            bool rest=s?.Kind==TimerKind.Break, up=s?.Kind==TimerKind.CountUp;
+            Choice(CountdownMode,L("专注","Focus"),next==TimerKind.Countdown);
+            Choice(CountUpMode,L("正计时","Count up"),next==TimerKind.CountUp);
+            Choice(BreakMode,L("休息","Break"),next==TimerKind.Break);
+            ModeHelp.Visibility=ShowIf(next!=TimerKind.Countdown);
+            ModeHelp.Text=next==TimerKind.CountUp
+                ? L("从零开始，暂停不计时。点「保存记录」结束，最长 24 小时。","Counts up from zero, excluding pauses. Save to finish. Limit 24 hours.")
+                : L("只计休息，不计入专注。保留原来的任务和时长，到点后由你开始下一轮。","Breaks don’t count as focus. Your task and focus length stay here. Start again when ready.");
+            TaskInput.Visibility=ShowIf(next!=TimerKind.Break);
+            Options.Visibility=ShowIf(next!=TimerKind.CountUp);
+            NoteInput.Visibility=ShowIf(!rest);
+            TimerHelp.Visibility=ShowIf(rest || up);
+            TimerHelp.Text=rest ? L("这段时间不计入专注。休息结束后可手动开始专注。","Break time is excluded. Start focus manually when ready.") :
+                L("仅累计专注时间，满 24 小时自动保存。","Only active time counts. Saves at 24 hours.");
             Start.Content = start;
             Start.Visibility = ShowIf(!v.SaveFailed || s != null);
             Options.Content = L("改时长","Duration");
@@ -115,8 +111,9 @@ public partial class Card
             CurrentTask.Text = s?.Task is { Length:>0 } title ? title : Todos.List.ById(s?.TodoId)?.Title ?? "";
             CurrentTask.Visibility = ShowIf(CurrentTask.Text.Length>0);
             CurrentTask.ToolTip = CurrentTask.Text;
-            Time.Text = Garden.Duration(v.Remaining ?? 0);
-            Label(Time,L("剩余 ","Time remaining ") + Time.Text);
+            Time.Text = Garden.Duration(v.DisplaySeconds ?? 0);
+            Label(Time,(up ? L("已专注 ","Elapsed ") : L("剩余 ","Time remaining ")) + Time.Text);
+            Progress.Visibility=ShowIf(!up);
             Progress.Value = s == null ? 0 : s.ActiveTicks * 100d / s.Duration;
             Label(Progress,L("本轮进度","Session progress"));
             NoteHint.Text = L("写点手记（选填）","Add a note (optional)");
@@ -126,10 +123,10 @@ public partial class Card
             Actions.Visibility = ShowIf(!confirming && !due);
             Confirmation.Visibility = ShowIf(confirming && !due);
             Pause.Content = s?.Paused == true ? L("继续","Resume") : L("暂停","Pause");
-            End.Content = L("结束","End");
-            Question.Text = L("提前结束？已专注的时间和手记都会保留。","End early? Your time and note will be saved.");
+            End.Content = up ? L("保存记录","Save session") : rest ? L("结束休息","End break") : L("结束","End");
+            Question.Text = rest ? L("结束休息，回到专注准备页？计时不会自动开始。","End your break? The next focus timer will wait for you.") : L("提前结束？已专注的时间和手记都会保留。","End early? Your time and note will be saved.");
             CancelEnd.Content = CancelQuit.Content = L("取消","Cancel");
-            ConfirmEnd.Content = L("确认结束","End session");
+            ConfirmEnd.Content = rest ? L("结束休息","End break") : L("确认结束","End session");
             var restore = L("恢复点击栗子","Enable clicks on Chestnut");
             var visibility = p.Hidden ? L("叫栗子出来","Bring Chestnut back") : L("让栗子回窝","Hide Chestnut");
             RecoverPet.Content = p.Hidden ? visibility : restore;
@@ -137,8 +134,9 @@ public partial class Card
             if (home)
             {
                 long today = garden.TodayMinutes;
-                Today.Text = L($"今天已专注 {today} 分钟",$"{today} min focused today");
-                Today.ToolTip = L("统计今天已保存的有效专注时间","Saved focus time for today");
+                Today.Text = L($"今天已专注 {today} 分钟",$"{today} min focused today")+"  ›";
+                TodayLink.ToolTip=L("查看今天的专注记录","View today’s saved sessions");
+                Label(TodayLink,Today.Text+" "+TodayLink.ToolTip);
             }
             ShowReminders();
             ShowCare();
@@ -159,10 +157,10 @@ public partial class Card
                 Label(Minutes,MinuteLabel.Text);
                 ApplyMinutes.Content = L("只用于本轮","Use once");
             }
-            Records.Content = L("我的记录","My sessions");
+            Records.Content = L("记录与工作室","Records & studio");
             Desktop.Content = L("栗子和桌面","Chestnut & desktop");
             Settings.Content = L("设置","Settings");
-            if (Page == Sheet.Records) Recent();
+            ShowStudio(v);
             ShowPet.Content = L("在桌面显示栗子","Show Chestnut on the desktop");
             ShowPet.IsChecked = !p.Hidden;
             Through.Content = L("让鼠标点到后面的窗口","Click through to windows behind");
@@ -194,7 +192,7 @@ public partial class Card
 
             QuickFocus.Content = !garden.CanStart || v.SaveFailed || due ? L("查看保存状态","Check saving status")
                 : IsShortcut && shortcutSession != s?.Id ? L("查看本轮结果","View session result")
-                : s == null ? start : s.Paused ? L("继续专注","Resume focus") : L("暂停专注","Pause focus");
+                : s == null ? start : rest ? s.Paused ? L("继续休息","Resume break") : L("暂停休息","Pause break") : s.Paused ? L("继续专注","Resume focus") : L("暂停专注","Pause focus");
             QuickPet.Content = visibility;
             QuickOpen.Content = L("打开时景","Open Focus Garden");
         }

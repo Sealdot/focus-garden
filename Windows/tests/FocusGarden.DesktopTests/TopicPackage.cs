@@ -32,7 +32,8 @@ internal static partial class Isolated
             }
             finally { if (!trial.HasExited) trial.Kill(); }
         }
-        Check(!Directory.Exists(data),"clean 1.12 portable package");
+        var version=FileVersionInfo.GetVersionInfo(exe).ProductVersion;
+        Check(!Directory.Exists(data) && !string.IsNullOrWhiteSpace(version),$"clean {version} portable package");
         Run(()=>
         {
             Click("More"); Click("MeetingLink"); Click("Meet60");

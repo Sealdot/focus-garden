@@ -86,11 +86,28 @@ internal static partial class Isolated
         Click(c.ReadAll);
         Check(!garden.ReminderVisible && center.Book.Unread == 2 && center.Book.Notices.All(n => n.Protected),
             "batch read keeps input and check");
+        c.RecentRounds.IsExpanded=true;
+        Click(c.ClearReadTurns);
+        Check(c.ClearTurnsPrompt.IsVisible && center.Book.Recent.SelectMany(g=>g).Count()>1,"clearing read turns is a separate preview");
+        Click(c.KeepTurns);
+        Check(!c.ClearTurnsPrompt.IsVisible && center.Book.Recent.SelectMany(g=>g).Count()>1,"cancel does not clear history");
+        Click(c.ClearReadTurns); Click(c.ConfirmClearTurns);
+        Check(center.Book.Recent.SelectMany(g=>g).Single().Signal==success && center.Book.Unread==2 &&
+            center.Book is { Codex:true, Script:true } && center.Book.Open.Any(r=>r.Signal==approval),
+            "clean list preserves checks, badge, pending input and sources");
+        c.RecentRounds.IsExpanded=false;
         for (int i=0;i<2;i++)
         {
             Click((Button)c.InboxList.Children[0]);
             Check(c.Page == Sheet.Notice && c.ReviewNotice.IsVisible && center.Book.Unread == 2-i,
                 "opening a protected detail does not dismiss it");
+            Check(c.LaterNotice.IsVisible && c.NoticeInfo.Text.Contains(i==0 ? "本机脚本" : "Codex") &&
+                c.NoticeBody.Text.Contains(i==0 ? "待确认" : "完成"),"correct source and type on pending detail");
+            if (i==0) Capture(c,"pending-later");
+            Click(c.LaterNotice);
+            Check(c.Page==Sheet.Reminders && center.Book.Unread==2-i && ReminderBook.Load(file).Unread==2-i &&
+                c.More.Content.ToString()!.Contains((2-i).ToString()),"later keeps badge and stored pending items");
+            Click((Button)c.InboxList.Children[0]);
             Click(c.ReviewNotice);
         }
         Check(center.Book.Unread == 0 && center.Book.Open.Any(r => r.Signal == approval),

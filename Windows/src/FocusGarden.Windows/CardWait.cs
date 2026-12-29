@@ -14,7 +14,7 @@ public partial class Card
     private long waitingSince;
     private bool stopPrompt;
     private bool HasLocalDraft => TopicName.Text.Length!=0 || MemoryText.Text.Length!=0;
-    private bool HasDrafts => TaskName.Text.Length!=0 || waitingId!=null || HasChat || garden.NewsFailed || HasLocalDraft || garden.TopicsFailed ||
+    private bool HasDrafts => ResultDraft || TaskName.Text.Length!=0 || waitingId!=null || HasChat || garden.NewsFailed || HasLocalDraft || garden.TopicsFailed ||
         TodoTitle.Text.Length!=0 || TodoNext.Text.Length!=0 || PlainList.Text.Length!=0;
     private long WaitSeconds => Math.Max(0,(PcReadings.Now-waitingSince)/1000);
 

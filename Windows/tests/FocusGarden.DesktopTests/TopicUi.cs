@@ -122,6 +122,7 @@ internal static partial class Isolated
         Click(c.CareAsk);
         Open(Sheet.Care);
         c.CareEnabled.IsChecked=false;
+        Click(c.StopCare);
         Check(!g.Care.Running && !c.CareAsk.IsVisible && c.DraftText.Text=="" && c.ReviewText.Text=="","switching off PC care revokes the preview");
         g.Change(g.Prefs with { English=true });
         Open(Sheet.Topics);
