@@ -52,7 +52,7 @@ internal static partial class Isolated
         garden.Quit();
     }
 
-    private static void Capture(Card card, string label)
+    private static void Capture(Window card, string label)
     {
         card.UpdateLayout();
         var root = (FrameworkElement)card.Content;

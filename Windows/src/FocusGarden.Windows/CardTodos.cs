@@ -40,12 +40,14 @@ public partial class Card
         SaveTask.Click += (_,_) => RememberTask();
         ResumeTodo.Click += (_,_) => { if (ResumeItem() is { } todo) Fill(todo.Title,todo.Id); };
         NewTodo.Click += (_,_) => EditTodo(NewTodo);
-        PasteTodo.Click += (_,_) => { PlainList.Clear(); Candidates.Children.Clear(); Go(Sheet.Paste,PasteTodo); };
-        PlainList.TextChanged += (_,_) => Candidates.Children.Clear();
+        PasteTodo.Click += (_,_) => { ListCounts.Visibility=Visibility.Collapsed; PlainList.Clear(); Candidates.Children.Clear(); Go(Sheet.Paste,PasteTodo); };
+        PlainList.TextChanged += (_,_) => { Candidates.Children.Clear(); ListCounts.Visibility=Visibility.Collapsed; };
         PreviewList.Click += (_,_) =>
         {
             Candidates.Children.Clear();
-            var lines = TodoList.Preview(PlainList.Text);
+            var lines = TodoList.Preview(PlainList.Text,out int skipped);
+            ListCounts.Visibility=Visibility.Visible;
+            ListCounts.Text=L($"可选 {lines.Length} 条 · 跳过 {skipped} 条（空行不计）",$"{lines.Length} available · {skipped} skipped (blank lines excluded)");
             if (lines.Length==0) Candidates.Children.Add(Detail(L("没有可用的行。","No eligible lines.")));
             foreach (var text in lines)
             {

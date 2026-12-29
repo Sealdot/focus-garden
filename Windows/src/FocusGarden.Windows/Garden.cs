@@ -430,6 +430,7 @@ internal sealed partial class Garden : IDisposable
     internal void Quit()
     {
         Quitting = true;
+        ClearStories();
         Application.Current.Shutdown();
     }
 

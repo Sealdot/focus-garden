@@ -180,13 +180,13 @@ internal static partial class Isolated
         g.NewsTip!.Dismiss();
         g.StoreNews(g.News with { Following=false,Seen=null,Last=0 });
         await Invite();
-        Check(!g.NewsTip.IsVisible,"switching off news does not replay local invitation in the same batch");
+        Check(g.NewsTip?.IsVisible!=true,"switching off news does not replay local invitation in the same batch");
         batch="third";
         g.NewsUnavailable();
         await Invite();
-        Check(g.NewsTip.IsVisible && feed.Reads==3 && calls==0,"public feed backoff does not suppress local exercises");
+        Check(g.NewsTip?.IsVisible==true && feed.Reads==3 && calls==0,"public feed backoff does not suppress local exercises");
         g.StoreTopics(g.Personal with { Invites=false });
-        Check(!g.NewsTip.IsVisible && !g.Personal.Invites,"revocation retracts the bubble immediately");
+        Check(g.NewsTip?.IsVisible!=true && !g.Personal.Invites,"revocation retracts the bubble immediately");
         string file=Path.Combine(data,"topics.json");
         File.Move(file,file+".fixture");
         Directory.CreateDirectory(file);

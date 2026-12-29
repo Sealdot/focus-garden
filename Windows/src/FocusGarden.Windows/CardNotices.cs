@@ -143,6 +143,8 @@ public partial class Card
                 row.Check.Length > 0 ? L("请在原工具中核对结果。","Review the result in the original tool.") :
                 row.Signal.Phase == TurnPhase.Completed ? L("可在最近记录中回看。","Find this turn in recent history.") :
                 L("请在原工具中查看原因。","Check the original tool for details.");
+            if (!Center.Book.Enabled(row.Signal.Id.Source))
+                NoticeHelp.Text=L("来源已关闭，以下为上次状态。","Source off. Last known status. ")+NoticeHelp.Text;
             ReviewNotice.Content = waiting ? L("仅标为已读","Mark read only") : L("已核对","Reviewed");
         }
         else if (note.Limit is { } saved)

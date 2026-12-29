@@ -1,5 +1,62 @@
 # Windows 接续记录
 
+## Windows 1.12.0 x64 本地试用 · 2026-12-29
+
+本地独立分支 `windows/read-originals`，直接基线为 1.11.0 `5a5a6655c6e7fede28a2035c4ab651076fa00a1a`。1.10.0 与 1.11.0 分支、包和交接件保留。按协调方提供的 Mac 3.16 本地开发方向实现，未操作 Mac 任务。只改 Windows 目录，不推送或发布。入口见[试用说明](TRIAL.txt)，其余缺口见[对照表](ALIGNMENT.md)。
+
+**下一项可执行工作**　在获准的独立测试机验证系统默认浏览器、没有 HTTPS 处理程序、复制权限、多屏和休眠恢复。此轮实际打开和剪贴板只用记录请求的替身。未在真实浏览器、个人账号或真实网络问答中测试。线上列表兼容性、站点跳转与用户是否阅读均未验证。
+
+### 原文、近期推荐与提问
+
+- 从「更多 → 陪我等 AI → 看看 AI 前沿」进入。单次查看与关注独立。只有点桌宠邀请的标题、读原文按钮或文章卡的读原文，才交给 Windows 默认 HTTPS 处理程序。失败可重试、主动复制或展开地址。应用不查询浏览器历史或判断阅读进度。
+- 按原始字符串再按解析结果校验。只接受 `huggingface.co/papers/YYMM.编号`、`huggingface.co/blog/文章`、`huggingface.co/blog/作者/文章` 和 `developer.nvidia.cn/blog/文章` 的 HTTPS 形式。标题与节选仅作文字资料。明确拒绝其他主机、用户信息、显式端口、查询、片段、反斜杠、点路径、百分号转义、命令符和附加参数。路径按白名单限制，一些有效但超出格式的原文也会被过滤。生产程序仅交出一个校验后的地址，不带命令行参数。
+- 首页回到同一篇小卡，错过的邀请可从近期推荐找回。最近 8 篇按地址去重，仅本次运行，UTC 发布时间不超过 14 天。清空不重置冷却、批次或去重摘要。取消关注清空推荐并停止邀请，独立草稿保留。原有公开列表缓存最多 4 小时，关注的链接摘要仍由 `frontier.json` 单独管理。
+- 「问 AI」进入编辑，可自己写或点选示例。预览标出原始标题、来源、日期、有无节选。正文可改、复制、返回保留或放弃修改。换篇阅读不覆盖输入，另起对话前确认。只有亲自确认发送才进入原有 Codex 订阅、额度与隔离检查。阅读和邀请不会调用模型。
+- 暂停气泡保留已开启的监测与排队。停用前说明影响，停用任务来源后保留待确认和验收项，状态标为上次记录。首页区分等待放行与已批准但等待电脑恢复。陪等未关联时说明未设提醒。清单预览列出可选与跳过条数，空行不计。
+
+### 构建与原件
+
+Windows 11 x64 26300，PowerShell 7.6.9，.NET SDK 10.0.405，win-x64 自包含 .NET 与 Windows Desktop 10.0.16。共享 `Local\SealdotWindowsBuild_1229` 互斥，核对内存、磁盘与在途进程后低优先级串行执行。主程序和测试器构建均 0 警告、0 错误，单测 226/226 通过，无跳过。仅使用私有桌面、空白资料、合成轮次与离线源。用同包两个 DLL 做程序内测试，和独立解压副本的界面测试分开。未签名。
+
+目录 `GARDEN-WIN-SYNC-1229/work112` 保存 `driver-build.log`、`final-build.log`、`final/tests/core.trx`、`final-audit.log` 和 `final-files.tsv`。归档与解压副本逐项核对 272 个文件，不含 Data、日志、测试器和调试符号。清单格式沿用 1.11。交付目录 `review112` 保留独立 ZIP、干净解压副本、截图、累计 bundle、校验文件和复核入口。
+
+| 对象 | SHA-256 |
+| --- | --- |
+| FocusGarden-Windows-1.12.0-win-x64.zip（70,619,422 字节） | `e1ac94c0209dbe7abfb4a4ed49faf782dd14e7a617e95263d23a4bf59926315f` |
+| final-files.tsv | `2079c41126635da1205d9482b4bc4271c2bbb8f18c44331ac6d5434a00631a5c` |
+| FocusGarden.Windows.exe | `34216e61db0d1946bd977e12fc0e9d5609574c8e510649a9441abe676da81ef0` |
+| FocusGarden.Core.dll | `e6554739924de8de01767a31f75d0782cc2e579e3b442f124babfe2186671f21` |
+| FocusGarden.Windows.dll | `f43db337934890f5f3f7f9f182e4e47ab517354387e9990ac2dcf274b4abf099` |
+
+开发期 `probe3/wait/wait.log` 保留一次失败。测试器切换英文后仍匹配中文静音说明。修正语言匹配后复跑通过。退出清空检查移到消息循环结束后，避免在关闭期间丢失断言。早期探测均不计入最终统计。
+
+**29 组桌面与本地协议检查，694 条 PASS**。每组首条为私有桌面验证，合计 29 条，其他 665 条。每条是断言或等待条件的成功记录，与单测分开统计。原始日志路径和逐组 SHA-256 见 `work112/checks.csv`，原件在 `work112/checks/<模式>/<模式>.log` 或 `work112/checks/from-<版本>/upgrade/upgrade.log`。
+
+| 类别 | 模式与通过记录 |
+| --- | --- |
+| 打开原文和前沿 | originals 19、news 46 |
+| 私人话题和会议 | topics 34、meeting 13、local-invite 13、topics-package 20 |
+| 阅读与等待 | chat-protocol 37、chat 22、chat-package 16、todos 20、wait 22 |
+| 协调、推荐和照看 | adapter 4、gate 32、tips 12、care 35、gate-package 15、care-package 18 |
+| 提醒与界面 | issues 13、sync 37、reminders 33、ui 41、recovery 4、codex 7 |
+| 其他原包界面 | todo-package 16、typing 10、alert-package 42、package 65 |
+| 旧版直升 1.12.0 | 1.11.0 25、1.10.0 23 |
+
+测试器单独存放。8 组原包界面测试分别使用独立解压目录，核对未发送正文跨收起恢复、待办、私人项目与偏好、协调管道、照看开关、未读保护、输入焦点以及完整一分钟的计时与恢复。两条升级均保留原有轮次、精确有效时间、语言、手记、待办编号、照看和推荐偏好。1.11 的项目编号、别名下的提醒与自选邀请保留，1.10 直升没有创建私人资料。两者都不自动关注前沿。
+
+另用旧包的 Core DLL 分别生成已关注和未关注两份离线偏好，验证本次 DLL 读取后保留静默、上次邀请、链接和批次摘要，1.11 的轮换序号也保留。没有凭旧摘要还原卡片标题。四个组合单列，见 `work112/verify-subscription-format.ps1` 和 `work112/subscription-format/from-<版本>/offline.log`。桌面测试记录为 1920 × 1080、可用 1920 × 1032、96 DPI。另存 40 张离屏截图，其中故意包含混有指令的虚构标题，未执行其内容。
+
+复现 1.12 的新增检查时，每组使用不同的空白目录。`$driver` 指向桌面测试器，原包测试与前版升级均从 ZIP 另外全新解压。开链接与复制都使用测试器中的替身。
+
+~~~powershell
+dotnet $driver originals "$lab\originals"
+dotnet $driver news "$lab\news"
+dotnet $driver upgrade "$lab\from-1.11.0\upgrade" $old111Exe $newAExe
+dotnet $driver upgrade "$lab\from-1.10.0\upgrade" $old110Exe $newBExe
+~~~
+
+累计 bundle 以已发布的 1.10.0 `de1611ce47d83d00079692eb9ac425df0fa13975` 为唯一前置，共两个只改 Windows 的提交。在仅有该基线历史的临时裸仓中检查 `git bundle verify`、本地导入、`git fsck --full`、提交号、Windows 目录树和 `git diff --check`。原件见 `work112/bundle-<短提交号>.log`。
+
 ## Windows 1.11.0 x64 本地试用 · 2026-12-29
 
 `windows/private-topics` 从 1.10.0 的 `windows/wait-reading` 提交 `de1611ce47d83d00079692eb9ac425df0fa13975` 独立接续，只改 Windows。对照 [Mac 3.15.0](https://github.com/Sealdot/focus-garden/releases/tag/v3.15.0) 和 [babeaf2 源码](https://github.com/Sealdot/focus-garden/commit/babeaf2ece06d4d8ee3b0437bb8036066176954b)，重点看 ComputerCare、WaitingIdeas、WaitingGuide、PetEnvironment、LocalActivity 和 DevinAllowance。见[差距表](ALIGNMENT.md)和[试用说明](TRIAL.txt)。本次仅做本地候选。1.10.0 冻结包、累计 bundle 和分支保留，发行由 Mac 端负责。

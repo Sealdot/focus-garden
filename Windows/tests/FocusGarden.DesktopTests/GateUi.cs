@@ -89,6 +89,10 @@ internal static partial class Isolated
         Check(ack=="queued|"+first.Id.ToString("N") && first.Waiting && plan.NeedsDecision &&
             g.TrayCaption(g.Engine.View()).Contains("待确认"),"queue identity and tray");
         Check(await a.Ask("poll")=="wait|Approval","no authority before choice");
+        Check(card.GateSummary.IsVisible && card.GateIntro.Text.Contains("今日放行"),"before disabling the queue see its impact");
+        card.Open(Sheet.Home,null,false);
+        Check(card.HomeGate.IsVisible && card.HomeGate.Content.ToString()!.Contains("等待放行"),"Home labels a decision, not machine recovery");
+        Click(card.HomeGate);
         Capture(card,"gate-wait-zh");
         PressJob(first,"Day");
         Check(card.Page==Sheet.Grant && card.GrantScope.Text.Contains("Release") &&
@@ -104,9 +108,14 @@ internal static partial class Isolated
         Check(await a.Ask("poll")=="wait|Reserved" && first.Once && first.Waiting,"approved once but reserved for user");
         Capture(card,"gate-reserved-zh");
         Click(card.Reserve);
-        Check(await a.Ask("poll")=="ready","offer after reservation released");
+        g.ToggleQuiet();
+        Check(g.Muted && g.Care.Running && plan.Enabled && await a.Ask("poll")=="ready","muting leaves monitoring and slot offer live");
+        g.ToggleQuiet();
         gatePressure = WorkHold.Memory;
         Check(await a.Ask("claim")=="wait|Memory" && first.Waiting,"pressure rechecked before handoff");
+        card.Open(Sheet.Home,null,false);
+        Check(card.HomeGate.IsVisible && card.HomeGate.Content.ToString()!.Contains("等待电脑恢复"),"Home labels approved work waiting for recovery");
+        Click(card.HomeGate);
         Capture(card,"gate-pressure-zh");
         PressJob(first,"Cancel");
         Check(await a.Ask("poll")=="returned","cancel waiting sends handback");
@@ -150,7 +159,8 @@ internal static partial class Isolated
         for (int i=0;i<80 && fourth.Waiting;i++) await Task.Delay(25);
         Check(!card.Approve.IsEnabled && fourth.Phase==WorkPhase.Lost,"stale preview invalidated when tool disappears");
         Click(card.Decline);
-        Click(card.Back);
+        card.Open(Sheet.Care,null,false);
+        Check(card.CarePrivacy.Text.Contains("coordination"),"turning off care explains coordination impact first");
         card.CareEnabled.IsChecked=false;
         Check(!plan.Enabled && plan.Today.Count==0 && !ReminderBook.Load(file).Coordinate,
             "PC care off disables coordination and erases grants");

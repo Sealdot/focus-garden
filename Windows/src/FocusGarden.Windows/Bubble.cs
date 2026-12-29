@@ -18,7 +18,7 @@ internal sealed partial class Bubble : Window
     internal Bubble(Action open,Action? close = null)
     {
         InitializeComponent();
-        OpenAlert.Click += (_,_) => { Dismiss(); open(); };
+        OpenAlert.Click += (_,_) => { if (IsVisible) { Dismiss(); open(); } };
         if (close != null)
         {
             CloseAlert.Visibility = Visibility.Visible;

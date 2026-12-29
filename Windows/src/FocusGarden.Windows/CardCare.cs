@@ -52,6 +52,9 @@ public partial class Card
             "Checks CPU, physical memory and system drive space. If pressure persists, Chestnut reduces motion and waits for a quiet moment to tell you. Your timer keeps running.");
         CarePrivacy.Text = L("采样离线，不读应用或输入内容。仅确认提问才发送预览正文。关闭或清空记录也清除相关聊天，已发请求无法撤回。",
             "Sampling stays offline. No app list or keystrokes. Only confirmed questions send the preview. Switching off or clearing history clears the linked chat. Sent requests cannot be recalled.");
+        if (Center.Book.Coordinate)
+            CarePrivacy.Text+=L(" 关闭照看同时关闭协调，取消等待和今日放行，已启动的工作继续。",
+                " Turning off PC care ends coordination, waiting and daily grants. Started work continues.");
         CareReadings.Visibility = ShowIf(garden.Care.Running);
         if (!garden.Care.Running)
         {
