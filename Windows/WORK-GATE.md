@@ -7,7 +7,7 @@
 在 Windows 本地固定盘的一个空目录打开 PowerShell 7，把第一行改为实际解压目录中的模块路径。模块和应用必须在同一目录，应用保持运行。这个样例只提交一条虚构请求，最多等两分钟。你可以在爪印里选择「留给我 10 分钟」、确认本次、取消预留，或在卡片点「取消排队」。样例一拿到候选位置就主动交还，不会编译或启动其他工作。
 
 ~~~powershell
-Import-Module 'D:\Trial\FocusGarden-Windows-1.8.0\GardenGate.psm1'
+Import-Module 'D:\Trial\FocusGarden-Windows-1.9.0\GardenGate.psm1'
 $t = Open-GardenRequest -Project Fixture -Tool PowerShell -Operation build -Platform win-x64 -Configuration Release -TimeoutSeconds 120
 try {
     $t.Id

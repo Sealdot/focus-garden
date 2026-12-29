@@ -16,6 +16,25 @@ public readonly record struct CareReading(CpuTimes? Cpu, double? MemoryPercent, 
 public enum CareMessage { None, Busy, Recovered }
 public enum PressureReason { None, Memory, Processor, Disk }
 
+public readonly record struct CareEvent(long Tick,DateTimeOffset At,PressureReason Reason);
+
+// No raw readings, application identifiers or disk writes. Record only a
+// change into sustained pressure or back to the recovered state.
+public sealed class CareEvents
+{
+    private readonly List<CareEvent> events=[];
+    public IReadOnlyList<CareEvent> All => events;
+    public void Observe(long tick,DateTimeOffset wall,bool wasBusy,bool busy,PressureReason reason)
+    {
+        events.RemoveAll(e => tick < e.Tick || tick-e.Tick >= 86_400_000);
+        if (wasBusy==busy) return;
+        events.Insert(0,new CareEvent(tick,wall,busy ? reason : PressureReason.None));
+        if (events.Count>20) events.RemoveAt(20);
+    }
+
+    public void Clear() => events.Clear();
+}
+
 /// One in-memory episode. All times are monotonic milliseconds. A disk value
 /// cached between checks is for display only and cannot supply a second vote.
 public sealed class ComputerPressure

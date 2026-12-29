@@ -43,6 +43,7 @@ internal sealed partial class Garden : IDisposable
         GateTip?.Dismiss();
     }
     internal ComputerCare Care { get; }
+    internal TodoStore Todos { get; }
     internal Bubble? CareTip { get; private set; }
     private readonly Func<bool> canNotify;
     private bool suspended;
@@ -92,6 +93,7 @@ internal sealed partial class Garden : IDisposable
         ComputerCare? care = null, Func<long,WorkHold>? gateCheck = null)
     {
         this.directory = directory;
+        Todos = new TodoStore(directory);
         this.clock = clock ?? new SystemClock();
         preferences = Path.Combine(directory,"desktop.json");
         try { Prefs = AtomicFile.Load(preferences,new Preferences()); }
@@ -294,7 +296,7 @@ internal sealed partial class Garden : IDisposable
             if (showing == null) reminderTip?.Dismiss();
             else if (ReminderVisible) reminderTip!.UpdateText(NoticeText(showing));
         }
-        if (alert == null || Prefs.Hidden || Prefs.Through || bubble.IsVisible || card?.IsVisible == true ||
+        if (alert == null || Muted || Prefs.Hidden || Prefs.Through || bubble.IsVisible || card?.IsVisible == true ||
             !book.Notices.Any(alert.Matches)) return;
         if (ReminderVisible && showing != null && showing.Priority <= alert.Priority) return;
         CareTip?.Dismiss();
@@ -337,7 +339,7 @@ internal sealed partial class Garden : IDisposable
         tray?.Update(TrayCaption(view),view);
         if (card?.IsVisible == true) card.Refresh(view);
         if (!Care.Running || state.Settling) CareTip?.Dismiss();
-        if (state.Pending == CareMessage.None || Prefs.Hidden || Prefs.Through || view.Active is { Paused:false } ||
+        if (state.Pending == CareMessage.None || Muted || Prefs.Hidden || Prefs.Through || view.Active is { Paused:false } ||
             card?.IsVisible == true || bubble.IsVisible || ReminderVisible || GateTip?.IsVisible == true || !canNotify()) return;
         string text = state.TakeMessage() == CareMessage.Busy
             ? CareStatus()+L("，栗子先歇一会儿。"," · Motion reduced.")
@@ -375,7 +377,8 @@ internal sealed partial class Garden : IDisposable
         if (card?.IsVisible == true) card.Refresh(v);
         animation.IsEnabled = !Prefs.Hidden && !Still;
         timer.IsEnabled = (v.Active != null && !v.Active.Paused && !(v.Pose == Pose.Due && v.SaveFailed))
-            || v.Saved != null || Environment.TickCount64 < petUntil || card is { IsVisible:true, Page:Sheet.Home };
+            || v.Saved != null || Environment.TickCount64 < petUntil || card is { IsVisible:true, Page:Sheet.Home or Sheet.Wait }
+            || card is { IsVisible:true, Page:Sheet.Reminders } && mutedUntil!=0;
     }
 
     private void Say(string text,int seconds)
@@ -427,6 +430,7 @@ internal sealed partial class Garden : IDisposable
         animation.Stop();
         timer.Stop();
         suggestionTimer.Stop();
+        card?.StopNews();
         Gate.Dispose();
         Care.Dispose();
         Reminders.Dispose();

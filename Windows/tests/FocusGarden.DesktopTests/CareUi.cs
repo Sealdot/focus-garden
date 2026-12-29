@@ -60,6 +60,9 @@ internal static partial class Isolated
         Check(c.CareHeading.Text.Contains("内存") && c.DismissCare.IsVisible && garden.CareTip==null &&
             center.Book.Unread==0 && consent.SequenceEqual(File.ReadAllBytes(file)),"status without popup, unread or sample writes");
         Capture(c,"care-busy-zh");
+        Check(c.CareRecent.Text.Contains("内存") && care.Events.All.Count==1,"only sustained pressure logged");
+        Click(c.ClearCare);
+        Check(care.Events.All.Count==0 && c.CareRecent.Text=="" && care.State.Busy,"clearing history does not change pressure");
         c.Dismiss();
         SamplePc(1,95);
         Check(garden.CareTip==null && care.State.Pending==CareMessage.Busy,"input or shell busy defers a tip");
@@ -136,6 +139,7 @@ internal static partial class Isolated
         Open();
         block=Directory.CreateDirectory(file+".tmp");
         c.CareEnabled.IsChecked = false;
+        Check(care.Events.All.Count==0 && c.CareRecent.Text=="","turning off wipes event history");
         Check(center.WriteFailed && !care.Running && !care.State.Sampled && garden.Animating && c.ReminderWarnings.IsVisible,
             "failed off write still stops now");
         block.Delete();

@@ -29,7 +29,24 @@ internal sealed partial class Garden
             (book.Suggestions.Hidden(tip) || !Choices(1200).Contains(tip))) Suggestion?.Dismiss();
     }
 
-    private bool Quiet => Quitting || suspended || Prefs.Hidden || Prefs.Through || !Companion.Visible ||
+    private long mutedUntil;
+    internal bool Muted
+    {
+        get
+        {
+            if (PcReadings.Now>=mutedUntil) mutedUntil=0;
+            return mutedUntil!=0;
+        }
+    }
+
+    internal void ToggleQuiet()
+    {
+        mutedUntil=Muted ? 0 : PcReadings.Now+30*60_000;
+        HideReminder();
+        Refresh();
+    }
+
+    private bool Quiet => Quitting || suspended || Muted || Prefs.Hidden || Prefs.Through || !Companion.Visible ||
         card?.IsVisible == true || bubble.IsVisible || ReminderVisible || CareTip?.IsVisible == true ||
         Engine.View().Active != null || Reminders.Book.Unread != 0 || Reminders.Unreadable || Reminders.WriteFailed;
 

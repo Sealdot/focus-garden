@@ -102,6 +102,11 @@ public partial class Card
         SignalWarning.Visibility = SourceHealth.Visibility = ShowIf(warning.Length != 0);
         if (Page == Sheet.Sources)
         {
+            CheckSources.Content=Center.Checking ? L("正在检查…","Checking…") : L("检查连接","Check connections");
+            CheckSources.IsEnabled=!Center.Unreadable && Center.CanCheck;
+            SourceResult.Text=Center.CheckedAt is DateTime time ?
+                L("手动检查结束 · ","Check finished · ")+time.ToString("HH:mm:ss") :
+                L("只复查已开启的任务来源和查询失败的额度。","Rechecks selected task sources and retries failed limit queries only.");
             SourcePolicy.Text = L("只检查你选中的来源。选择会保留，关闭后停止检查。不会替你确认或运行任务。",
                 "Only selected sources are checked. Choices are saved. No task is run or approved for you.");
             CodexEnabled.Content = L("本机 Codex","Local Codex");

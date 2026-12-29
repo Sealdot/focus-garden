@@ -5,6 +5,19 @@ namespace FocusGarden.Tests;
 
 public class ComputerPressureTests
 {
+    [Fact]
+    public void CareHistoryLimitsAndExpiryAreIndependentOfWallClock()
+    {
+        var log = new CareEvents();
+        for (int i=0;i<26;i++)
+            log.Observe(i*1000,DateTimeOffset.UnixEpoch,i%2!=0,i%2==0,PressureReason.Memory);
+        Assert.Equal(20,log.All.Count);
+        Assert.Equal(PressureReason.None,log.All[0].Reason);
+        Assert.Equal(PressureReason.Memory,log.All[1].Reason);
+        log.Observe(25_000+86_400_000,DateTimeOffset.UnixEpoch,false,false,PressureReason.None);
+        Assert.Empty(log.All);
+    }
+
     private readonly ComputerPressure state = new();
     private long now = -15_000;
     private ulong idle, kernel;

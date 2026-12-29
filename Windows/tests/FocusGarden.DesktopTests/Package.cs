@@ -141,8 +141,9 @@ internal static partial class Isolated
         ValuePattern Field(nint card,string id) =>
             (ValuePattern)FindControl(card,id).GetCurrentPattern(ValuePattern.Pattern);
         var version = FileVersionInfo.GetVersionInfo(oldExe);
-        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7;
-        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart==7;
+        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7 or 8;
+        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart is 7 or 8;
+        bool legacyTips = version.FileMajorPart==1 && version.FileMinorPart==8;
         using (var old = Spawn(desktop,oldExe,"",oldPath))
         {
             try
@@ -151,6 +152,13 @@ internal static partial class Isolated
                 bool hasHub = FileVersionInfo.GetVersionInfo(oldExe).FileMajorPart >= 1;
                 if (hasHub) { Press(card,"More"); Press(card,"Settings"); }
                 Press(card,"SwitchLanguage");
+                if (legacyTips)
+                {
+                    Press(card,"TipsLink");
+                    ((TogglePattern)FindControl(card,"TipsEnabled").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+                    Until(() => ReminderBook.Load(Path.Combine(source,"reminders.json")).Suggestions.Enabled,"1.8 opt-in saved");
+                    Press(card,"Back");
+                }
                 if (hasHub) { Press(card,"Back"); Press(card,"Back"); }
                 Field(card,"TaskName").SetValue("整理插画");
                 Press(card,"Start");
@@ -166,7 +174,7 @@ internal static partial class Isolated
                     {
                         Press(card,"More"); Press(card,"CareLink");
                         ((TogglePattern)FindControl(card,"CareEnabled").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
-                        Until(() => ReminderBook.Load(Path.Combine(source,"reminders.json")).ComputerCare,"1.7 PC care enabled");
+                        Until(() => ReminderBook.Load(Path.Combine(source,"reminders.json")).ComputerCare,"legacy PC care enabled");
                         Press(card,"Back"); Press(card,"Back");
                     }
                 }
@@ -190,7 +198,7 @@ internal static partial class Isolated
                 Field(card,"Note").Current.Value == "检查配色","paused state, language and note restored");
             var alerts = ReminderBook.Load(reminderFile);
             Check(alerts.Every == legacyAlerts && !alerts.Quota && !alerts.Codex && !alerts.Script && alerts.ComputerCare==legacyCare &&
-                !alerts.Coordinate && !alerts.Suggestions.Enabled &&
+                !alerts.Coordinate && alerts.Suggestions.Enabled==legacyTips && !File.Exists(Path.Combine(target,"todos.json")) &&
                 !Directory.Exists(Path.Combine(target,"TaskSignals")),"legacy choices restored without new sources");
             if (legacyAlerts)
             {
@@ -323,7 +331,21 @@ internal static partial class Isolated
             var elapsed = Stopwatch.StartNew();
             Invoke("Start");
             var library = new DiskLibrary(data);
-            Until(() => library.Load().Active?.Seconds==60,"real 60s started");
+            // Do not hold a deny-delete handle while the shipped process is
+            // atomically replacing a checkpoint. Only sharing violations are
+            // transient. Validate the settled file with the normal loader.
+            bool Observed(Func<Library,bool> match)
+            {
+                try
+                {
+                    using var stream=new FileStream(Path.Combine(data,"focus.json"),FileMode.Open,
+                        FileAccess.Read,FileShare.ReadWrite | FileShare.Delete);
+                    return match(System.Text.Json.JsonSerializer.Deserialize<Library>(stream)
+                        ?? throw new InvalidDataException("Missing focus data"));
+                }
+                catch (IOException e) when ((e.HResult & 0xffff) is 32 or 33) { return false; }
+            }
+            Until(() => Observed(snapshot => snapshot.Active?.Seconds==60),"real 60s started");
             Invoke("More");
             Invoke("Desktop");
             Change("ShowPet");
@@ -335,7 +357,7 @@ internal static partial class Isolated
             Invoke("RecoverPet");
             Toggle();
             Until(() => IsWindowVisible(pet) && !IsWindowVisible(card),"tray restored hidden pet");
-            Until(() => library.Load().History.Length > 0,"timer expired",70);
+            Until(() => Observed(snapshot => snapshot.History.Length > 0),"timer expired",70);
             Log($"elapsed incl. UI Automation invoke {elapsed.Elapsed.TotalSeconds:F2}s");
             var saved = library.Load();
             Check(saved.Active==null && saved.History.Single() is { Completed:true, Recorded:60 } &&
@@ -378,7 +400,7 @@ internal static partial class Isolated
             WithCard(() =>
             {
                 Invoke("Pause");
-                Until(() => library.Load().Active?.Paused == true,"pause saved");
+                Until(() => Observed(snapshot => snapshot.Active?.Paused == true),"pause saved");
                 var paused = library.Load().Active!;
                 Check(paused.Paused && paused.Id == original.Id &&
                     paused.ActiveTicks > original.ActiveTicks + TimeSpan.TicksPerSecond,"counted time while closed");
@@ -392,7 +414,7 @@ internal static partial class Isolated
                 Check(library.Load().Active!.Id == frozen.Id,"cancel retained session");
                 Invoke("End");
                 Invoke("ConfirmEnd");
-                Until(() => library.Load().Active == null,"confirmed end saved");
+                Until(() => Observed(snapshot => snapshot.Active == null),"confirmed end saved");
                 var result = library.Load().History.Last();
                 Check(result.Id == frozen.Id && !result.Completed && result.ActiveTicks == frozen.ActiveTicks,
                     "paused reopen, early end excludes downtime");

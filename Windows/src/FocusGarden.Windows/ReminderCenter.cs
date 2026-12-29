@@ -31,6 +31,10 @@ internal sealed class ReminderCenter : IDisposable
     internal bool ScriptUnavailable { get; private set; }
     internal bool QuotaUnavailable { get; private set; }
     internal bool QuotaChecked { get; private set; }
+    internal bool Checking => manualTurns || manualLimit;
+    internal bool CanCheck => !Checking && (polling!=null || QuotaUnavailable && quotaStop!=null && quotaTimer.IsEnabled);
+    internal DateTime? CheckedAt { get; private set; }
+    private bool manualTurns,manualLimit;
     internal event Action<Notice?>? Changed;
     internal int Revision { get; private set; }
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -115,6 +119,8 @@ internal sealed class ReminderCenter : IDisposable
 
     private void Restart()
     {
+        manualTurns=false;
+        CheckedAt=null;
         poll.Stop();
         polling?.Cancel();
         polling?.Dispose();
@@ -154,6 +160,26 @@ internal sealed class ReminderCenter : IDisposable
         return all.ToArray();
     }
 
+    // Never enable an unselected source. Retry a limit only after a failed
+    // query. A normal quota refresh retains its five-minute interval.
+    internal void CheckConnections()
+    {
+        if (!CanCheck) return;
+        manualTurns=polling!=null;
+        manualLimit=QuotaUnavailable && quotaStop!=null && quotaTimer.IsEnabled;
+        if (manualTurns) Poll();
+        if (manualLimit) PollQuota();
+        Publish(null);
+    }
+
+    private void FinishCheck(bool limit)
+    {
+        if (limit ? !manualLimit : !manualTurns) return;
+        if (limit) manualLimit=false; else manualTurns=false;
+        if (!Checking) CheckedAt=DateTime.Now;
+        Publish(null);
+    }
+
     private async void Poll()
     {
         if (busy || polling == null) return;
@@ -188,6 +214,7 @@ internal sealed class ReminderCenter : IDisposable
         finally
         {
             busy = false;
+            if (!token.IsCancellationRequested) FinishCheck(false);
             if (token.IsCancellationRequested && polling != null) Poll();
         }
     }
@@ -215,6 +242,8 @@ internal sealed class ReminderCenter : IDisposable
 
     private void StopQuota()
     {
+        manualLimit=false;
+        CheckedAt=null;
         quotaTimer.Stop();
         quotaStop?.Cancel();
         quotaStop?.Dispose();
@@ -242,13 +271,15 @@ internal sealed class ReminderCenter : IDisposable
             if (token.IsCancellationRequested) return;
             bool refresh = !QuotaUnavailable;
             QuotaChecked = QuotaUnavailable = true;
-            if (refresh) Publish(null);
             if (!token.IsCancellationRequested) quotaTimer.Start();
+            if (refresh) Publish(null);
+            if (!token.IsCancellationRequested) FinishCheck(true);
             return;
         }
         if (token.IsCancellationRequested) return;
         IngestQuota(windows,DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         if (!token.IsCancellationRequested) quotaTimer.Start();
+        if (!token.IsCancellationRequested) FinishCheck(true);
     }
 
     public void Dispose()

@@ -5,7 +5,7 @@ public interface IClock { Sample Read(); }
 public record Pause(long From, long? To);
 public record Session(Guid Id, DateTimeOffset Started, int Seconds, string Task, string Note,
     Sample Anchor, long LogicalTicks, Pause[] Pauses, bool CheckClock = false,
-    DateTimeOffset? Ended = null, int? Recorded = null, bool Completed = false)
+    DateTimeOffset? Ended = null, int? Recorded = null, bool Completed = false, Guid? TodoId = null)
 {
     public bool Paused => Pauses.LastOrDefault() is { To: null };
     public long Duration => Seconds * TimeSpan.TicksPerSecond;
@@ -76,11 +76,11 @@ public sealed class Focus
         return new(pose, remaining, (int)Math.Min(3, s.ActiveTicks * 4 / s.Duration), s, null, failed);
     }
 
-    public bool Start(int minutes = 25, string task = "")
+    public bool Start(int minutes = 25, string task = "", Guid? todoId = null)
     {
         if (data.Active != null || minutes is < 1 or > 1440) return false;
         var now = clock.Read();
-        var s = new Session(Guid.NewGuid(), now.Wall, minutes * 60, task.Trim(), "", now, 0, []);
+        var s = new Session(Guid.NewGuid(), now.Wall, minutes * 60, task.Trim(), "", now, 0, [],TodoId:todoId);
         response = null;
         return Save(data with { Active = s });
     }

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows.Controls;
 using System.Windows.Media;
 using FocusGarden.Core;
@@ -11,6 +12,7 @@ public partial class Card
     {
         CareLink.Click += (_,_) => Go(Sheet.Care,CareLink);
         HomeCare.Click += (_,_) => Go(Sheet.Care,HomeCare);
+        ClearCare.Click += (_,_) => { garden.Care.Events.Clear(); garden.Refresh(); };
         watch(CareEnabled,() => Center.Change(Center.Book with { ComputerCare=CareEnabled.IsChecked == true }));
         watch(TellOnRecovery,() =>
         {
@@ -34,6 +36,11 @@ public partial class Card
         {
             CareBrief.Text = garden.CareStatus()+"  ›";
             Label(HomeCare,CareLink.Content+" · "+garden.CareStatus());
+        }
+        if (!garden.Care.Running)
+        {
+            CareRecent.Text = "";
+            CareWhy.IsExpanded = false;
         }
         if (Page != Sheet.Care) return;
 
@@ -69,5 +76,19 @@ public partial class Card
         TellOnRecovery.Content = L("这次恢复时提醒我","Tell me when this clears");
         DismissCare.Visibility = ShowIf(state.ShowOnHome);
         DismissCare.Content = L("知道了","Got it");
+        CareWhy.Header=L("为什么要等？","Why wait?");
+        CareReason.Text=L("处理器忙会让其他程序响应变慢，内存紧张时系统可能频繁换页，写入大文件还需要足够空间。汇总读数无法判断是谁造成了压力。协调会等读数完整、压力回落并稳定后再交出时段。",
+            "Busy CPUs can slow other apps. Low memory may cause paging. Large writes need free space. These readings cannot identify a specific app. The queue waits for complete readings and stable recovery.");
+        var log=garden.Care.Events.All;
+        CareLog.Visibility=ShowIf(log.Count!=0);
+        CareRecent.Text=log.Count==0 ? "" : L("最近 24 小时 · 最多显示三条","Last 24 hours · up to three events")+"\n"+
+            string.Join("\n",log.Take(3).Select(e => e.At.ToLocalTime().ToString("HH:mm:ss")+" · "+(e.Reason switch
+            {
+                PressureReason.Memory=>L("内存吃紧","Low memory"),
+                PressureReason.Processor=>L("处理器繁忙","Busy CPU"),
+                PressureReason.Disk=>L("系统盘空间不足","Low disk space"),
+                _=>L("负载恢复","Recovered")
+            })));
+        ClearCare.Content=L("清空照看记录","Clear PC care history");
     }
 }

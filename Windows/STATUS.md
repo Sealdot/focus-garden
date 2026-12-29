@@ -1,5 +1,55 @@
 # Windows 接续记录
 
+## Windows 1.9.0 x64 本地候选 · 2026-12-29
+
+独立分支 `windows/todo-wait` 基于 `windows/work-gate` 的 `90279249203657bdf24ae400b7cec0013de7f484`，保留 1.7、1.8 分支与试用包。继续按 [Mac 3.15.0](https://github.com/Sealdot/focus-garden/releases/tag/v3.15.0) 和 [babeaf2](https://github.com/Sealdot/focus-garden/commit/babeaf2ece06d4d8ee3b0437bb8036066176954b) 的源码对照。未修改 Mac、服务端、真实账户或工具配置，无发布、上传或调度。使用范围见 [TRIAL.txt](TRIAL.txt)、[接入说明](WORK-GATE.md) 和[逐项差距](ALIGNMENT.md)。
+
+**下一步**　在专门的干净 Windows 环境验证完整的系统免打扰、休眠与多屏，检查公开源在实际网络下的可用性。若继续接入模型，要先设计逐条预览和明确发送，使用专门的测试账号验证取消和追问。测试不用个人历史或现有任务。
+
+### 功能边界
+
+- **待办和续做**　`Data/todos.json` 单独原子保存，损坏时不覆盖原件，也不阻塞专注。列表、手动粘贴、同名独立条目、改名、下一步、做完和重新打开。优先接续手动指定项，再选实际投入过时间的未完成项。用本地编号关联专注、纸条或一轮验收，旧记录不回写。选中只填入首页，默认不把标题写入专注记录。有效时间扣除暂停。
+- **陪等**　独立单调计时，可写纸条或选择跟随已有的一轮。结束不取消任务、不取消已明确选择的完成提醒。纸条和问题草稿在内存中保留到结束或退出。主动转存的核对项不影响受保护未读，按来源和轮次防重，关闭来源不删除待办。
+- **阅读与问题**　问题草稿可自行复制，未接入模型或多轮聊天。点选才读两个固定的 Hugging Face 公开地址，拒绝跟随跳转、禁用 Cookie、限定响应大小。筛选 14 天内的原文，4 小时以内复用。只在内存中处理。不主动订阅或发送问题。单元和桌面测试均使用本地替身，没有在线核验或请求个人账号。
+- **来源与照看**　可暂停气泡 30 分钟、手动检查开启的来源和重试查询失败的额度。没有启用的新来源不会随检查打开。照看记录仅保存最近一天内至多 20 次状态变化，卡片显示三条。清空记录不改压力和计时。关闭清空。协调协议和 1.8 一致。
+
+### 试用包与证据
+
+本机目录 `GARDEN-WIN-SYNC-1229/review19` 保留未签名 ZIP、校验文件、未启动的解压副本、离屏图片和以 `18028ce` 为唯一前置提交的增量包。单独的 `work19` 保存原件。复用 1.6 的清单算法，逐文件比对 ZIP、发布目录和干净解压副本。共 272 个文件，无 Data、符号或意外日志。SHA-256 如下。
+
+| 对象 | SHA-256 |
+| --- | --- |
+| FocusGarden-Windows-1.9.0-win-x64.zip（70,563,257 字节） | `14007d293d9f2ce14340350eb8bd8d4f0d7968cf1f08c99db7c4bad76c1bc6d0` |
+| final-files.tsv | `e9d70faa574a4f06776f2ac1b13abbc888f26f56fd25baead994eff7c1793868` |
+| FocusGarden.Windows.exe | `1d91037efd7e93aa03925ec33c6d8f64b32283be05a35c8f8b64105849b520e8` |
+| FocusGarden.Core.dll | `51f681a797e0d942c782e16dd8849a3b9c7144e6acd85ca6f1c40116e7837997` |
+| FocusGarden.Windows.dll | `5c91a771aed4794ac0d777c60853af967409d156b23bbccfedd3e0dd1a537f27` |
+
+使用 Windows x64、.NET SDK 10.0.405、低优先级单节点构建。重活与其他项目共享命名互斥，检查既有编译后串行运行。主程序与测试器零警告零错误。只计本轮最终构建，`work19/final/tests/core.trx` 有 150 项通过，0 失败，0 跳过。构建与归档记录为 `work19/final-build.log`、`work19/final-audit.log` 和 `work19/final-files.tsv`。
+
+最终通过 468 项桌面检查，按 PASS 行计，含 21 项私有桌面隔离验证。计数、日志相对路径和各自的 SHA-256 存于 `work19/checks.csv`。原件在 `work19/checks/<模式>/<模式>.log` 和 `work19/checks/from-<版本>/upgrade/upgrade.log`。完整计时采用下述复跑原件，首轮失败的部分检查未计入。
+
+| 组别 | 通过项 |
+| --- | --- |
+| 新增待办与陪等 | todos 18、wait 20 |
+| 协调、推荐和照看 | adapter 4、gate 28、tips 12、care 35 |
+| 提醒、界面与恢复 | issues 13、sync 37、reminders 33、ui 41、recovery 4、codex 7 |
+| 中文与空格目录，分别解压 | todo-package 15、gate-package 15、care-package 18、typing 10、alert-package 42、package 65 |
+| 旧版直接升级至 1.9 | 1.8.0 共 18、1.7.0 共 17、1.6.0 共 16 |
+
+原包计时初测在约第 45 秒遇到测试器读取 focus.json 与应用原子替换文件时的共享冲突。保留 `work19/checks/package/package.log`。只修改测试读取器，允许替换并重试临时共享错误。测试器以 `-p:BuildProjectReferences=false` 重新编译，仍用同一哈希的 ZIP 全新解压。复跑原件 `work19/retry/package/package.log` 通过，包括单条精确 60 秒到点、重开不重复、暂停与早停。其余模式不使用这段读取器。
+
+按下方 1.8 章节的打包和测试器准备方式，使用 1.9.0 目录，单独解压每次试用。继续跑 1.8 各模式，并增加下列模式。升级的两个参数分别为旧版、新版全新解压的 EXE。每轮旧程序在隔离桌面创建虚构资料，仅向全新的测试目录复制。
+
+~~~powershell
+dotnet $driver todos "$lab\todos"
+dotnet $driver wait "$lab\wait"
+dotnet $driver todo-package "$lab\todo-package" $freshExe
+dotnet $driver upgrade "$lab\from-1.8.0\upgrade" $oldFreshExe $newFreshExe
+~~~
+
+线上新闻、模型、真实额度、第三方生产任务、跨主机/账户访问、系统睡眠和自然高压均未验。屏幕图来自 WPF 离屏渲染，无法替代实体键鼠、缩放、多屏、屏幕阅读器和真实通知区域检查。
+
 ## Windows 1.8.0 x64 本地候选 · 2026-12-29
 
 从干净的 `windows/computer-care`（`c741b78`）建立独立分支 `windows/work-gate`，只改 Windows。保留 1.7 原包与分支。按 [Mac 3.15.0](https://github.com/Sealdot/focus-garden/releases/tag/v3.15.0) 和 [3.15.1 源码](https://github.com/Sealdot/focus-garden/commit/babeaf2ece06d4d8ee3b0437bb8036066176954b) 实现 [功能对照表](ALIGNMENT.md) 中的首批项目。远端 Windows 仍为 1.6.0。未改真实配置或助手权限，未上传、打标签或发布。

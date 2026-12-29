@@ -9,7 +9,7 @@ namespace FocusGarden.Windows;
 
 public partial class Card
 {
-    private sealed record Entry(string When, string Duration, string Title, string Note, Visibility HasNote);
+    private sealed record Entry(string When, string Duration, string Title, string Note, Visibility HasNote, Session Saved,string Action);
     private Session[]? displayedHistory;
     private bool recordsInEnglish;
 
@@ -26,7 +26,7 @@ public partial class Card
                 System.Globalization.CultureInfo.InvariantCulture),
             Garden.Duration(s.Recorded ?? 0),
             string.IsNullOrWhiteSpace(s.Task) ? L("专注","Focus") : s.Task,
-            s.Note,ShowIf(!string.IsNullOrWhiteSpace(s.Note)))).ToArray();
+            s.Note,ShowIf(!string.IsNullOrWhiteSpace(s.Note)),s,L("留到下次","Next step"))).ToArray();
     }
 
     internal void Refresh(Snapshot v)
@@ -69,6 +69,12 @@ public partial class Card
                 Sheet.Gate => L("安排重任务","Work queue"),
                 Sheet.Grant => L("核对放行范围","Review scope"),
                 Sheet.Tips => L("功能建议","Feature tips"),
+                Sheet.Todos => L("我的待办","My to-dos"),
+                Sheet.Edit => L("待办和下一步","To-do & next step"),
+                Sheet.Paste => L("挑一条","Pick one item"),
+                Sheet.Wait => L("陪我等 AI","Wait with me"),
+                Sheet.Draft => L("问题草稿","Question draft"),
+                Sheet.News => L("AI 前沿","AI news"),
                 Sheet.Sources => L("提醒来源","Sources"),
                 Sheet.Notice => L("提醒详情","Alert details"),
                 Sheet.Watch => L("这一轮","This turn"),
@@ -103,8 +109,8 @@ public partial class Card
             Start.Visibility = ShowIf(!v.SaveFailed || s != null);
             Options.Content = L("改时长","Duration");
             Active.Visibility = ShowIf(s != null);
-            CurrentTask.Visibility = ShowIf(!string.IsNullOrWhiteSpace(s?.Task));
-            CurrentTask.Text = s?.Task ?? "";
+            CurrentTask.Text = s?.Task is { Length:>0 } title ? title : Todos.List.ById(s?.TodoId)?.Title ?? "";
+            CurrentTask.Visibility = ShowIf(CurrentTask.Text.Length>0);
             CurrentTask.ToolTip = CurrentTask.Text;
             Time.Text = Garden.Duration(v.Remaining ?? 0);
             Label(Time,L("剩余 ","Time remaining ") + Time.Text);
@@ -134,6 +140,8 @@ public partial class Card
             ShowReminders();
             ShowCare();
             ShowGate();
+            ShowTodos(v);
+            ShowWait();
 
             if (Page == Sheet.Duration)
             {
@@ -168,7 +176,7 @@ public partial class Card
             Quit.Content = L("退出时景","Quit Focus Garden");
 
             bool running = s is { Paused:false } && !due;
-            bool risk = garden.NeedsRetry(v) || Center.WriteFailed || TaskName.Text.Length > 0;
+            bool risk = garden.NeedsRetry(v) || Center.WriteFailed || HasDrafts;
             ExitText.Text = running ? L("退出后仍会计时。也可以先暂停，下次再继续。",
                 "The timer keeps running after you quit. Pause first to resume later.") :
                 L("确定现在退出时景吗？","Quit Focus Garden now?");

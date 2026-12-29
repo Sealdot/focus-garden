@@ -64,6 +64,7 @@ internal sealed class ComputerCare : IDisposable
     private readonly Func<bool,CancellationToken,CareReading>? read;
     private CancellationTokenSource? session;
     internal ComputerPressure State { get; private set; } = new();
+    internal CareEvents Events { get; } = new();
     internal bool Running => session != null;
     internal event Action? Changed;
 
@@ -91,6 +92,7 @@ internal sealed class ComputerCare : IDisposable
             session.Dispose();
             session = null;
             State = new();
+            Events.Clear();
         }
         Changed?.Invoke();
     }
@@ -114,7 +116,9 @@ internal sealed class ComputerCare : IDisposable
     internal void Observe(CareReading sample,long now,bool checkedDisk)
     {
         if (!Running) return;
+        bool wasBusy=State.Busy;
         State.Observe(sample,now,checkedDisk);
+        Events.Observe(now,DateTimeOffset.Now,wasBusy,State.Busy,State.Reason);
         Changed?.Invoke();
     }
 
