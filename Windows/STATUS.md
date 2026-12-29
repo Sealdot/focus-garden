@@ -1,5 +1,44 @@
 # Windows 接续记录
 
+## Windows 1.8.0 x64 本地候选 · 2026-12-29
+
+从干净的 `windows/computer-care`（`c741b78`）建立独立分支 `windows/work-gate`，只改 Windows。保留 1.7 原包与分支。按 [Mac 3.15.0](https://github.com/Sealdot/focus-garden/releases/tag/v3.15.0) 和 [3.15.1 源码](https://github.com/Sealdot/focus-garden/commit/babeaf2ece06d4d8ee3b0437bb8036066176954b) 实现 [功能对照表](ALIGNMENT.md) 中的首批项目。远端 Windows 仍为 1.6.0。未改真实配置或助手权限，未上传、打标签或发布。
+
+**下一步**　优先推进本地待办、跨轮续做、独立陪等和核对项转存。保留项目锁和原工具执行边界。真实跨主机/账户、长期压力、系统休眠和生产端接入需单独的受控环境。
+
+### 试用和验收
+
+本机目录 `GARDEN-WIN-SYNC-1229`。交付目录 `review` 含未签名 ZIP、校验文件、无 Data 的干净副本、离屏截图和从 18028ce 起的 Git 增量。解压后见 README.txt 和 [WORK-GATE.md](WORK-GATE.md)。SHA-256 如下。
+
+| 对象 | SHA-256 |
+| --- | --- |
+| FocusGarden-Windows-1.8.0-win-x64.zip（70,538,071 字节） | `64a3af0cff31cba6c735b607e123e9909a28b747e559df8e4bebdbc64c703d12` |
+| 272 文件总清单，算法同 1.6 | `4f68a14dd6bf92863befe44187a83249f21f0e28598a9480a2889a6058c1f2e2` |
+| FocusGarden.Windows.exe | `527379a73d9972ab47c4d287f50e0a52da2e561f3a6a767fe30f8d86fe413454` |
+| FocusGarden.Core.dll | `65fd78dd5719fc9852ad7e1da435a3e06cd14d5d1ec40c07bfc0901ba2b705d6` |
+| FocusGarden.Windows.dll | `1ed64a185c1a4387a66ebfd3e2c47bd90f12fe9e1ade7873e2d5fb73e7d5ca74` |
+| GardenGate.psm1 | `01662e7632bc99b70d3e4a4413e9d786400a67bf7d3b6221d0a30f1cc334a8b8` |
+
+真实 Windows x64，.NET SDK 10.0.405，PowerShell 7。低优先级、单节点、重活持有本机互斥。测试资料全部临时生成。先前试制包的说明书入口已修正，以下只计 `work/final` 的结果。原件见 `work/final-build.log`、`work/final/tests/core.trx`、`work/final-files.tsv`、`work/final-audit.log`、`work/checks/<模式>/<模式>.log` 及 `work/checks/from-<旧版>/upgrade/upgrade.log`。
+
+- Release 主程序、桌面测试器各零警告零错误。核心 137 通过，0 失败，0 跳过。ZIP 各文件解压流与发布目录哈希一致，核对清单、路径、试用说明、调试符号及应用常见敏感标记。
+- **桌面计数**　共 268 项通过，其中 14 项为私有桌面隔离检查。按原始日志每一行 PASS 计。gate 28、tips 12、adapter 4、care 32、issues 13、sync 36、reminders 33、ui 41、recovery 4、codex 7，中文空格路径 ZIP 的 gate-package 15、typing 10，原包 1.7.0 → 1.8.0 共 17、1.6.0 → 1.8.0 共 16。迁移只复制旧版程序在空目录写出的测试资料，核对语言、暂停时长、手记、每轮提醒、照看状态和新项默认关，结束后只存一次。旧版 1.4 及之前的验收沿用历史记录。
+- **协调**　桌面 gate 使用真实同用户管道，注入压力状态和虚构操作。adapter 用随包模块和进程内测试对象，验证申请、确认、启动、心跳、完成。gate-package 在从 ZIP 解压的程序中验证预留、排队、确认和交还。未启动任何外部生产任务。普通连接无计算机名时仍可使用，由创建管道时的本机限制和用户 ACL 控制范围。跨主机拒绝未做实机互联。
+- **不打扰**　tips 在隔离桌面用可控时间、输入空闲和通知状态验证。typing 验隔离编辑器，真实桌面焦点、会议、实体键鼠、屏幕阅读器、多屏及缩放仍待验。Codex 仅读取合成资料，额度用测试回复。未使用真实会话和登录。
+
+### 复现增量
+
+按 1.7 章节准备 SDK、空目录、Release 驱动与同包两个 DLL。每个模式独立运行，先确认没有其他试用版实例。以下变量分别指全新构建目录、测试器 DLL、空测试根目录和单独解压出的程序。不要向真实资料库传参。
+
+~~~powershell
+.\Build-Trial.ps1 -Output $out
+dotnet $driver gate "$lab\gate"
+dotnet $driver tips "$lab\tips"
+.\tests\Test-GardenGate.ps1 -Driver $driver -Module "$out\FocusGarden-Windows-1.8.0\GardenGate.psm1" -Output "$lab\adapter"
+dotnet $driver gate-package "$lab\gate-package" $freshExe
+dotnet $driver upgrade "$lab\from-1.7.0\upgrade" $oldFreshExe $newFreshExe
+~~~
+
 ## Windows 1.7.0 x64 本地候选 · 2026-12-29
 
 从干净的 `windows/alert-sync`（`18028ce04ffbcb517851813bcc73b4bd951e08ca`）建立 `windows/computer-care`，只修改 `Windows/`。核对 [Windows 1.6.0](https://github.com/Sealdot/focus-garden/releases/tag/windows-v1.6.0)（`39bf3e4`）和 [Mac 3.15.0](https://github.com/Sealdot/focus-garden/releases/tag/v3.15.0)（`f7fe027`），两个标签下的 Windows 树均为 `d22d138200aca638f275199d645fea48de104633`。与本地基线的 `41e428d46907affce997d5a54cefea1fa872dc78` 逐项比较，仅 Windows 的 README 和 STATUS 含发布文档差异，源码、测试、打包脚本一致。未合并主线、推送、打标签或发布。

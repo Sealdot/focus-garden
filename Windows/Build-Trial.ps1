@@ -1,5 +1,5 @@
 param(
-    [string] $Output = (Join-Path $PSScriptRoot 'artifacts\trial-1.7.0')
+    [string] $Output = (Join-Path $PSScriptRoot 'artifacts\trial-1.8.0')
 )
 $ErrorActionPreference = 'Stop'
 $Output = [IO.Path]::GetFullPath($Output)
@@ -22,6 +22,7 @@ try {
     dotnet publish $project -c Release -m:1 -p:UseSharedCompilation=false -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -p:IncludeSourceRevisionInInformationalVersion=false -o $folder
     if ($LASTEXITCODE) { throw 'Publish failed' }
     Copy-Item -LiteralPath 'TRIAL.txt' -Destination (Join-Path $folder 'README.txt')
+    Copy-Item -LiteralPath 'Tools/GardenGate.psm1','WORK-GATE.md' -Destination $folder
     foreach ($runtime in 'FocusGarden.Windows.exe','coreclr.dll','PresentationFramework.dll') {
         if (!(Test-Path -LiteralPath (Join-Path $folder $runtime))) { throw "Missing $runtime" }
     }
@@ -29,7 +30,7 @@ try {
         $_.Name -in 'Data','.git','.env' -or
         ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
         (!$_.PSIsContainer -and $_.Extension -notin '.dll','.exe' -and
-            $_.Name -notin 'README.txt','FocusGarden.Windows.runtimeconfig.json','FocusGarden.Windows.deps.json')
+            $_.Name -notin 'README.txt','GardenGate.psm1','WORK-GATE.md','FocusGarden.Windows.runtimeconfig.json','FocusGarden.Windows.deps.json')
     }
     if ($unexpected) { throw "Review unexpected files before packaging: $unexpected" }
     Add-Type -AssemblyName System.IO.Compression.FileSystem

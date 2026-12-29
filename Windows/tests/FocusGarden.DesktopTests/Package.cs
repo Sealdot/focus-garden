@@ -141,7 +141,8 @@ internal static partial class Isolated
         ValuePattern Field(nint card,string id) =>
             (ValuePattern)FindControl(card,id).GetCurrentPattern(ValuePattern.Pattern);
         var version = FileVersionInfo.GetVersionInfo(oldExe);
-        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6;
+        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6 or 7;
+        bool legacyCare = version.FileMajorPart==1 && version.FileMinorPart==7;
         using (var old = Spawn(desktop,oldExe,"",oldPath))
         {
             try
@@ -161,6 +162,13 @@ internal static partial class Isolated
                     ((TogglePattern)FindControl(card,"EveryRound").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
                     Until(() => File.Exists(Path.Combine(source,"reminders.json")),"previous version writes reminder choices");
                     Press(card,"Back"); Press(card,"Back");
+                    if (legacyCare)
+                    {
+                        Press(card,"More"); Press(card,"CareLink");
+                        ((TogglePattern)FindControl(card,"CareEnabled").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+                        Until(() => ReminderBook.Load(Path.Combine(source,"reminders.json")).ComputerCare,"1.7 PC care enabled");
+                        Press(card,"Back"); Press(card,"Back");
+                    }
                 }
                 if (hasHub) QuitFromHome(card); else Press(card,"Quit");
                 Check(old.WaitForExit(5000),"legacy trial exited");
@@ -181,7 +189,8 @@ internal static partial class Isolated
             Check(FindControl(card,"Pause").Current.Name == "Resume" &&
                 Field(card,"Note").Current.Value == "检查配色","paused state, language and note restored");
             var alerts = ReminderBook.Load(reminderFile);
-            Check(alerts.Every == legacyAlerts && !alerts.Quota && !alerts.Codex && !alerts.Script && !alerts.ComputerCare &&
+            Check(alerts.Every == legacyAlerts && !alerts.Quota && !alerts.Codex && !alerts.Script && alerts.ComputerCare==legacyCare &&
+                !alerts.Coordinate && !alerts.Suggestions.Enabled &&
                 !Directory.Exists(Path.Combine(target,"TaskSignals")),"legacy choices restored without new sources");
             if (legacyAlerts)
             {
@@ -190,7 +199,11 @@ internal static partial class Isolated
                     .Current.ToggleState==ToggleState.Off,"migration keeps quota off");
                 Press(card,"Back"); Press(card,"Back"); Press(card,"CareLink");
                 Check(((TogglePattern)FindControl(card,"CareEnabled").GetCurrentPattern(TogglePattern.Pattern))
-                    .Current.ToggleState==ToggleState.Off,"migration keeps PC care off");
+                    .Current.ToggleState==(legacyCare ? ToggleState.On : ToggleState.Off),"migration retains PC care selection");
+                Press(card,"GateLink");
+                Check(((TogglePattern)FindControl(card,"GateEnabled").GetCurrentPattern(TogglePattern.Pattern))
+                    .Current.ToggleState==ToggleState.Off,"coordination stays off on upgrade");
+                Press(card,"Back");
                 Press(card,"Back"); Press(card,"Back");
             }
             Press(card,"End");

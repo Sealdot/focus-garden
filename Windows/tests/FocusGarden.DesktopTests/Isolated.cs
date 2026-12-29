@@ -112,11 +112,14 @@ internal static partial class Isolated
             if (role == "codex") return ProbeCodex();
             if (role == "alert-package") return CheckAlertPackage(args[4]);
             if (role == "care-package") return CheckCarePackage(args[4]);
+            if (role == "gate-package") return CheckGatePackage(args[4]);
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            var data = Path.Combine(folder,role+"-data");
+            var data = Path.Combine(folder,role=="adapter" ? "Data" : role+"-data");
+            if (role=="adapter" && Directory.Exists(data)) throw new IOException("Use a fresh adapter fixture");
             if (role == "recovery") SeedRecovery(data);
             using var garden = new Garden(data,false,role is "ui" or "reminders" or "sync" or "care" ? demo : null,
-                () => allowTips,role == "care-load" ? new ComputerCare(PcReadings.Read) : null);
+                () => allowTips,role == "care-load" ? new ComputerCare(PcReadings.Read) : null,
+                role is "gate" or "adapter" ? _ => gatePressure : null);
             app.DispatcherUnhandledException += (_,e) =>
             {
                 Log(e.Exception.ToString());
@@ -126,6 +129,9 @@ internal static partial class Isolated
             if (role == "ui") app.Dispatcher.BeginInvoke(() => RunUi(garden));
             else if (role == "care") app.Dispatcher.BeginInvoke(() => CheckCare(garden,data));
             else if (role == "issues") app.Dispatcher.BeginInvoke(() => CheckIssues(garden,data));
+            else if (role == "gate") app.Dispatcher.BeginInvoke(() => CheckGate(garden,data));
+            else if (role == "tips") app.Dispatcher.BeginInvoke(() => CheckTips(garden,data));
+            else if (role == "adapter") app.Dispatcher.BeginInvoke(() => CheckAdapter(garden));
             else if (role == "sync") app.Dispatcher.BeginInvoke(() => CheckAlertSync(garden,data));
             else if (role == "reminders") app.Dispatcher.BeginInvoke(() => CheckReminders(garden,data));
             else if (role == "recovery") app.Dispatcher.BeginInvoke(() => CheckRecovery(garden,data));

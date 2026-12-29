@@ -32,6 +32,7 @@
     </Style>
   </Window.Resources>
   <Border Background="#325548" CornerRadius="13" MaxWidth="292" Padding="3">
+    <StackPanel>
     <DockPanel>
       <Button x:Name="CloseAlert" DockPanel.Dock="Right" MinWidth="30" MinHeight="30"
               FontSize="18" Visibility="Collapsed" Content="×"/>
@@ -40,5 +41,11 @@
                    FontSize="13" FontWeight="SemiBold"/>
       </Button>
     </DockPanel>
+    <UniformGrid x:Name="TipOptions" Columns="3" Visibility="Collapsed" Margin="3,0,3,3">
+      <Button x:Name="ExploreTip" Padding="3,6" FontSize="12" FontWeight="SemiBold"/>
+      <Button x:Name="LaterTip" Padding="3,6" FontSize="12"/>
+      <Button x:Name="HideTip" Padding="3,6" FontSize="12"/>
+    </UniformGrid>
+    </StackPanel>
   </Border>
 </Window>

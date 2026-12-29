@@ -92,6 +92,8 @@
               <TextBlock x:Name="TaskBrief" TextWrapping="Wrap" FontSize="13"/>
             </Button>
           </DockPanel>
+          <Button x:Name="HomeGate" Style="{StaticResource Small}" HorizontalContentAlignment="Left"
+                  Margin="0,7,0,0" Visibility="Collapsed"/>
           <Button x:Name="HomeCare" Style="{StaticResource Small}" HorizontalContentAlignment="Left"
                   Margin="0,7,0,0" Padding="3,2" MinHeight="26" Visibility="Collapsed">
             <TextBlock x:Name="CareBrief" TextWrapping="Wrap"/>
@@ -151,6 +153,7 @@
         <StackPanel x:Name="CarePage" Visibility="Collapsed">
           <CheckBox x:Name="CareEnabled" Margin="1,3,0,8" FontWeight="SemiBold"/>
           <TextBlock x:Name="CareIntro" Style="{StaticResource SmallText}" Margin="1,0,0,12"/>
+          <Button x:Name="GateLink" Style="{StaticResource Sub}" Margin="0,0,0,12"/>
           <StackPanel x:Name="CareReadings" Visibility="Collapsed">
             <Border x:Name="CarePanel" Background="{StaticResource Leaf}" Padding="13,12" CornerRadius="12">
               <StackPanel>
@@ -179,6 +182,32 @@
           </StackPanel>
           <Separator/>
           <TextBlock x:Name="CarePrivacy" Style="{StaticResource SmallText}" Margin="1,0,0,4"/>
+        </StackPanel>
+        <StackPanel x:Name="GatePage" Visibility="Collapsed">
+          <CheckBox x:Name="GateEnabled" FontWeight="SemiBold" Margin="1,2,0,7"/>
+          <TextBlock x:Name="GateIntro" Style="{StaticResource SmallText}"/>
+          <Button x:Name="GoCare" Style="{StaticResource Sub}" Margin="0,10,0,0"/>
+          <TextBlock x:Name="GateHealth" Foreground="{StaticResource Clay}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+          <StackPanel x:Name="GateControls">
+            <Button x:Name="Reserve" Style="{StaticResource Sub}" Margin="0,8,0,8"/>
+            <TextBlock x:Name="GateSummary" Style="{StaticResource SmallText}" Margin="1,1,1,6"/>
+            <StackPanel x:Name="GateJobs"/>
+            <StackPanel x:Name="GateGrants"/>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel x:Name="GrantPage" Visibility="Collapsed">
+          <TextBlock x:Name="GrantHeading" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="16"/>
+          <Border CornerRadius="12" Background="{StaticResource Field}" Padding="12" Margin="0,10">
+            <TextBlock x:Name="GrantScope" TextWrapping="Wrap" LineHeight="21"/>
+          </Border>
+          <TextBlock x:Name="GrantHelp" Style="{StaticResource SmallText}"/>
+          <Button x:Name="Approve" Style="{StaticResource Main}" Margin="0,12,0,0"/>
+          <Button x:Name="Decline" Style="{StaticResource Small}" Margin="0,6,0,0"/>
+        </StackPanel>
+        <StackPanel x:Name="TipsPage" Visibility="Collapsed">
+          <CheckBox x:Name="TipsEnabled" Margin="1,2,0,8" FontWeight="SemiBold"/>
+          <TextBlock x:Name="TipsIntro" Style="{StaticResource SmallText}"/>
+          <StackPanel x:Name="TipList" Margin="0,10,0,0"/>
         </StackPanel>
         <StackPanel x:Name="ReminderPage" Visibility="Collapsed">
           <Border Background="#E9EDE1" Padding="13,11" CornerRadius="12">
@@ -256,6 +285,7 @@
             <TextBlock x:Name="LanguageLabel" VerticalAlignment="Center"/>
           </DockPanel>
           <CheckBox x:Name="Reduce" Margin="0,16,0,8"/>
+          <Button x:Name="TipsLink" Style="{StaticResource Sub}" Margin="0,7,0,0"/>
           <Separator/>
           <Button x:Name="Quit" HorizontalAlignment="Stretch" Foreground="{StaticResource Clay}" Background="{StaticResource Blush}" MinHeight="39"/>
         </StackPanel>

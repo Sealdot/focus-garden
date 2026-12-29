@@ -31,6 +31,7 @@ public sealed class ComputerPressure
     public double? MemoryPercent { get; private set; }
     public double? DiskFreeGiB { get; private set; }
     public bool Sampled => last != null;
+    public bool Fresh(long now) => Sampled && !Gap(now);
     public bool Busy => memoryBusy || cpuBusy || diskBusy;
     public bool Settling => settlingSince != null;
     public bool Checking => memorySince != null || cpuIntervals > 0 || diskSince != null;

@@ -45,14 +45,15 @@ internal static class PcReadings
 
     internal static long Now => (long)GetTickCount64();
 
-    internal static bool CanNotify()
+    internal static bool AcceptsTips => SHQueryUserNotificationState(out int state) == 0 && state == 5;
+    internal static uint IdleMilliseconds()
     {
-        const int acceptsNotifications = 5;
         var input = new LastInput { Size=(uint)Marshal.SizeOf<LastInput>() };
         // LASTINPUTINFO uses the low 32 bits of the Windows uptime clock.
-        return GetLastInputInfo(ref input) && unchecked((uint)Now - input.Time) is >= 4000 and < 0x80000000 &&
-            SHQueryUserNotificationState(out int state) == 0 && state == acceptsNotifications;
+        return GetLastInputInfo(ref input) ? unchecked((uint)Now - input.Time) : uint.MaxValue;
     }
+
+    internal static bool CanNotify() => IdleMilliseconds() is >= 4000 and < 0x80000000 && AcceptsTips;
 }
 
 // One read at a time. All state changes, including cancellation and publication,

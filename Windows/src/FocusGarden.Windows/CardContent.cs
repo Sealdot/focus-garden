@@ -66,6 +66,9 @@ public partial class Card
                 Sheet.Settings => L("设置","Settings"),
                 Sheet.Reminders => L("任务提醒","Task alerts"),
                 Sheet.Care => L("照看电脑","PC care"),
+                Sheet.Gate => L("安排重任务","Work queue"),
+                Sheet.Grant => L("核对放行范围","Review scope"),
+                Sheet.Tips => L("功能建议","Feature tips"),
                 Sheet.Sources => L("提醒来源","Sources"),
                 Sheet.Notice => L("提醒详情","Alert details"),
                 Sheet.Watch => L("这一轮","This turn"),
@@ -130,6 +133,7 @@ public partial class Card
             }
             ShowReminders();
             ShowCare();
+            ShowGate();
 
             if (Page == Sheet.Duration)
             {

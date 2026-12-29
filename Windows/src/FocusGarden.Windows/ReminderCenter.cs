@@ -73,6 +73,9 @@ internal sealed class ReminderCenter : IDisposable
     internal bool Change(ReminderBook next,Notice? alert = null)
     {
         if (Unreadable) return false;
+        next = next.AdjustChoices(Book);
+        bool gateChanged = next.Coordinate != Book.Coordinate;
+        bool tipsChanged = next.Suggestions.Enabled != Book.Suggestions.Enabled;
         bool quotaChanged = next.Quota != Book.Quota;
         bool careChanged = next.ComputerCare != Book.ComputerCare;
         bool sources = next.Codex != Book.Codex || next.Script != Book.Script;
@@ -86,8 +89,10 @@ internal sealed class ReminderCenter : IDisposable
             // Keep an opt-out effective immediately. Never begin reading a
             // newly enabled source or announce results before the write succeeds.
             WriteFailed = true;
-            if (quotaChanged || sources || careChanged)
+            if (quotaChanged || sources || careChanged || gateChanged || tipsChanged)
             {
+                if (Book.Coordinate && !next.Coordinate) Book = Book with { Coordinate=false };
+                if (!next.Suggestions.Enabled || Book.Suggestions.Enabled) Book = Book with { Tips=next.Tips };
                 if (Book.ComputerCare && !next.ComputerCare) Book = Book with { ComputerCare=false };
                 if (Book.Quota && !next.Quota) Book = Book.WithQuota(false);
                 if (Book.Codex && !next.Codex) Book = Book.Enable(TaskSource.Codex,false);
