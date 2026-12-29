@@ -1,10 +1,61 @@
 # Windows 接续记录
 
+## Windows 1.7.0 x64 本地候选 · 2026-12-29
+
+从干净的 `windows/alert-sync`（`18028ce04ffbcb517851813bcc73b4bd951e08ca`）建立 `windows/computer-care`，只修改 `Windows/`。核对 [Windows 1.6.0](https://github.com/Sealdot/focus-garden/releases/tag/windows-v1.6.0)（`39bf3e4`）和 [Mac 3.15.0](https://github.com/Sealdot/focus-garden/releases/tag/v3.15.0)（`f7fe027`），两个标签下的 Windows 树均为 `d22d138200aca638f275199d645fea48de104633`。与本地基线的 `41e428d46907affce997d5a54cefea1fa872dc78` 逐项比较，仅 Windows 的 README 和 STATUS 含发布文档差异，源码、测试、打包脚本一致。未合并主线、推送、打标签或发布。
+
+**下一步**　在专用机器复核真实锁屏、睡眠唤醒、全屏和输入期间的提示时机，观察自然持续压力下的节流与恢复。在多屏、不同缩放和辅助技术环境复核「知道了」的导航与可读性。不要用个人任务或登录凭据做测试。
+
+### 本地试用包
+
+完整解压到新目录，运行 `FocusGarden-Windows-1.7.0/FocusGarden.Windows.exe`。自带 .NET 桌面运行时，未签名。试用与升级见 [TRIAL.txt](TRIAL.txt)。本机验收目录为 `GARDEN-PC-CARE-1229`，其中 `review` 留存 ZIP、校验文件和干净解压副本，`review/screenshots` 留存隔离截图，`work` 留存测试日志与候选构建。每次实跑都使用单独的解压目录。
+
+| 对象 | SHA-256 |
+| --- | --- |
+| FocusGarden-Windows-1.7.0-win-x64.zip（70,510,732 字节） | `6da62178ba7ceec570f5278a040850edf91b2ce6831f2b2bee589d13112aef36` |
+| 270 个文件的总清单，沿用下方 1.6 的算法 | `9c3711f8f68aba62931594e7c491c95003d3062c1da6e78f16cbba4b03f520da` |
+| FocusGarden.Windows.exe | `a28a6d932b3204bb2679053acd2c64c42d5eddb2170fe140b2b8037ee1b9c37b` |
+| FocusGarden.Core.dll | `368957149076f7ba4acceb27d94ca5534f47e57301874e0fbaedccfd99e99690` |
+| FocusGarden.Windows.dll | `338493d36ef40ad23dcb0cf86a091cd597fafc501671ed0decc934be1226a4d6` |
+| README.txt | `0bef0ba3fcfe02cda86a5767d1d384e4f4e89cc7965fb12a42b15b4a83d31864` |
+
+### 照看电脑与任务提醒
+
+- **单独开启**　爪印 → 更多 → 照看电脑。只在 `Data/reminders.json` 保存 `ComputerCare` 开关。旧文件缺省为关，保存成功才启动。单开照看不会启动轮次、脚本或额度查询。关闭即停止、取消、清空内存状态和恢复订阅。若关闭时写盘失败，本次仍停止，提示退出前重试，重开会读取上次保存的选择。
+- **采样**　[ComputerCare.cs](src/FocusGarden.Windows/ComputerCare.cs) 在工作线程上串行读取 [系统时间计数](https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes)、[物理内存](https://learn.microsoft.com/windows/win32/api/sysinfoapi/nf-sysinfoapi-globalmemorystatusex) 和 [Windows 所在卷的可用空间](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-getdiskfreespaceexw)。约 15 秒一次，系统盘平时约 5 分钟一次，紧张时约 1 分钟。首个 CPU 样本仅作基线，多处理器组没有可靠整机值时显示横线。不枚举进程、不读应用、文件或输入内容，不存读数或发起网络请求。
+- **持续与恢复**　[ComputerPressure.cs](src/FocusGarden.Core/ComputerPressure.cs) 要求 CPU 连续六个区间高于 90%，物理内存使用率至少 90% 持续一分钟，或系统盘两次真实低于 10 GiB 且间隔至少一分钟。任一成立即暂停栗子的循环动画，原有偏好、专注计时和任务提醒保留。涉及的指标均回落到 CPU 低于 75%、内存不超过 85%、系统盘至少 15 GiB 后再稳定至少一分钟。缺测不能确认恢复。间隔超过 25 秒或时钟回拨时重新建立基线。收到挂起消息后停采，自动恢复时重启已授权的检查。
+- **提示**　首页独立一行，托盘文字显示动画减少，任务未读数不变。气泡让位于专注、浮卡、任务提示、隐藏、穿透、[最近 4 秒有输入](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getlastinputinfo)或 [Windows 不适宜通知](https://learn.microsoft.com/windows/win32/api/shellapi/nf-shellapi-shqueryusernotificationstate) 的情况。同一段压力最多弹一次，本次监测内两次压力气泡至少相隔 15 分钟。默认无恢复提醒，可选仅本次。恢复提示超过两分钟或负载再次升高就取消。
+- **逐条处理**　首页或任务列表的「知道了 / Got it」绑定显示时的来源、会话、轮次、状态和时间。只改对应的失败或中断，保留其他未读及最近记录。待确认或有验收项的结果没有快捷按钮，仍需在详情明确处理。不会批准、重试或更改外部任务。
+
+### 1.7 验收记录
+
+Windows 11 26H2 x64，单屏 1920 × 1080，96 DPI。.NET SDK 10.0.405，Runtime 和 Windows Desktop Runtime 10.0.16。重型构建、单测与打包使用共享互斥锁和单节点构建。桌面测试均在从未切入的私有桌面，使用测试窗口、定向消息与 UI Automation。任务只用合成资料和独立的 Codex 测试目录，额度只用内存替身。
+
+候选包的两份应用程序集与测试器加载的副本 SHA-256 一致。16 次隔离运行共记录 361 个 PASS，包含每次私有桌面隔离检查、四组升级及原包复跑，与 113 项 xUnit 单测分开计数。日志保存于本机 `work/acceptance/<用例>/<用例>.log`，升级日志在 `work/acceptance/from-<版本>/upgrade/upgrade.log`。
+
+| 项目 | 本轮结果 |
+| --- | --- |
+| Release / W10 | 主程序和桌面测试器均零警告、零错误，xUnit 113/113。逐项核对 ZIP 中 270 个路径和内容，说明与 TRIAL.txt 逐字节相同。无 Data、测试记录或调试符号。应用程序集及说明未检出本机路径或常见凭据标记 |
+| 照看电脑 | 候选程序集 `care` 32 项。保存失败、关闭再开启的迟到结果、忙时停动画、手动减少动态效果、专注照常走时和保存、输入与任务提示优先级、安静恢复与单次恢复提醒、模拟挂起与恢复、中文和英文均通过 |
+| 单条处理与 W14 | `issues` 13 项、`sync` 36 项、`reminders` 33 项、`codex` 7 项通过。覆盖旧按钮、双击、待确认、带验收项的失败、其他未读和额度、重开、最近记录、关闭和异常 |
+| 原包照看电脑 | 全新中文空格目录的 `care-package` 18 项通过。实际读取内存和系统盘，等待真实 CPU 区间，监测期间不重写设置，重开自动读新样本，关闭后保存成功 |
+| 原包提醒 | `alert-package` 42 项通过。12 次普通成功零气泡零未读。先在列表点掉一条失败，待确认、中断和验收项都还在。对待确认提示点「仅标为已读」，再从首页处理单条中断，验收项仍在。重开无重放 |
+| 原包 W01–W08 | `package` 65 项通过。检查单实例、跨进程点穿和拖动、模拟托盘、隐藏和找回、真实 60 秒计时。调用到发现保存共 62.32 秒，截止时间精确、仅落一笔、未弹卡。重开无重复，继续、暂停、提前结束和退出选择均保留应计时长 |
+| 资源 W09 | 仅开启照看电脑，栗子可见且空闲，软件渲染，`care-load` 6 项通过。300.2 秒内采到 20 组真实读数。整个测试进程 CPU 时间增加 609 ms，按单个逻辑核计平均 0.203%。每 30 秒记录一次，工作集观测峰值 86.96 MiB、末次 83.17 MiB，句柄 476 → 480，期间最高 493。停止后读数清空。未单独测采样器净开销，未复跑关闭所有来源时空闲、专注和隐藏各 5 分钟的三组基准 |
+| 升级 W10 | 分别使用 1.6.0、1.5.0、1.4.0、0.1.1 原机验收 ZIP 的独立副本，`upgrade` 各通过 15、15、12、12 项。保留合成任务、手记、暂停进度、语言、原有提醒模式，同一轮只按原有效时长结算一次，照看默认关闭 |
+| 原有界面 | `ui` 41 项、`recovery` 4 项、解压程序 `typing` 10 项通过。跨进程测试编辑器保留合成输入。首页、计时和低额度的中文截图与原机 1.6 验收截图 SHA-256 分别相同 |
+
+**平台和范围差异**　对照 [Mac 3.15 照看逻辑](https://github.com/Sealdot/focus-garden/blob/v3.15.0/App/ComputerCare.swift)，Windows 使用物理内存使用率，未提供 Mac 热状态、换出速率、压力历史或问答。没有 Xcode 与模拟器协调、排队、工具包或外部任务调度。尚无偶尔介绍功能、等待页多轮聊天、Devin 额度、账号切换识别、云同步、耳机切换或跨轮待办。M2 的独立咖啡计时、每日爪印与手动等待仍待开发。
+
+**未测**　未接触个人任务或真实账号，未对其他工具发起任务。没有人为制造整机高压、低磁盘或操作系统休眠。实体键鼠、读屏、真实睡眠与锁屏、全屏与系统通知策略、Explorer 和 Win+B、多屏及物理 DPI 切换、其他机器和长期运行未验证。输入空闲和系统通知许可在压力测试中使用替身。未运行 Mac 工程。
+
+## 1.6 历史验收
+
 **Windows 1.6.0 x64 · 2026-12-27**　从 `windows/mvp` 的 1.5.0 提交 `7d5cfb7` 建立 `windows/alert-sync`。只改 `Windows/`。参考 [Mac 3.14.1](https://github.com/Sealdot/focus-garden/blob/v3.14.1/docs/releases/v3.14.1.md) 的已读语义，未合并主线。跨端发布由主线协调。
 
-**下一步**　在专用环境验证实体输入、读屏、Explorer 真实托盘、系统缩放、多屏和睡眠。如需验证真实额度，另行取得测试账号授权。不要使用个人资料作为样本。
+**当时待验**　在专用环境验证实体输入、读屏、Explorer 真实托盘、系统缩放、多屏和睡眠。如需验证真实额度，另行取得测试账号授权。不要使用个人资料作为样本。
 
-## 试用与复核
+### 试用与复核
 
 [试用指南](TRIAL.txt) 说明启停、升级和本机脚本接入。完整解压到可写目录，启动 `FocusGarden-Windows-1.6.0/FocusGarden.Windows.exe`。不需要安装 .NET，程序未签名。
 
@@ -19,7 +70,7 @@
 
 忽略 ZIP 中的目录。对每个文件取去除顶层文件夹后的原大小写相对路径，分隔符为 `/`，再接一个 TAB 和未压缩内容的 SHA-256 小写十六进制。整行按 StringComparer.Ordinal 排序，用 LF 拼接，无结尾换行，对 UTF-8 无 BOM 字节取 SHA-256。解压内容逐项匹配发布目录。
 
-## 提醒和已读
+### 提醒和已读
 
 - 首页专注区下最多展示一条额度提示和一条任务。额度与任务共享未读数、气泡和详情入口。待确认最优先，其次是失败与中断。专注到点仍优先显示。关闭气泡不打开浮卡。
 - 普通提醒点 × 或打开详情就读掉这一条，详情保留到离开。任务用来源、会话、轮次、状态和事件时间匹配。额度在首次提醒时分配事件编号，低值变动只更新数字。旧详情不能影响同一任务的新事件或新额度周期。
@@ -28,7 +79,7 @@
 - 默认重要模式保留最近 30 轮，按来源和会话折叠。普通成功、定时和自动化不改变未读、气泡、栗子或托盘。选择「完成时提醒」或留下验收项仅对本轮生效。切回重要模式不重放。
 - 三个来源各自默认关闭，选中并保存成功后才开始查询。沿用 `Data/reminders.json`，异常时保留原件，写失败可重试。明文存储轮次编号、状态、用户检查项、已读标记及可选的额度快照，自动备份可能保留上一版。专注数据和桌面偏好独立。
 
-## 支持范围
+### 支持范围
 
 **Codex 额度**　只解析本机 Windows 商店版 Codex。用户单独启用后立即查一次，以后约每 5 分钟查询。独立后台进程通过标准输入输出握手，唯一业务请求为 [account/rateLimits/read](https://developers.openai.com/codex/app-server/)，跳过重置积分详情。由 Codex 使用它自己的登录和网络。时景不请求账户身份、凭据、消息或标题，不调用模型，不发起登录。只解析主、次额度窗口的已用整数百分比、周期分钟和预计重置 Unix 秒。禁用即取消轮询，丢弃迟到响应并清除当前额度状态，不改变任务来源。
 
@@ -38,7 +89,7 @@
 
 **本机脚本**　仅枚举 `Data/TaskSignals` 下的状态文件名。支持进行中、待确认、完成、失败、中断。不读文件内容，不运行脚本，不安装钩子，不改原工具配置。脚本主动报信的格式见试用指南。
 
-## 本机实测
+### 本机实测
 
 Windows 11 x64，单屏 1920 × 1080，96 DPI。.NET SDK 10.0.405，.NET 与 Windows Desktop Runtime 10.0.16。测试器使用未切到前台的独立 Win32 桌面、定向消息、UI Automation 和隔离合成数据。额度测试只使用合成响应和读取替身，未访问真实账户或个人任务。
 
@@ -61,31 +112,31 @@ Windows 11 x64，单屏 1920 × 1080，96 DPI。.NET SDK 10.0.405，.NET 与 Win
 
 **未实测**　真实账户额度及限额服务、个人会话、真实 Codex 故障和中断、实体键鼠、输入法、读屏、Explorer 与 Win+B、虚拟桌面、多屏与物理 DPI 切换、实际睡眠锁屏及系统重启、开启来源后的长期负载、其他机器和签名发行。额度请求是否成功还取决于安装渠道、上游版本、登录和网络。未运行 Mac 工程。
 
-## 复跑命令
+## 1.7 复跑命令
 
 准备 .NET 10 SDK，进入 `Windows/`。每轮使用新的隔离目录，避开用户正在使用的客户端。以下命令使用已安装的兼容 Codex 和临时合成轮次。额度仅在 `sync` 中用内存响应测试。不要为自动化测试启用个人账号。
 
 ```powershell
 $ErrorActionPreference = "Stop"
 $run = Join-Path (Get-Location) ("artifacts\verify-" + [Guid]::NewGuid().ToString("N"))
-$pkg = "FocusGarden-Windows-1.6.0"
+$pkg = "FocusGarden-Windows-1.7.0"
 # 含 dotnet build、dotnet test tests/FocusGarden.Tests -c Release 和 win-x64 自包含发布
 .\Build-Trial.ps1 -Output $run
 $zip = "$run\$pkg-win-x64.zip"
 if ((Get-FileHash -LiteralPath $zip).Hash -ne ((Get-Content "$zip.sha256") -split ' ')[0]) {
     throw "ZIP checksum mismatch"
 }
-dotnet build tests/FocusGarden.DesktopTests -c Release -m:1 -o "$run\driver"
+dotnet build tests/FocusGarden.DesktopTests -c Release -m:1 -p:UseSharedCompilation=false -o "$run\driver"
 if ($LASTEXITCODE) { throw "Driver build failed" }
 $driver = "$run\driver\FocusGarden.DesktopTests.dll"
 foreach ($lib in "FocusGarden.Core.dll","FocusGarden.Windows.dll") {
     Copy-Item -LiteralPath "$run\$pkg\$lib" -Destination "$run\driver"
 }
-foreach ($test in "sync","reminders","ui","recovery","codex","resources") {
+foreach ($test in "care","issues","sync","reminders","ui","recovery","codex","care-load") {
     dotnet $driver $test "$run\$test"
     if ($LASTEXITCODE) { throw "$test failed" }
 }
-foreach ($test in "alert-package","typing","package") {
+foreach ($test in "care-package","typing","alert-package","package") {
     $target = "$run\中文 试用 $test"
     Expand-Archive -LiteralPath $zip -DestinationPath $target
     dotnet $driver $test "$run\$test" "$target\$pkg\FocusGarden.Windows.exe"

@@ -85,9 +85,16 @@
                   Margin="0,7,0,0" Padding="3,2" MinHeight="26" Visibility="Collapsed">
             <TextBlock x:Name="LimitBrief" TextTrimming="CharacterEllipsis"/>
           </Button>
-          <Button x:Name="HomeTask" Margin="0,7,0,0" Background="{StaticResource Field}"
-                  HorizontalContentAlignment="Left" Visibility="Collapsed">
-            <TextBlock x:Name="TaskBrief" TextTrimming="CharacterEllipsis" FontSize="13"/>
+          <DockPanel>
+            <StackPanel x:Name="HomeAcknowledge" DockPanel.Dock="Right" Margin="0,7,0,0" Visibility="Collapsed"/>
+            <Button x:Name="HomeTask" Margin="0,7,0,0" Background="{StaticResource Field}"
+                    HorizontalContentAlignment="Left" Visibility="Collapsed">
+              <TextBlock x:Name="TaskBrief" TextWrapping="Wrap" FontSize="13"/>
+            </Button>
+          </DockPanel>
+          <Button x:Name="HomeCare" Style="{StaticResource Small}" HorizontalContentAlignment="Left"
+                  Margin="0,7,0,0" Padding="3,2" MinHeight="26" Visibility="Collapsed">
+            <TextBlock x:Name="CareBrief" TextWrapping="Wrap"/>
           </Button>
           <Button x:Name="RecoverPet" Style="{StaticResource Small}" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="Collapsed"/>
           <Separator Margin="0,16,0,9"/>
@@ -113,6 +120,7 @@
         <StackPanel x:Name="Hub" Visibility="Collapsed">
           <Button x:Name="Records" Tag="M 10,1 A9,9 0 1 0 10.01,1 M 10,5 L10,10 14,12" Style="{StaticResource Row}"/>
           <Button x:Name="ReminderLink" Tag="M 3,16 L5,13 V8 A6,6 0 0 1 17,8 V13 L19,16 Z M9,19 Q11,22 13,19 M11,0 V2" Style="{StaticResource Row}"/>
+          <Button x:Name="CareLink" Tag="M 1,11 H6 L9,3 L13,19 L16,11 H21" Style="{StaticResource Row}"/>
           <Button x:Name="Desktop" Tag="M 1,2 H21 V16 H1 Z M 11,16 V20 M 6,20 H16" Style="{StaticResource Row}"/>
           <Button x:Name="Settings" Tag="M 1,5 H5 M 11,5 H21 M 1,16 H12 M 18,16 H21 M8,2 A3,3 0 1 0 8.01,2 M15,13 A3,3 0 1 0 15.01,13" Style="{StaticResource Row}"/>
         </StackPanel>
@@ -139,6 +147,38 @@
           <TextBlock x:Name="ReminderWarning" Foreground="{StaticResource Clay}" TextWrapping="Wrap"
                      AutomationProperties.LiveSetting="Polite" Margin="0,0,0,6"/>
           <Button x:Name="RetryReminders" Style="{StaticResource Sub}" Margin="0,0,0,10"/>
+        </StackPanel>
+        <StackPanel x:Name="CarePage" Visibility="Collapsed">
+          <CheckBox x:Name="CareEnabled" Margin="1,3,0,8" FontWeight="SemiBold"/>
+          <TextBlock x:Name="CareIntro" Style="{StaticResource SmallText}" Margin="1,0,0,12"/>
+          <StackPanel x:Name="CareReadings" Visibility="Collapsed">
+            <Border x:Name="CarePanel" Background="{StaticResource Leaf}" Padding="13,12" CornerRadius="12">
+              <StackPanel>
+                <TextBlock x:Name="CareHeading" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock x:Name="CareHint" Style="{StaticResource SmallText}" Margin="0,5,0,0"/>
+                <Grid Margin="0,11,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="27"/><RowDefinition Height="27"/><RowDefinition Height="27"/>
+                  </Grid.RowDefinitions>
+                  <TextBlock x:Name="CpuLabel" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="MemoryLabel" Grid.Row="1" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="DiskLabel" Grid.Row="2" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="CpuValue" Grid.Column="1" VerticalAlignment="Center" TextAlignment="Right" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="MemoryValue" Grid.Column="1" Grid.Row="1" VerticalAlignment="Center" TextAlignment="Right" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="DiskValue" Grid.Column="1" Grid.Row="2" VerticalAlignment="Center" TextAlignment="Right" FontWeight="SemiBold"/>
+                </Grid>
+              </StackPanel>
+            </Border>
+            <CheckBox x:Name="TellOnRecovery" Margin="1,13,0,3"/>
+            <Button x:Name="DismissCare" Style="{StaticResource Sub}" Margin="0,11,0,0"/>
+            <TextBlock x:Name="CareFrequency" Style="{StaticResource SmallText}" Margin="1,11,0,0"/>
+          </StackPanel>
+          <Separator/>
+          <TextBlock x:Name="CarePrivacy" Style="{StaticResource SmallText}" Margin="1,0,0,4"/>
         </StackPanel>
         <StackPanel x:Name="ReminderPage" Visibility="Collapsed">
           <Border Background="#E9EDE1" Padding="13,11" CornerRadius="12">

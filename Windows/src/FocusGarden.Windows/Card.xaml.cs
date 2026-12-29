@@ -13,7 +13,7 @@ using static FocusGarden.Windows.Native;
 
 namespace FocusGarden.Windows;
 
-internal enum Sheet { Home, Duration, More, Records, Desktop, Settings, Exit, Shortcut, Reminders, Sources, Watch, Notice }
+internal enum Sheet { Home, Duration, More, Records, Desktop, Settings, Exit, Shortcut, Reminders, Sources, Watch, Notice, Care }
 
 public partial class Card : Window
 {
@@ -138,6 +138,7 @@ public partial class Card : Window
         Watch(Through, () => garden.Change(garden.Prefs with { Through = Through.IsChecked == true }));
         Watch(Reduce, () => garden.Change(garden.Prefs with { ReducedMotion = Reduce.IsChecked == true }));
         BindReminders(Watch);
+        BindCare(Watch);
         ResetPosition.Click += (_,_) => garden.Change(garden.Prefs with { Position = null, Hidden = false });
         RestoreClicks.Click += (_,_) => RestoreMouse();
         RecoverPet.Click += (_,_) =>
@@ -246,7 +247,7 @@ public partial class Card : Window
             Navigate(previous.Page);
             if (previous.ReturnTo.IsVisible && previous.ReturnTo.IsEnabled) previous.ReturnTo.Focus();
         }
-        else if (Page is Sheet.Desktop or Sheet.Reminders or Sheet.Notice) HomePage();
+        else if (Page is Sheet.Desktop or Sheet.Reminders or Sheet.Notice or Sheet.Care) HomePage();
         else Dismiss(true);
     }
 
@@ -277,6 +278,7 @@ public partial class Card : Window
             Sheet.Desktop => ShowPet,
             Sheet.Settings => SwitchLanguage,
             Sheet.Reminders => Sources,
+            Sheet.Care => CareEnabled,
             Sheet.Sources => CodexEnabled,
             Sheet.Watch => NotifyOnce,
             Sheet.Exit => CancelQuit,

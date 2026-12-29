@@ -74,6 +74,7 @@ internal sealed class ReminderCenter : IDisposable
     {
         if (Unreadable) return false;
         bool quotaChanged = next.Quota != Book.Quota;
+        bool careChanged = next.ComputerCare != Book.ComputerCare;
         bool sources = next.Codex != Book.Codex || next.Script != Book.Script;
         try
         {
@@ -85,11 +86,12 @@ internal sealed class ReminderCenter : IDisposable
             // Keep an opt-out effective immediately. Never begin reading a
             // newly enabled source or announce results before the write succeeds.
             WriteFailed = true;
-            if (quotaChanged || sources)
+            if (quotaChanged || sources || careChanged)
             {
-                if (!next.Quota) Book = Book.WithQuota(false);
-                if (!next.Codex) Book = Book.Enable(TaskSource.Codex,false);
-                if (!next.Script) Book = Book.Enable(TaskSource.Script,false);
+                if (Book.ComputerCare && !next.ComputerCare) Book = Book with { ComputerCare=false };
+                if (Book.Quota && !next.Quota) Book = Book.WithQuota(false);
+                if (Book.Codex && !next.Codex) Book = Book.Enable(TaskSource.Codex,false);
+                if (Book.Script && !next.Script) Book = Book.Enable(TaskSource.Script,false);
                 if (sources) Restart();
                 if (quotaChanged && !Book.Quota) RestartQuota();
             }

@@ -65,6 +65,7 @@ public partial class Card
                 Sheet.Records => L("我的记录","My sessions"),
                 Sheet.Settings => L("设置","Settings"),
                 Sheet.Reminders => L("任务提醒","Task alerts"),
+                Sheet.Care => L("照看电脑","PC care"),
                 Sheet.Sources => L("提醒来源","Sources"),
                 Sheet.Notice => L("提醒详情","Alert details"),
                 Sheet.Watch => L("这一轮","This turn"),
@@ -128,6 +129,7 @@ public partial class Card
                 Today.ToolTip = L("统计今天已保存的有效专注时间","Saved focus time for today");
             }
             ShowReminders();
+            ShowCare();
 
             if (Page == Sheet.Duration)
             {

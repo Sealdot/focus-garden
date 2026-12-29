@@ -67,12 +67,13 @@ public partial class Card
         ReminderPage.Visibility = ShowIf(Page == Sheet.Reminders);
         SourcePage.Visibility = ShowIf(Page == Sheet.Sources);
         WatchPage.Visibility = ShowIf(Page == Sheet.Watch);
-        bool config = Page is Sheet.Reminders or Sheet.Sources or Sheet.Watch or Sheet.Notice;
+        bool config = Page is Sheet.Reminders or Sheet.Sources or Sheet.Watch or Sheet.Notice or Sheet.Care;
         ReminderWarnings.Visibility = ShowIf(config && (Center.Unreadable || Center.WriteFailed));
         if (!config) return;
         ReminderWarning.Text = Center.Unreadable ? L("无法读取提醒，已停止检查并保留原文件。","Cannot read alerts. Polling stopped. The file was preserved.")
             : L("更改未保存。退出前请检查写入权限并重试。","Changes not saved. Check write access before quitting.");
         RetryReminders.Content = Center.Unreadable ? L("重新读取提醒","Reload alerts") : L("再存一次","Save again");
+        if (Page == Sheet.Care) return;
         EveryRound.IsEnabled = CodexEnabled.IsEnabled = QuotaEnabled.IsEnabled = ScriptEnabled.IsEnabled = !Center.Unreadable;
         EveryRound.IsChecked = book.Every;
         CodexEnabled.IsChecked = book.Codex;
@@ -149,7 +150,16 @@ public partial class Card
             if (note.Task is { } task)
                 AutomationProperties.SetAutomationId(button,"Notice"+task.Signal.Id.Turn.ToString("N"));
             button.Click += (_,_) => ViewNotice(note,button);
-            InboxList.Children.Add(button);
+            if (note.CanAcknowledge)
+            {
+                var line = new DockPanel();
+                var ack = AcknowledgeButton(note,false);
+                DockPanel.SetDock(ack,Dock.Right);
+                line.Children.Add(ack);
+                line.Children.Add(button);
+                InboxList.Children.Add(line);
+            }
+            else InboxList.Children.Add(button);
         }
 
         OpenList.Children.Clear();

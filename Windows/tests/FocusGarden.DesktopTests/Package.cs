@@ -141,7 +141,7 @@ internal static partial class Isolated
         ValuePattern Field(nint card,string id) =>
             (ValuePattern)FindControl(card,id).GetCurrentPattern(ValuePattern.Pattern);
         var version = FileVersionInfo.GetVersionInfo(oldExe);
-        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart==5;
+        bool legacyAlerts = version.FileMajorPart==1 && version.FileMinorPart is 5 or 6;
         using (var old = Spawn(desktop,oldExe,"",oldPath))
         {
             try
@@ -159,7 +159,7 @@ internal static partial class Isolated
                 {
                     Press(card,"More"); Press(card,"ReminderLink");
                     ((TogglePattern)FindControl(card,"EveryRound").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
-                    Until(() => File.Exists(Path.Combine(source,"reminders.json")),"1.5 writes reminder choices");
+                    Until(() => File.Exists(Path.Combine(source,"reminders.json")),"previous version writes reminder choices");
                     Press(card,"Back"); Press(card,"Back");
                 }
                 if (hasHub) QuitFromHome(card); else Press(card,"Quit");
@@ -181,14 +181,17 @@ internal static partial class Isolated
             Check(FindControl(card,"Pause").Current.Name == "Resume" &&
                 Field(card,"Note").Current.Value == "检查配色","paused state, language and note restored");
             var alerts = ReminderBook.Load(reminderFile);
-            Check(alerts.Every == legacyAlerts && !alerts.Quota && !alerts.Codex && !alerts.Script &&
+            Check(alerts.Every == legacyAlerts && !alerts.Quota && !alerts.Codex && !alerts.Script && !alerts.ComputerCare &&
                 !Directory.Exists(Path.Combine(target,"TaskSignals")),"legacy choices restored without new sources");
             if (legacyAlerts)
             {
                 Press(card,"More"); Press(card,"ReminderLink"); Press(card,"Sources");
                 Check(((TogglePattern)FindControl(card,"QuotaEnabled").GetCurrentPattern(TogglePattern.Pattern))
-                    .Current.ToggleState==ToggleState.Off,"1.5 migration keeps quota off");
-                Press(card,"Back"); Press(card,"Back"); Press(card,"Back");
+                    .Current.ToggleState==ToggleState.Off,"migration keeps quota off");
+                Press(card,"Back"); Press(card,"Back"); Press(card,"CareLink");
+                Check(((TogglePattern)FindControl(card,"CareEnabled").GetCurrentPattern(TogglePattern.Pattern))
+                    .Current.ToggleState==ToggleState.Off,"migration keeps PC care off");
+                Press(card,"Back"); Press(card,"Back");
             }
             Press(card,"End");
             Press(card,"ConfirmEnd");

@@ -12,6 +12,7 @@ namespace FocusGarden.Windows;
 public partial class Card
 {
     private Notice? detail, homeTask, homeLimit;
+    private bool homeEnglish;
     private readonly List<Notice> exposed = new(2);
     private int exposureGeneration;
 
@@ -35,6 +36,8 @@ public partial class Card
         ++exposureGeneration;
         exposed.Clear();
         homeTask = homeLimit = null;
+        HomeAcknowledge.Children.Clear();
+        HomeAcknowledge.Visibility = Visibility.Collapsed;
     }
 
     private void QueueExposure()
@@ -71,6 +74,21 @@ public partial class Card
         Center.Read(note);
     }
 
+    // Bind to the displayed event. A delayed click must never acknowledge
+    // a replacement at the same position or a result with a review item.
+    private Button AcknowledgeButton(Notice note,bool home)
+    {
+        var row = note.Task!;
+        string action = L("知道了","Got it");
+        var button = new Button { Content=action, Style=(Style)FindResource("Sub"),
+            MinHeight=34, Padding=new Thickness(8,4,8,4), VerticalAlignment=VerticalAlignment.Center,
+            Margin=new Thickness(6,0,0,0) };
+        Label(button,$"{action} · {PhaseName(row.Signal.Phase)} · {NameOf(row)}");
+        AutomationProperties.SetAutomationId(button,home ? "HomeGotIt" : "GotIt"+row.Signal.Id.Turn.ToString("N"));
+        button.Click += (_,_) => Center.Read(note);
+        return button;
+    }
+
     private void ShowNotices()
     {
         NoticePage.Visibility = ShowIf(Page == Sheet.Notice);
@@ -79,6 +97,13 @@ public partial class Card
             var notes = Center.Book.Notices;
             var task = notes.FirstOrDefault(n => n.Task != null);
             var quota = notes.FirstOrDefault(n => n.Limit != null);
+            if (homeTask != task || homeEnglish != garden.Prefs.English)
+            {
+                homeEnglish = garden.Prefs.English;
+                HomeAcknowledge.Children.Clear();
+                HomeAcknowledge.Visibility = ShowIf(task?.CanAcknowledge == true);
+                if (task?.CanAcknowledge == true) HomeAcknowledge.Children.Add(AcknowledgeButton(task,true));
+            }
             if (homeTask != task || homeLimit != quota)
             {
                 ++exposureGeneration;

@@ -126,7 +126,8 @@ internal static partial class Isolated
         Click(c.CloseCard);
         Check(center.Book.Unread==2,"home close keeps failure and hidden ordinary");
         Home(); Click(c.More); Click(c.ReminderLink);
-        Click((Button)c.InboxList.Children[0]);
+        var line = (DockPanel)c.InboxList.Children[0];
+        Click((Button)line.Children[1]);
         Check(c.Page==Sheet.Notice && c.NoticeHeading.Text.Contains("失败") && center.Book.Unread==1,
             "inbox failure opens read detail");
         c.Dismiss();

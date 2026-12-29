@@ -144,7 +144,7 @@ internal sealed class CodexReader
             var output = child.StandardOutput;
             var input = child.StandardInput;
             input.AutoFlush = true;
-            await input.WriteLineAsync("""{"id":1,"method":"initialize","params":{"clientInfo":{"name":"focus_garden_status","version":"1.6.0"}}}""".AsMemory(),token);
+            await input.WriteLineAsync("""{"id":1,"method":"initialize","params":{"clientInfo":{"name":"focus_garden_status","version":"1.7.0"}}}""".AsMemory(),token);
             using (var first = await Reply(output,1,token))
                 if (!first.RootElement.TryGetProperty("result",out _)) throw new InvalidDataException();
             await input.WriteLineAsync("""{"method":"initialized","params":{}}""".AsMemory(),token);

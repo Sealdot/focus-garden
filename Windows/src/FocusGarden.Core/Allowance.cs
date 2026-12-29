@@ -77,6 +77,7 @@ public sealed record Allowance(QuotaWindow Window, AllowanceKind Kind, Guid Id, 
 public sealed record Notice(Reminder? Task, Allowance? Limit)
 {
     public bool Protected => Task?.Protected == true;
+    public bool CanAcknowledge => !Protected && Task?.Signal.Phase is TurnPhase.Failed or TurnPhase.Interrupted;
     public bool ReadOnHide => Task?.Ordinary == true || Limit?.Kind is AllowanceKind.Low or AllowanceKind.Reset;
     public int Priority => Task?.Priority switch
     {

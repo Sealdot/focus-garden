@@ -1,5 +1,5 @@
 param(
-    [string] $Output = (Join-Path $PSScriptRoot 'artifacts\trial-1.6.0')
+    [string] $Output = (Join-Path $PSScriptRoot 'artifacts\trial-1.7.0')
 )
 $ErrorActionPreference = 'Stop'
 $Output = [IO.Path]::GetFullPath($Output)
@@ -15,11 +15,11 @@ if ((Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath $zip) -or (Test
 
 Push-Location $PSScriptRoot
 try {
-    dotnet build $project -c Release
+    dotnet build $project -c Release -m:1 -p:UseSharedCompilation=false
     if ($LASTEXITCODE) { throw 'Build failed' }
-    dotnet test tests/FocusGarden.Tests -c Release --logger 'trx;LogFileName=core.trx' --results-directory (Join-Path $Output 'tests')
+    dotnet test tests/FocusGarden.Tests -c Release -m:1 -p:UseSharedCompilation=false --logger 'trx;LogFileName=core.trx' --results-directory (Join-Path $Output 'tests')
     if ($LASTEXITCODE) { throw 'Tests failed' }
-    dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -p:IncludeSourceRevisionInInformationalVersion=false -o $folder
+    dotnet publish $project -c Release -m:1 -p:UseSharedCompilation=false -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -p:IncludeSourceRevisionInInformationalVersion=false -o $folder
     if ($LASTEXITCODE) { throw 'Publish failed' }
     Copy-Item -LiteralPath 'TRIAL.txt' -Destination (Join-Path $folder 'README.txt')
     foreach ($runtime in 'FocusGarden.Windows.exe','coreclr.dll','PresentationFramework.dll') {
