@@ -81,15 +81,22 @@ import Network
             print("PASS offscreen menu", state, bitmap.pixelsWide, "x", bitmap.pixelsHigh)
         }
 
-        try render("idle")
-        try render("idle-dark", dark: true)
-        let menuPages: [PawPage] = [.more, .duration, .todos, .records, .desktop, .help, .settings, .preferences, .care, .quit]
-        for page in menuPages {
-            try render("page-" + page.rawValue, page: page)
-            try render("page-" + page.rawValue + "-dark", dark: true, page: page)
-        }
         let language = AppLanguage.shared
         let initialLanguage = language.choice
+        let menuPages: [PawPage] = [.more, .duration, .todos, .records, .desktop, .help, .settings,
+                                    .preferences, .care, .queue, .volume, .volumeRules, .volumeHistory, .quit]
+        for choice in [LanguageChoice.zhHans, .english] {
+            language.choice = choice
+            let suffix = choice == .english ? "-en" : ""
+            try render("idle" + suffix)
+            try render("idle" + suffix + "-dark", dark: true)
+            for page in menuPages {
+                let name = "page-" + page.rawValue + suffix
+                try render(name, page: page)
+                try render(name + "-dark", dark: true, page: page)
+            }
+        }
+        language.choice = initialLanguage
         let initialTime = studio.defaultTime
         language.choice = .english
         guard studio.savePersonalTime(1440 * 60) else { throw Failure("Fixture duration") }

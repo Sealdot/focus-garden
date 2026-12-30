@@ -490,7 +490,9 @@ struct TodoBoard: View {
                 Text(uiDuration(session.invested)).monospacedDigit()
                 Button { if let openRecord { openRecord(session.id) } else { DesktopCompanion.shared.openRecord(session.id) } } label: {
                     Label(tr("查看本轮手记", "Open session"), systemImage: "arrow.up.right.square")
-                        .labelStyle(.iconOnly).frame(width: 22, height: 22)
+                        .labelStyle(.iconOnly)
+                        .frame(width: GardenSurface.menu.tapHeight, height: GardenSurface.menu.tapHeight)
+                        .contentShape(Rectangle())
                 }.help(tr("查看本轮手记", "Open session")).accessibilityIdentifier("todo.record." + session.id)
             }.font(.gardenMeta).foregroundStyle(muted)
             if !session.task.isEmpty, session.task != item.title {

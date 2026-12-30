@@ -102,7 +102,7 @@ struct InboxCard: View {
                 Spacer()
                 Text(value).font(.gardenDetail).foregroundStyle(secondary)
                 Image(systemName: "chevron.right").font(.gardenMeta).foregroundStyle(secondary)
-            }.frame(minHeight: 28).contentShape(Rectangle())
+            }.frame(minHeight: PawLayout.rowHeight).contentShape(Rectangle())
         }.accessibilityIdentifier("alerts." + target.rawValue)
     }
 
@@ -374,11 +374,12 @@ struct InboxCard: View {
         if !inbox.feed.quiet.isEmpty {
             let count = inbox.feed.quiet.count
             Button { showQuiet.toggle() } label: {
-                HStack {
+                HStack(spacing: GardenSpace.related) {
                     Label(tr("静默完成 · \(count) 轮", "Quiet completions · \(count)"), systemImage: "bell.slash")
+                        .labelStyle(PawRowLabelStyle())
                     Spacer()
-                    Image(systemName: showQuiet ? "chevron.down" : "chevron.right")
-                }.contentShape(Rectangle())
+                    Image(systemName: showQuiet ? "chevron.down" : "chevron.right").font(.gardenMeta)
+                }.frame(minHeight: PawLayout.rowHeight).contentShape(Rectangle())
             }.foregroundStyle(accent).accessibilityIdentifier("alerts.quiet")
             if showQuiet {
                 ForEach(inbox.feed.quietSessions) { group in

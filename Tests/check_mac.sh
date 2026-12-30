@@ -76,6 +76,7 @@ for stage in seed reopen; do
 done
 "$run/workspace_render" --profile "$run/workspace" --library "qa-$(uuidgen)" | tee "$run/workspace.log"
 "$run/menu_render" --profile "$run/menu" --library "$profile" | tee "$run/menu.log"
+xcrun swift Tests/menu_alignment.swift "$run/menu" "$run/volume_acceptance-data"
 
 build_client Release -destination "generic/platform=macOS" "ARCHS=arm64 x86_64" ONLY_ACTIVE_ARCH=NO
 app="$products/Release/FocusGarden.app"

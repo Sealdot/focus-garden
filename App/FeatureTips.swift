@@ -117,8 +117,11 @@ struct FeatureSuggestion: View {
                 Label(tip.name, systemImage: "pawprint.fill")
                     .font(.gardenMeta.weight(.semibold)).foregroundStyle(Color.moss)
                 Spacer()
-                Button(action: close) { Image(systemName: "xmark").frame(width: 24, height: 24) }
-                    .accessibilityLabel(tr("关闭气泡", "Close"))
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .frame(width: GardenSurface.menu.tapHeight, height: GardenSurface.menu.tapHeight)
+                        .contentShape(Rectangle())
+                }.accessibilityLabel(tr("关闭气泡", "Close"))
             }
             Text(tip.text).fixedSize(horizontal: false, vertical: true).lineSpacing(2)
             HStack(spacing: 8) {

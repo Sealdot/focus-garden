@@ -328,7 +328,13 @@ private final class FixtureOutput: MonitoredOutput {
         care.resume()
         device.id = 2
         device.type = .wirelessHeadphones
+        device.name = "外置耳机"
+        device.level = 0.13
+        observe()
+        try render(.volume, "headset-default")
+        try render(.volume, "headset-default-dark", dark: true)
         device.name = "AirPods Pro"
+        device.level = 0.46
         care.change {
             $0.rules = [VolumeRule(id: .app("example"), name: "音乐", percent: 30),
                         VolumeRule(id: .device("output-2"), name: "AirPods Pro", percent: 16)]

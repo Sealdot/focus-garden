@@ -229,6 +229,42 @@ enum PawLayout {
     static let width: CGFloat = 348
     static let minimumHeight: CGFloat = 232
     static let listHeight: CGFloat = 388
+    // Icon and gap occupy the same column as the back button's hit target.
+    static let iconWidth = GardenSurface.menu.tapHeight - GardenSpace.related
+    static let rowHeight: CGFloat = 32
+}
+
+/// Align the visible symbol to the outer edge without narrowing its hit area.
+private struct PawEdgeIcon: View {
+    enum Edge { case back, dismiss }
+    let edge: Edge
+
+    var body: some View {
+        let size = GardenSurface.menu.tapHeight
+        Image(systemName: edge == .back ? "chevron.left" : "chevron.down")
+            // Compensate only the SF Symbol side bearings, inside the 28 pt target.
+            .offset(x: edge == .back ? -1 : 2)
+            .frame(width: size, height: size, alignment: edge == .back ? .leading : .trailing)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Shared by navigation and status rows. Variable-width symbols must not move the text.
+struct PawRowIcon: View {
+    let symbol: String
+    var body: some View {
+        Image(systemName: symbol).frame(width: PawLayout.iconWidth).accessibilityHidden(true)
+    }
+}
+
+/// Text and symbol remain a single accessible label on buttons and switches.
+struct PawRowLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: GardenSpace.related) {
+            configuration.icon.frame(width: PawLayout.iconWidth).accessibilityHidden(true)
+            configuration.title
+        }
+    }
 }
 
 /// Reuse the same back and dismiss targets throughout the paw popover.
@@ -243,13 +279,15 @@ struct PawHeader<Actions: View>: View {
 
     var body: some View {
         HStack(spacing: GardenSpace.related) {
-            Button(action: back) {
-                Image(systemName: "chevron.left").frame(width: 28, height: 28).contentShape(Rectangle())
-            }
-            .accessibilityLabel(tr("返回", "Back")).accessibilityIdentifier(identifier)
-            .help(tr("返回", "Back"))
-            if pet { PawPortrait().frame(width: 33, height: 27) }
-            Text(title).font(.gardenSection).lineLimit(1).layoutPriority(1)
+            HStack(spacing: 0) {
+                Button(action: back) {
+                    PawEdgeIcon(edge: .back)
+                }
+                .accessibilityLabel(tr("返回", "Back")).accessibilityIdentifier(identifier)
+                .help(tr("返回", "Back"))
+                if pet { PawPortrait().frame(width: 33, height: 27).padding(.trailing, GardenSpace.related) }
+                Text(title).font(.gardenSection).lineLimit(1)
+            }.layoutPriority(1)
             if let context, !context.isEmpty {
                 Text(verbatim: context).font(.gardenDetail)
                     .foregroundStyle(GardenPalette(scheme).muted)
@@ -267,7 +305,7 @@ struct PawHeader<Actions: View>: View {
 struct PawDismiss: View {
     var body: some View {
         Button { MenuPresentation.shared.popover?.close() } label: {
-            Image(systemName: "chevron.down").frame(width: 28, height: 28).contentShape(Rectangle())
+            PawEdgeIcon(edge: .dismiss)
         }
         .accessibilityLabel(tr("收起", "Close card")).accessibilityIdentifier("menu.close")
         .help(tr("收起小卡，计时照常", "Close card without changing the timer"))
@@ -285,7 +323,7 @@ struct PawList<Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: spacing, content: content)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, GardenSpace.label).padding(.horizontal, 2)
+                .padding(.vertical, GardenSpace.label)
                 .onGeometryChange(for: CGFloat.self, of: { ceil($0.size.height) }) { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -488,7 +526,7 @@ struct MenuContent: View {
                             Text(tr("已保存 · 查看记录", "Saved · View record"))
                         } else { Text(todayText) }
                         Image(systemName: "chevron.right").font(.gardenMeta)
-                    }.frame(minHeight: 26).contentShape(Rectangle())
+                    }.frame(minHeight: GardenSurface.menu.tapHeight).contentShape(Rectangle())
                 }.font(.gardenDetail).foregroundStyle(receipt == nil ? muted : tint)
                     .help(todayText).accessibilityIdentifier("menu.today")
                     .task(id: receipt?.session) {
@@ -662,15 +700,15 @@ struct MenuContent: View {
     private func row(_ title: String, _ icon: String, _ hint: String?, id: String, indicator: String = "chevron.right",
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: GardenSpace.group) {
-                Image(systemName: icon).frame(width: 20).foregroundStyle(tint)
+            HStack(spacing: GardenSpace.related) {
+                PawRowIcon(symbol: icon).foregroundStyle(tint)
                 VStack(alignment: .leading, spacing: GardenSpace.label) {
                     Text(title).fontWeight(.medium).lineLimit(1)
                     if let hint { Text(hint).foregroundStyle(muted).font(.gardenDetail).lineLimit(2) }
                 }
                 Spacer(minLength: 1)
                 Image(systemName: indicator).font(.gardenMeta).foregroundStyle(muted)
-            }.frame(minHeight: 32).padding(.horizontal, GardenSpace.label).contentShape(Rectangle())
+            }.frame(minHeight: PawLayout.rowHeight).contentShape(Rectangle())
         }.accessibilityIdentifier(id)
     }
 
@@ -816,9 +854,9 @@ struct MenuContent: View {
         Divider()
         Button { companion.openWorkspace(.history) } label: { Label(tr("查看全部专注记录", "View all sessions"), systemImage: "book") }
             .buttonStyle(ActionStyle()).accessibilityIdentifier("menu.openStudio")
-        Button { companion.openPaws() } label: {
-            Label(tr("爪印日历", "Paw calendar"), systemImage: "calendar")
-        }.accessibilityIdentifier("menu.paws")
+        row(tr("爪印日历", "Paw calendar"), "calendar", nil, id: "menu.paws", indicator: "arrow.up.right") {
+            companion.openPaws()
+        }
     }
 
     @ViewBuilder private var saveNotice: some View {

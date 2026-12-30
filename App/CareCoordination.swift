@@ -572,8 +572,8 @@ private struct JobDecisionCard: View {
             } else if job.pending {
                 Divider()
                 if approved {
-                    HStack(spacing: GardenSpace.label) {
-                        Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
+                    HStack(spacing: GardenSpace.related) {
+                        PawRowIcon(symbol: "checkmark.circle.fill")
                         Text((queue.plan.today[job.scope]?.expires ?? .distantPast) <= Date()
                              ? tr("本次已放行，尚未启动", "Approved once · not started")
                              : tr("今天同类已放行，尚未启动", "Approved today · not started"))
@@ -587,8 +587,8 @@ private struct JobDecisionCard: View {
                 } else if confirmingDay {
                     dayConfirmation
                 } else {
-                    HStack(alignment: .firstTextBaseline, spacing: GardenSpace.label) {
-                        Image(systemName: "clock").accessibilityHidden(true)
+                    HStack(alignment: .firstTextBaseline, spacing: GardenSpace.related) {
+                        PawRowIcon(symbol: "clock")
                         Text(tr("等你决定", "Waiting for your approval"))
                     }.font(.gardenSection).foregroundStyle(colors.warning)
                     Text(approvalHint).font(.gardenDetail).foregroundStyle(colors.muted)

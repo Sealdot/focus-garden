@@ -240,6 +240,18 @@ import SwiftUI
         print("PASS action height", id, rect.height)
     }
 
+    static func checkNavigationTargets(in panel: Host) throws {
+        for (id, x, width) in [("menu.back", 16, 28), ("menu.close", 304, 28), ("menu.volume", 16, 316)] {
+            let item = try button(id, in: panel)
+            guard let rect = item.accessibilityFrame?(),
+                  abs(panel.convertFromScreen(rect).minX - CGFloat(x)) <= 1,
+                  abs(rect.width - CGFloat(width)) <= 1, rect.height >= 28 else {
+                throw Failure("Menu hit area " + id + ": " + String(describing: item.accessibilityFrame?()))
+            }
+        }
+        print("PASS menu edge targets and full-width list row")
+    }
+
     static func press(_ id: String, in panel: Host) throws {
         let control = try button(id, in: panel)
         guard control.accessibilityPerformPress?() == true else { throw Failure("Can't press \(id)") }
@@ -1297,6 +1309,7 @@ import SwiftUI
             try press("menu.more", in: entry)
             try check((try? button("menu.todos", in: entry)) == nil, "Duplicate to-do entry in More")
             try shot(entry, "paw-more-zh")
+            try checkNavigationTargets(in: entry)
             for id in ["menu.studio", "menu.records", "menu.desktop", "menu.help", "menu.care", "menu.volume", "menu.settings"] {
                 _ = try button(id, in: entry)
             }
@@ -2216,7 +2229,11 @@ import SwiftUI
         guide.options.sites = true
         guide.options.domains = domains
         guide.options.localMatching = true
-        let site = mounted(WebsitePreferences(close: {}).padding(16).frame(width: 348)
+        // The isolated subpage needs the same container and plain buttons as MenuContent.
+        let site = mounted(VStack(alignment: .leading, spacing: GardenSpace.group) {
+            WebsitePreferences(close: {})
+        }.padding(GardenSurface.menu.pageInset).frame(width: PawLayout.width)
+            .font(.gardenBody).buttonStyle(.plain).foregroundStyle(Color.ink).tint(Color.moss)
             .fixedSize(horizontal: false, vertical: true), studio: studio, width: 348)
         try shot(site, "34-websites")
         site.close()

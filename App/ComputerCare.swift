@@ -518,7 +518,10 @@ struct CarePanel: View {
 
     @ViewBuilder private var settings: some View {
         if care.enabled {
-            Label(care.headline, systemImage: "desktopcomputer").font(.gardenSection)
+            HStack(spacing: GardenSpace.related) {
+                PawRowIcon(symbol: "desktopcomputer").foregroundStyle(GardenPalette(scheme).accent)
+                Text(care.headline).font(.gardenSection)
+            }
             if care.state.active && care.state.recovery == nil {
                 Text(care.state.priority == .space
                      ? tr("先检查可清理的文件。时景不会删除文件。", "Review disk space. Nothing is deleted automatically.")

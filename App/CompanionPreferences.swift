@@ -63,19 +63,21 @@ struct CompanionPreferences: View {
             Button { awareness = true } label: {
                 HStack {
                     Label(tr("环境感知", "Environment"), systemImage: "headphones")
+                        .labelStyle(PawRowLabelStyle())
                     Spacer()
                     Text(tr("听歌与会议", "Music & calls")).foregroundStyle(GardenPalette(scheme).muted)
-                    Image(systemName: "chevron.right")
-                }.contentShape(Rectangle())
+                    Image(systemName: "chevron.right").font(.gardenMeta).foregroundStyle(GardenPalette(scheme).muted)
+                }.frame(minHeight: PawLayout.rowHeight).contentShape(Rectangle())
             }
             .accessibilityIdentifier("preferences.awareness")
             Button { showScope.toggle() } label: {
                 HStack {
                     Label(tr("显示范围", "Display scope"), systemImage: "display")
+                        .labelStyle(PawRowLabelStyle())
                     Spacer()
                     Text(pet.displayScope.title).foregroundStyle(GardenPalette(scheme).muted)
-                    Image(systemName: showScope ? "chevron.down" : "chevron.right")
-                }.frame(minHeight: 28).contentShape(Rectangle())
+                    Image(systemName: showScope ? "chevron.down" : "chevron.right").font(.gardenMeta).foregroundStyle(GardenPalette(scheme).muted)
+                }.frame(minHeight: PawLayout.rowHeight).contentShape(Rectangle())
             }.accessibilityIdentifier("preferences.display")
             if showScope { PetScopeSettings() }
             Divider()
@@ -105,10 +107,11 @@ struct CompanionPreferences: View {
                 Button { websites = true } label: {
                     HStack {
                         Label(tr("网站与本机判断", "Website rules"), systemImage: "globe")
+                            .labelStyle(PawRowLabelStyle())
                         Spacer()
                         Text(guide.options.sites ? tr("已开启", "On") : tr("关闭", "Off")).foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right")
-                    }.contentShape(Rectangle())
+                        Image(systemName: "chevron.right").font(.gardenMeta).foregroundStyle(GardenPalette(scheme).muted)
+                    }.frame(minHeight: PawLayout.rowHeight).contentShape(Rectangle())
                 }
                 HStack {
                     Text(tr("返回应用", "Return app"))
@@ -147,6 +150,7 @@ struct AwarenessSettings: View {
             Toggle(isOn: $companion.awareness.music) {
                 HStack {
                     Label(tr("听歌时戴上耳机", "Headphones while listening"), systemImage: "headphones")
+                        .labelStyle(PawRowLabelStyle())
                     Spacer()
                 }
             }
@@ -163,6 +167,7 @@ struct AwarenessSettings: View {
             Toggle(isOn: $companion.awareness.meetings) {
                 HStack {
                     Label(tr("开会时自动隐藏", "Hide during calls"), systemImage: "video")
+                        .labelStyle(PawRowLabelStyle())
                     Spacer()
                 }
             }
@@ -219,6 +224,7 @@ struct AwarenessSettings: View {
         } label: {
             HStack {
                 Label(label, systemImage: "plus.circle")
+                    .labelStyle(PawRowLabelStyle())
                 Spacer()
                 Text(selected.wrappedValue.values.sorted().joined(separator: " · "))
                     .foregroundStyle(.secondary).lineLimit(1)
@@ -240,7 +246,7 @@ private struct PetScopeSettings: View {
                 let selected = scope == companion.displayScope
                 Button { companion.setDisplayScope(scope) } label: {
                     HStack(spacing: GardenSpace.related) {
-                        Image(systemName: scope.symbol).frame(width: 16)
+                        PawRowIcon(symbol: scope.symbol)
                         Text(scope.title)
                         Spacer()
                         if selected { Image(systemName: "checkmark.circle.fill") }

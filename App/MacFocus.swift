@@ -24,7 +24,7 @@ struct WorkspaceView: View {
                 TodoBoard(flow: todos, scope: studio.focusDraftScope, pick: { navigation.choose($0) },
                           useText: { navigation.choose(nil, text: $0) }, back: { navigation.destination = .home },
                           openRecord: { navigation.panel = .edit($0) })
-                    .padding(.horizontal, GardenSpace.page).padding(.bottom, GardenSpace.section)
+                    .padding(.horizontal, GardenSurface.studio.pageInset).padding(.bottom, GardenSpace.section)
                     .frame(maxWidth: 760).frame(maxWidth: .infinity)
                     .buttonStyle(.plain).font(.gardenBody)
             case .paws:
@@ -33,7 +33,7 @@ struct WorkspaceView: View {
                 ScrollView {
                     Journal(filter: $filter, edit: { navigation.panel = .edit($0) },
                             focus: { navigation.destination = .home })
-                        .padding(.horizontal, GardenSpace.page).padding(.vertical, GardenSpace.group)
+                        .padding(.horizontal, GardenSurface.studio.pageInset).padding(.vertical, GardenSpace.group)
                         .frame(maxWidth: 800).frame(maxWidth: .infinity)
                 }.scrollPosition(id: $historyPosition)
             case .home:
@@ -114,7 +114,7 @@ struct WorkspaceView: View {
             LanguagePicker()
             more
         }
-        .padding(.horizontal, GardenSpace.page).padding(.vertical, GardenSpace.section)
+        .padding(.horizontal, GardenSurface.studio.pageInset).padding(.vertical, GardenSpace.section)
     }
 
     private func status(_ state: SaveStatus) -> some View {
@@ -186,7 +186,7 @@ struct WorkspaceView: View {
             Button(tr("同步与资料库", "Sync and library")) { navigation.panel = .sync }
         } label: {
             Image(systemName: "ellipsis.circle").font(.system(size: 16))
-                .frame(width: 26, height: 26).contentShape(Rectangle())
+                .frame(width: GardenSurface.studio.tapHeight, height: GardenSurface.studio.tapHeight).contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel(tr("更多", "More")).help(tr("更多", "More"))
@@ -284,7 +284,7 @@ struct WorkspaceView: View {
             }
         }
         .font(.gardenDetail).foregroundStyle(Color.muted)
-        .frame(height: 28).padding(.horizontal, GardenSpace.page).padding(.bottom, GardenSpace.section)
+        .frame(height: 28).padding(.horizontal, GardenSurface.studio.pageInset).padding(.bottom, GardenSpace.section)
     }
 }
 

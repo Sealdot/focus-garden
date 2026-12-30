@@ -248,7 +248,8 @@ struct WaitingCard: View {
     private var recentButton: some View {
         Button { page = .recent } label: {
             Label(tr("近期推荐", "Recent"), systemImage: "clock.arrow.circlepath")
-                .font(.gardenDetail).frame(minHeight: 30).contentShape(Rectangle())
+                .labelStyle(PawRowLabelStyle()).font(.gardenDetail)
+                .frame(minHeight: PawLayout.rowHeight).contentShape(Rectangle())
         }.foregroundStyle(accent).accessibilityIdentifier("waiting.recent")
     }
 
@@ -455,22 +456,22 @@ struct WaitingCard: View {
 
     private func option(_ title: String, _ symbol: String, _ id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: GardenSpace.group) {
-                Image(systemName: symbol).frame(width: 20).foregroundStyle(accent)
+            HStack(spacing: GardenSpace.related) {
+                PawRowIcon(symbol: symbol).foregroundStyle(accent)
                 Text(title)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.gardenMeta).foregroundStyle(secondary)
-            }.frame(minHeight: 30).contentShape(Rectangle())
+            }.frame(minHeight: PawLayout.rowHeight).contentShape(Rectangle())
         }.accessibilityIdentifier(id)
     }
 
     private func menuLabel(_ title: String, _ symbol: String) -> some View {
-        HStack(spacing: GardenSpace.group) {
-            Image(systemName: symbol).frame(width: 20)
+        HStack(spacing: GardenSpace.related) {
+            PawRowIcon(symbol: symbol)
             Text(title)
             Spacer(minLength: 0)
             Image(systemName: "chevron.down").font(.gardenMeta)
-        }.frame(minHeight: 30).contentShape(Rectangle())
+        }.frame(minHeight: PawLayout.rowHeight).contentShape(Rectangle())
     }
 
     @ViewBuilder private var options: some View {

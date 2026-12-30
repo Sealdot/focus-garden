@@ -143,7 +143,7 @@ struct VolumePanel: View {
     @ViewBuilder private var controls: some View {
         VStack(alignment: .leading, spacing: GardenSpace.label) {
             HStack(spacing: GardenSpace.related) {
-                Image(systemName: icon).foregroundStyle(tint)
+                PawRowIcon(symbol: icon).foregroundStyle(tint)
                 Text(care.headline).font(.gardenSection).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if settings.enabled {
@@ -189,7 +189,7 @@ struct VolumePanel: View {
                 }.labelsHidden().pickerStyle(.segmented).accessibilityIdentifier("volume.mode")
             }
             detail(settings.mode == .smart
-                   ? tr("手动调高后保留到下次检查。切换应用或设备、唤醒或更改规则时会重新检查。", "Manual increases last until the next check on app, output or rule changes, or wake.")
+                   ? tr("手动调高后暂时保留。切换应用或设备、唤醒 Mac 或修改规则时重新检查。", "Manual increases last until the next check on app, output or rule changes, or wake.")
                    : tr("手动调高超过上限时，也会自动调低。", "Lowers volume above the limit even after a manual change."))
         }
         VStack(alignment: .leading, spacing: GardenSpace.related) {
@@ -253,13 +253,13 @@ struct VolumePanel: View {
 
     private func link(_ target: PawPage, _ symbol: String, count: Int) -> some View {
         Button { go(target) } label: {
-            HStack {
-                Image(systemName: symbol).frame(width: 20).foregroundStyle(tint)
+            HStack(spacing: GardenSpace.related) {
+                PawRowIcon(symbol: symbol).foregroundStyle(tint)
                 Text(target.title)
                 Spacer()
                 if count > 0 { Text("\(count)").monospacedDigit().foregroundStyle(muted) }
-                Image(systemName: "chevron.right").foregroundStyle(muted)
-            }.frame(minHeight: GardenSurface.menu.tapHeight).contentShape(Rectangle())
+                Image(systemName: "chevron.right").font(.gardenMeta).foregroundStyle(muted)
+            }.frame(minHeight: PawLayout.rowHeight).contentShape(Rectangle())
         }.accessibilityIdentifier("menu." + target.rawValue)
     }
 
@@ -292,7 +292,7 @@ struct VolumePanel: View {
         }
         if let output = care.report?.output, output.deviceID != 0 {
             HStack {
-                Image(systemName: icon).foregroundStyle(tint)
+                PawRowIcon(symbol: icon).foregroundStyle(tint)
                 VStack(alignment: .leading, spacing: GardenSpace.label) {
                     Text(verbatim: output.deviceName).lineLimit(1).truncationMode(.middle)
                     detail(output.category.title)

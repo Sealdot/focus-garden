@@ -50,7 +50,8 @@ struct PawCalendar: View {
                 Divider()
                 weekly
             }
-            .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
+            .padding(.horizontal, GardenSurface.studio.pageInset)
+            .padding(.top, GardenSpace.related).padding(.bottom, GardenSpace.page)
             .frame(maxWidth: 800).frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
