@@ -333,6 +333,10 @@ private final class FixtureOutput: MonitoredOutput {
         observe()
         try render(.volume, "headset-default")
         try render(.volume, "headset-default-dark", dark: true)
+        language.choice = .english
+        try render(.volume, "headset-default-en")
+        try render(.volume, "headset-default-en-dark", dark: true)
+        language.choice = .zhHans
         device.name = "AirPods Pro"
         device.level = 0.46
         care.change {

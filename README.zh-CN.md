@@ -8,9 +8,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Sealdot/focus-garden/releases/download/v3.17.0/FocusGarden-3.17.0-Mac.zip"><strong>下载 Mac 版</strong></a> ·
+  <a href="https://github.com/Sealdot/focus-garden/releases/download/v3.17.1/FocusGarden-3.17.1-Mac.zip"><strong>下载 Mac 版</strong></a> ·
   <a href="https://github.com/Sealdot/focus-garden/releases/download/windows-v1.14.0/FocusGarden-Windows-1.14.0-win-x64.zip"><strong>Windows 11 体验版</strong></a> ·
-  <a href="#下载安装">安装说明</a> · <a href="docs/releases/v3.17.0.zh-CN.md">本次更新</a>
+  <a href="#下载安装">安装说明</a> · <a href="docs/releases/v3.17.1.zh-CN.md">本次更新</a>
 </p>
 
 <p align="center">
@@ -56,7 +56,7 @@
 
 ### Mac 版
 
-[下载 3.17.0（38）](https://github.com/Sealdot/focus-garden/releases/download/v3.17.0/FocusGarden-3.17.0-Mac.zip) · macOS 14 及以上 · Apple 芯片和 Intel 通用 · [校验值](https://github.com/Sealdot/focus-garden/releases/download/v3.17.0/SHA256SUMS.txt)
+[下载 3.17.1（40）](https://github.com/Sealdot/focus-garden/releases/download/v3.17.1/FocusGarden-3.17.1-Mac.zip) · macOS 14 及以上 · Apple 芯片和 Intel 通用 · [校验值](https://github.com/Sealdot/focus-garden/releases/download/v3.17.1/SHA256SUMS.txt)
 
 升级前先备份资料并退出旧版。解压后把 **FocusGarden.app** 拖到「应用程序」，打开后在菜单栏找爪印。程序坞里没有常驻图标。点工作室右上角的地球图标，可以切换简体中文和英文。
 

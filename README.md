@@ -8,9 +8,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Sealdot/focus-garden/releases/download/v3.17.0/FocusGarden-3.17.0-Mac.zip"><strong>Download for Mac</strong></a> ·
+  <a href="https://github.com/Sealdot/focus-garden/releases/download/v3.17.1/FocusGarden-3.17.1-Mac.zip"><strong>Download for Mac</strong></a> ·
   <a href="https://github.com/Sealdot/focus-garden/releases/download/windows-v1.14.0/FocusGarden-Windows-1.14.0-win-x64.zip"><strong>Windows 11 preview</strong></a> ·
-  <a href="#installation">Installation</a> · <a href="docs/releases/v3.17.0.md">What’s new</a>
+  <a href="#installation">Installation</a> · <a href="docs/releases/v3.17.1.md">What’s new</a>
 </p>
 
 <p align="center">
@@ -56,7 +56,7 @@ Finish a session and the to-do stays open. Click its title to revisit the origin
 
 ### Install on Mac
 
-[Mac 3.17.0 (38)](https://github.com/Sealdot/focus-garden/releases/download/v3.17.0/FocusGarden-3.17.0-Mac.zip) · macOS 14 or later · Apple silicon and Intel · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.17.0/SHA256SUMS.txt)
+[Mac 3.17.1 (40)](https://github.com/Sealdot/focus-garden/releases/download/v3.17.1/FocusGarden-3.17.1-Mac.zip) · macOS 14 or later · Apple silicon and Intel · [SHA-256](https://github.com/Sealdot/focus-garden/releases/download/v3.17.1/SHA256SUMS.txt)
 
 Back up your library and quit the old version. Unzip the download, move **FocusGarden.app** to **Applications**, then launch it. Look for the paw in the menu bar. There’s no Dock icon. Use the globe in Studio to switch between English and Simplified Chinese.
 

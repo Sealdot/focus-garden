@@ -65,7 +65,7 @@ for suffix in ["", "-dark", "-en", "-en-dark"] {
     }
     try Card(menu, "page-more" + suffix).checkRow(center: 76)
 }
-for suffix in ["", "-dark"] {
+for suffix in ["", "-dark", "-en", "-en-dark"] {
     let card = try Card(volume, "headset-default" + suffix)
     card.checkHeader()
     card.checkRow(center: 74)
@@ -74,4 +74,4 @@ for suffix in ["", "-dark"] {
     let body = card.ink(10..<80, 91..<109).left
     precondition(abs(body - 16) <= 1, "\(card.name): body \(body)")
 }
-print("PASS 56 menu headers, More rows and headset alignment in light and dark")
+print("PASS 56 menu headers, More rows and headset alignment in English and Chinese, light and dark")

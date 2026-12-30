@@ -32,7 +32,7 @@ import Network
         func render(_ state: String, dressing: Bool = false, dark: Bool = false, page: PawPage = .home) throws {
             let menu = MenuContent(dressing: dressing, page: page)
             let content = menu.environmentObject(studio)
-                .environment(\.locale, Locale(identifier: "zh_CN"))
+                .environment(\.locale, Locale(identifier: AppLanguage.shared.choice.usesEnglish ? "en_US" : "zh_CN"))
                 .environment(\.colorScheme, dark ? .dark : .light)
                 .frame(width: 348)
                 .fixedSize(horizontal: false, vertical: true)
@@ -49,7 +49,7 @@ import Network
             // Sparse task substeps size to their content. Bound the home and wait
             // surfaces separately so a duplicate toolbar cannot fill them again.
             let compact = ["idle", "task-wait", "task-choose", "task-ask"]
-            let base = state.replacingOccurrences(of: "-dark", with: "")
+            let base = state.replacingOccurrences(of: "-dark", with: "").replacingOccurrences(of: "-en", with: "")
             let range: ClosedRange<CGFloat>
             if state.hasPrefix("page-") { range = 100...560 }
             else { range = compact.contains(base) ? 155...350 : 200...700 }

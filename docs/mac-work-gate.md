@@ -1,6 +1,6 @@
 # 时景 Mac 3.17 · 照看电脑与协调重任务
 
-[English](workgate-en.md) · [下载 3.17.0 协调工具包](https://github.com/Sealdot/focus-garden/releases/download/v3.17.0/FocusGarden-3.17.0-WorkGate.zip)
+[English](workgate-en.md) · [下载 3.17.1 协调工具包](https://github.com/Sealdot/focus-garden/releases/download/v3.17.1/FocusGarden-3.17.1-WorkGate.zip)
 
 栗子可以提醒你电脑忙了，帮已接入的编译和模拟器启动错开时间。你可以只开提醒。定时专注、AI 任务报信和音量保护仍分别设置。
 
@@ -36,6 +36,8 @@
 
 
 ## 怎样判断是否放行
+
+放行重任务后，爪印首页会收起这条请求。你仍可在「照看电脑 → 安排重任务」查看进度和缺失的回执。
 
 完整卡片从时景 Mac 3.15.1（35）开始提供。建议使用与应用同版的 garden_run.py。更新前已排队的请求沿用原回执，不要为了刷新卡片重复提交。
 以「星河 3.2.5 · 编译 Mac 发布版」为例，发布版通常会优化代码，编译时可能占用较多处理器和内存。「等内存换出减少」表示系统正在把内存内容写到磁盘。排队中的任务还没开始，无法据此判断是谁造成了内存压力。
