@@ -309,7 +309,7 @@ struct MenuContent: View {
     @ObservedObject private var waiting: WaitingGuide
     @ObservedObject private var startup = MacStartup.shared
     @ObservedObject private var care = ComputerCare.shared
-    @ObservedObject private var queue = CareCoordination.shared
+    @ObservedObject private var queue: CareCoordination
     @ObservedObject private var volume = VolumeCare.shared
     @State private var breakOptions = false
     @State private var path = PawPath()
@@ -322,9 +322,11 @@ struct MenuContent: View {
     @State private var confirmingReset = false
     @State private var dressing: Bool
 
-    init(dressing: Bool = false, page: PawPage = .home, inbox: LiveInbox? = nil, waiting: WaitingGuide? = nil) {
+    init(dressing: Bool = false, page: PawPage = .home, inbox: LiveInbox? = nil, waiting: WaitingGuide? = nil,
+         queue: CareCoordination? = nil) {
         self.inbox = inbox ?? .shared
         self.waiting = waiting ?? .shared
+        self.queue = queue ?? .shared
         _path = State(initialValue: PawPath(page))
         _dressing = State(initialValue: dressing)
     }
@@ -527,17 +529,17 @@ struct MenuContent: View {
         if hasMessage {
             TaskSummary(desk: desk, inbox: inbox)
         }
-        if care.hasNotice || queue.hasLiveJobs || queue.lost {
+        if let notice = care.hasNotice ? care.headline : queue.decisionPrompt {
             Button { path.show(care.hasNotice ? .care : .queue) } label: {
                 HStack(spacing: GardenSpace.related) {
                     Image(systemName: care.hasNotice ? "desktopcomputer" : "list.bullet.rectangle")
-                    Text(care.hasNotice ? care.headline : queue.headline).font(.gardenLink).lineLimit(2)
+                    Text(notice).font(.gardenLink).lineLimit(2)
                     Spacer()
                     Image(systemName: "chevron.right").font(.gardenMeta)
                 }.padding(.horizontal, GardenSpace.group)
                     .frame(minHeight: GardenSurface.menu.controlHeight)
-                    .foregroundStyle(care.hasNotice || queue.lost ? warning : tint)
-                    .background(care.hasNotice || queue.lost ? warning.opacity(0.11) : GardenPalette(scheme).secondary,
+                    .foregroundStyle(care.hasNotice ? warning : tint)
+                    .background(care.hasNotice ? warning.opacity(0.11) : GardenPalette(scheme).secondary,
                                 in: RoundedRectangle(cornerRadius: GardenRadius.control))
                     .contentShape(Rectangle())
             }.accessibilityIdentifier("menu.careNotice")
@@ -719,7 +721,7 @@ struct MenuContent: View {
         case .care:
             CarePanel(care: care)
             if care.enabled && care.question.preview == nil && care.question.answer.isEmpty {
-                entry(.queue, "list.bullet.rectangle", queue.hasLiveJobs || queue.lost ? queue.headline : nil)
+                entry(.queue, "list.bullet.rectangle", queue.liveSummary)
             }
         case .queue:
             CoordinationPanel(queue: queue, care: care)

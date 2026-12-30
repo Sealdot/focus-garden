@@ -157,5 +157,43 @@ import Foundation
         queue.setEnabled(false)
         precondition(queue.stopReceipt?.sent == false)
         print("PASS alert pause, independent history and expiry, pending-only handback, running jobs, revoked grants and missing receipt")
+
+        mailbox.available = true
+        mailbox.jobs = [release, running]
+        queue.setEnabled(true)
+        precondition(queue.decisionPrompt?.contains(release.taskTitle) == true)
+        mailbox.available = false
+        queue.refresh()
+        precondition(queue.decisionPrompt == nil && queue.liveSummary == nil && queue.missingReceipts.isEmpty)
+        mailbox.available = true
+        mailbox.jobs = [running]
+        queue.refresh()
+        precondition(queue.decisionPrompt == nil && queue.liveSummary == running.status)
+        precondition(queue.missingReceipts == [release])
+        mailbox.jobs = [sim]
+        queue.refresh()
+        precondition(queue.missingReceipts == [running, release])
+        precondition(queue.decisionPrompt?.contains(sim.taskTitle) == true)
+        queue.approve(sim, forDay: true)
+        queue.reserve()
+        let beforeDismissal = mailbox.policies.count
+        queue.acknowledgeMissingReceipt(release.id)
+        precondition(queue.missingReceipts == [running] && mailbox.policies.count == beforeDismissal)
+        precondition(queue.jobs == [sim] && queue.activeGrants == 1 && queue.plan.reservedUntil != nil)
+        queue.refresh()
+        precondition(queue.missingReceipts == [running] && queue.decisionPrompt == nil)
+        var done = running
+        done.stage = .done
+        mailbox.jobs = [sim, done]
+        queue.refresh()
+        precondition(queue.missingReceipts.isEmpty)
+        mailbox.jobs = []
+        queue.refresh()
+        precondition(queue.missingReceipts == [sim] && queue.liveSummary == nil && queue.decisionPrompt == nil)
+        queue.acknowledgeMissingReceipt(sim.id)
+        queue.refresh()
+        precondition(queue.missingReceipts.isEmpty)
+        queue.setEnabled(false)
+        print("PASS actionable prompts, reconnect, per-job dismissal, unchanged permissions, late results and empty refresh")
     }
 }

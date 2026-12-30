@@ -11,12 +11,13 @@ import SwiftUI
     }
 
     @MainActor final class QueueFixture: TaskStatusReading {
+        var visible = true
         var request = GateJob(id: UUID(), tool: .codex, action: .build, project: "星河 3.2.5",
-                              folder: String(repeating: "a", count: 64), created: 10, updated: 12,
+                              folder: String(repeating: "a", count: 64), created: 1_798_610_400, updated: 1_798_610_402,
                               stage: .waiting, reason: .memory,
                               detail: .init(work: .compile, configuration: .release, platform: .mac))
         func read(_ request: StatusRequest, reply: @escaping (StatusResult) -> Void) {
-            if case .gate = request { reply(.jobs([self.request])) } else { reply(.unsupported) }
+            if case .gate = request { reply(.jobs(visible ? [self.request] : [])) } else { reply(.unsupported) }
         }
         func close() {}
     }
@@ -114,12 +115,31 @@ import SwiftUI
         client.request.stage = .running
         queue.refresh()
         try shot(panel, "care-queue-running")
+        let home = mounted(MenuContent(queue: queue).frame(width: 348).fixedSize(horizontal: false, vertical: true),
+                           studio: studio, width: 348)
+        guard (try? button("menu.careNotice", in: home)) == nil else { throw Failure("Running job requested action") }
+        client.visible = false
+        queue.refresh()
+        try shot(home, "care-queue-missing-home")
+        guard (try? button("menu.careNotice", in: home)) == nil else { throw Failure("Missing receipt on home") }
+        try shot(panel, "care-queue-missing")
+        guard let frame = try button("queue.dismissReceipt", in: panel).accessibilityFrame?(),
+              frame.height >= GardenSurface.menu.tapHeight else { throw Failure("Small dismissal target") }
+        try press("queue.dismissReceipt", in: panel)
+        queue.refresh()
+        try shot(panel, "care-queue-dismissed")
+        guard queue.missingReceipts.isEmpty, (try? button("queue.dismissReceipt", in: panel)) == nil
+        else { throw Failure("Receipt returned after dismissal") }
+        client.visible = true
         client.request = GateJob(id: UUID(), tool: .devin, action: .simulator, project: "星河 2.0",
                                  folder: String(repeating: "b", count: 64), created: 20, updated: 21,
                                  stage: .waiting, reason: .lock)
         queue.invalidate()
         queue.refresh()
         try shot(panel, "care-queue-simulator")
+        try press("menu.careNotice", in: home)
+        _ = try button("queue.once", in: home)
+        home.close()
         client.request = GateJob(id: UUID(), tool: .antigravity, action: .build, project: "星河笔记多窗口工作区体验版 3.2.5",
                                  folder: String(repeating: "c", count: 64), created: 30, updated: 31,
                                  stage: .waiting, reason: .cpu,
@@ -132,6 +152,11 @@ import SwiftUI
         queue.refresh()
         let english = mounted(page(), studio: studio, width: 348)
         try shot(english, "care-queue-english")
+        client.visible = false
+        queue.refresh()
+        try shot(english, "care-queue-missing-en")
+        try press("queue.dismissReceipt", in: english)
+        client.visible = true
         english.close()
         AppLanguage.shared.choice = .zhHans
         client.request = GateJob(id: UUID(), tool: .codex, action: .build, project: "源码",

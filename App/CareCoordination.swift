@@ -186,11 +186,12 @@ struct GatePlan {
     private var generation = UUID()
     private var askID: UUID?
     private var lastStarted: UUID?
-    @Published private(set) var lost = false
+    @Published private(set) var missingReceipts = [GateJob]()
     private let defaults: UserDefaults
     private let key = "garden.care.queue"
     var needsDecision: GateJob? {
-        jobs.first { $0.pending && !plan.returned.contains($0.id) && !plan.allowed($0, now: Date()) }
+        guard !unavailable else { return nil }
+        return jobs.first { $0.pending && !plan.returned.contains($0.id) && !plan.allowed($0, now: Date()) }
     }
 
     init(client: TaskStatusReading? = nil, defaults: UserDefaults = LibraryProfile.defaults) {
@@ -243,7 +244,21 @@ struct GatePlan {
         plan = GatePlan()
         jobs = []
         unavailable = false
-        lost = false
+        missingReceipts = []
+    }
+
+    func acknowledgeMissingReceipt(_ id: UUID) {
+        missingReceipts.removeAll { $0.id == id }
+    }
+
+    // Only a transition out of a live state creates a notice. Empty polls
+    // cannot recreate a dismissed item, and a late receipt resolves it.
+    private func reconcileReceipts(_ rows: [GateJob]) {
+        let visible = Set(rows.map(\.id))
+        let missing = jobs.filter { ($0.pending || $0.stage == .running) && !visible.contains($0.id) }
+        let unresolved = missingReceipts.filter { !visible.contains($0.id) }
+        let recent = Array((missing + unresolved).prefix(12))
+        if recent != missingReceipts { missingReceipts = recent }
     }
 
     func approve(_ job: GateJob, forDay: Bool) {
@@ -276,15 +291,17 @@ struct GatePlan {
         return nil
     }
 
-    var headline: String {
-        if unavailable || lost { return tr("没收到回执，请查看原工具", "No receipt · check the original tool") }
-        if let job = needsDecision { return tr("等你决定 · ", "Your decision · ") + job.displayProject + " · " + job.taskTitle }
-        if let job = jobs.first {
-            guard job.pending else { return job.status }
-            if plan.returned.contains(job.id) { return tr("交还中，等原工具确认", "Returning · awaiting confirmation") }
-            return tr("已放行 · ", "Approved · ") + (restriction ?? job.status)
-        }
-        return tr("暂无接入的任务", "No connected jobs")
+    var decisionPrompt: String? {
+        guard let job = needsDecision else { return nil }
+        return tr("等你决定 · ", "Your decision · ") + job.displayProject + " · " + job.taskTitle
+    }
+
+    var liveSummary: String? {
+        if let decisionPrompt { return decisionPrompt }
+        guard !unavailable, let job = jobs.first(where: { $0.pending || $0.stage == .running }) else { return nil }
+        guard job.pending else { return job.status }
+        if plan.returned.contains(job.id) { return tr("交还中，等原工具确认", "Returning · awaiting confirmation") }
+        return tr("已放行 · ", "Approved · ") + (restriction ?? job.status)
     }
 
     func refresh() {
@@ -299,11 +316,7 @@ struct GatePlan {
             self.pending = false
             if case let .jobs(rows) = result {
                 self.unavailable = false
-                let remaining = Set(rows.map(\.id))
-                if self.jobs.contains(where: { ($0.pending || $0.stage == .running) && !remaining.contains($0.id) }) {
-                    self.lost = true
-                }
-                if self.lost && self.jobs.isEmpty && !rows.isEmpty { self.lost = false }
+                self.reconcileReceipts(rows)
                 if let started = rows.first(where: { job in
                     job.stage == .running && self.jobs.contains { $0.id == job.id && $0.pending }
                 }) { self.lastStarted = started.id }
@@ -355,7 +368,7 @@ struct CareStopReview: View {
                      ? tr("停止检查和提醒。保留最近 24 小时的提醒记录，退出时景时清空。", "Checks and alerts stop. The last 24 hours of alert history stay until you quit.")
                      : tr("电脑检查、提醒设置和历史记录保持不变。", "Checks, alert settings and alert history stay unchanged."))
                 if queue.enabled {
-                    if queue.lost || queue.unavailable {
+                    if queue.unavailable {
                         Text(tr("回执不全，以下为上次状态。请到原工具核实。", "Some receipts are missing. Check the original tool for current status."))
                             .foregroundStyle(colors.warning)
                     }
@@ -433,22 +446,26 @@ struct CoordinationPanel: View {
     private var controls: some View {
         VStack(alignment: .leading, spacing: GardenSpace.related) {
             if queue.enabled {
-                if queue.lost || queue.unavailable {
-                    Text(queue.headline).font(.gardenLink).foregroundStyle(colors.warning)
-                } else if queue.jobs.isEmpty {
-                    Text(queue.headline).font(.gardenSection)
+                if queue.unavailable {
+                    Text(tr("正在重试连接，任务状态可能有延迟。", "Reconnecting. Job status may be out of date."))
+                        .font(.gardenDetail).foregroundStyle(colors.muted)
+                } else if queue.jobs.isEmpty && queue.missingReceipts.isEmpty {
+                    Text(tr("暂无接入的任务", "No connected jobs")).font(.gardenSection)
                 }
-                if !queue.jobs.isEmpty {
+                if !queue.jobs.isEmpty || !queue.missingReceipts.isEmpty {
                     PawList(limit: 326) {
                         // Keep the mailbox order so approving a job doesn't move another button under the pointer.
                         ForEach(queue.jobs) { job in
                             JobDecisionCard(queue: queue, job: job)
                                 .id(job.id.uuidString + job.scope)
                         }
+                        ForEach(queue.missingReceipts) { job in
+                            missingReceipt(job)
+                        }
                     }
                 }
                 if !queue.plan.today.isEmpty { dailyGrants }
-                if queue.jobs.isEmpty {
+                if queue.jobs.isEmpty && queue.missingReceipts.isEmpty && !queue.unavailable {
                     Text(tr("接入的编译和模拟器启动会在这里等你放行。正在运行的任务不受影响。",
                             "Connected builds and simulator launches wait here for approval. Running work continues."))
                         .font(.gardenDetail).foregroundStyle(colors.muted)
@@ -484,6 +501,27 @@ struct CoordinationPanel: View {
                     .font(.gardenDetail).foregroundStyle(colors.muted)
             }
         }.foregroundStyle(colors.ink)
+    }
+
+    private func missingReceipt(_ job: GateJob) -> some View {
+        let submitted = Date(timeIntervalSince1970: job.created)
+            .formatted(.dateTime.month().day().hour().minute().locale(AppLanguage.shared.locale))
+        let tool = job.tool.rawValue
+        let message = job.pending
+            ? tr("未确认是否启动，请在 \(tool) 核对。", "Start unconfirmed. Check \(tool).")
+            : tr("未收到结果，请在 \(tool) 查看。", "No result received. Check \(tool).")
+        return VStack(alignment: .leading, spacing: GardenSpace.label) {
+            Text(verbatim: job.displayProject + " · " + job.taskTitle).font(.gardenLink)
+            Text(tr("提交于 ", "Submitted ") + submitted)
+                .font(.gardenDetail).foregroundStyle(colors.muted)
+            HStack(spacing: GardenSpace.related) {
+                Text(message).font(.gardenDetail).foregroundStyle(colors.muted)
+                Spacer(minLength: 0)
+                Button(tr("知道了", "Dismiss")) { queue.acknowledgeMissingReceipt(job.id) }
+                    .buttonStyle(ActionStyle(secondary: true, compact: true)).fixedSize()
+                    .accessibilityIdentifier("queue.dismissReceipt")
+            }
+        }.fixedSize(horizontal: false, vertical: true)
     }
 
     private var dailyGrants: some View {
