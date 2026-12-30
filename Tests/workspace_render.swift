@@ -186,6 +186,10 @@ import SwiftUI
         var visited = Set<ObjectIdentifier>()
         func find(_ node: AnyObject) -> AnyObject? {
             guard visited.insert(ObjectIdentifier(node)).inserted else { return nil }
+            // AppKit can expose a borderless Menu under its SF Symbol name.
+            if id == "focus.more", node.accessibilityIdentifier?() == "ellipsis.circle",
+               node.accessibilityRole?() == .menuButton,
+               node.accessibilityTitle?() == tr("更多", "More") { return node }
             if node.accessibilityIdentifier?() == id { return node }
             for child in node.accessibilityChildren?() ?? [] {
                 if let hit = find(child as AnyObject) { return hit }
@@ -246,6 +250,7 @@ import SwiftUI
         private let requested = Date()
         private let owner = UUID()
         var completed: Date?
+        var hasSignal = true
         var codexState: CodexTurn.State = .running
         var daily = 92
         var weekly = 61
@@ -260,7 +265,7 @@ import SwiftUI
                               changed: completed ?? requested, state: codex ? codexState : .done)
                 }))
             case .decisions(let source):
-                reply(.signals([.init(source: source, session: "test-b40318", turn: "sample", requested: requested)]))
+                reply(.signals(hasSignal ? [.init(source: source, session: "test-b40318", turn: "sample", requested: requested)] : []))
             case .configureDecisions(_, let enabled): reply(.configured(enabled))
             case .devinAllowance:
                 let time = requested.addingTimeInterval(1200)
@@ -279,6 +284,9 @@ import SwiftUI
         let inbox = LiveInbox(defaults: defaults, report: { _ in }, makeClient: { client })
         let status = NSButton()
         let binding = bindPawStatus(status, studio: studio, inbox: inbox)
+        var anchor = NSRect.zero
+        let observation = observePawAnchor(status) { anchor = $0 }
+        defer { observation.cancel() }
         let originalTitle = status.title
         let popover = NSPopover()
         let previous = MenuPresentation.shared.popover
@@ -338,9 +346,14 @@ import SwiftUI
         }
         closeMenu()
         guard inbox.badge == 1, inbox.top?.kind == .exhausted else { throw Failure("Only mark the visible hint") }
+        status.setFrameSize(NSSize(width: 146, height: 24))
+        guard anchor.midX == 73 else { throw Failure("Unread anchor") }
         let exhausted = bubble(inbox.top!)
         try press("bubble.open", in: exhausted)
         exhausted.close()
+        status.setFrameSize(NSSize(width: 54, height: 24))
+        guard anchor == status.bounds && anchor.midX == 27 else { throw Failure("Stale anchor after reading") }
+        print("PASS unread-to-read paw anchor followed status button bounds")
         try shot(home, "quota-open-zh")
         guard inbox.visible, inbox.badge == 0, status.title == originalTitle, inbox.feed.reading != nil,
               (try? button("alerts.dismiss." + inbox.feed.reading!.id, in: home)) == nil else {
@@ -491,6 +504,100 @@ import SwiftUI
         return nil
     }
 
+    static func reviewWorkspaceTodos(_ dir: URL, shot: (Host, String) throws -> Void) throws {
+        var clock = ClockSample(wall: Date().timeIntervalSince1970 - 2400, uptime: 60, boot: "workspace-todos")
+        let studio = Studio(directory: dir.appendingPathComponent("studio-todos"), clock: { clock })
+        studio.networkUp = false
+        studio.data.endpoint = ""
+        let nav = WorkspaceNavigation()
+        let host = mounted(WorkspaceView(navigation: nav), studio: studio, width: 540, height: 470)
+        defer { host.close(); AppLanguage.shared.choice = .zhHans }
+        func hit(_ id: String) throws { try press(id, in: host) }
+        func visible(_ ids: [String]) throws {
+            for id in ids {
+                let target = try button(id, in: host)
+                guard let frame = target.accessibilityFrame?(), host.frame.insetBy(dx: -1, dy: -1).contains(frame),
+                      !host.isVisible, !host.isKeyWindow else { throw Failure("Clipped or visible host: " + id) }
+            }
+        }
+        guard nav.destination == .home, studio.projects.isEmpty else { throw Failure("Non-empty new library") }
+        try visible(["focus.home", "focus.todos", "focus.history", "focus.paws", "focus.more"])
+        try hit("focus.chooseTodo")
+        try shot(host, "studio-todos-empty")
+        guard nav.destination == .todos, studio.projects.isEmpty else { throw Failure("Navigation changed data") }
+        try hit("todo.options")
+        try hit("todo.new")
+        // The native text fields can lose their SwiftUI identifiers. Find the
+        // next-step editor by its prompt and verify an actual draft survives.
+        func stepEditor(_ view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable,
+               field.accessibilityPlaceholderValue() == tr("下一步（选填）", "Next step (optional)") { return field }
+            for child in view.subviews {
+                if let field = stepEditor(child) { return field }
+            }
+            return nil
+        }
+        guard let step = stepEditor(host.contentView!) else { throw Failure("Missing next-step field") }
+        step.stringValue = "补上示例"
+        NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: step)
+        tick(host.contentView!)
+        try hit("focus.history")
+        try hit("focus.todos")
+        guard stepEditor(host.contentView!)?.stringValue == "补上示例" else { throw Failure("Lost next-step draft") }
+        try hit("todo.back")
+        guard let first = studio.addTodo("准备下周的分享", nextStep: "调整开场"),
+              let other = studio.addTodo("准备下周的分享", nextStep: "核对演示数据") else { throw Failure("Seed") }
+        tick(host.contentView!)
+        try hit("todo.pick." + first.id)
+        guard nav.destination == .home, nav.selectedTodoID == first.id, studio.active == nil else {
+            throw Failure("Selecting started a timer")
+        }
+        try visible(["focus.clearTodo", "focus.start", "focus.includeTitle"])
+        try shot(host, "studio-todos-selected")
+        try hit("focus.start")
+        guard let active = studio.active, active.task.isEmpty, studio.todo(forSession: active.id)?.id == first.id,
+              studio.todoSessions(other).isEmpty else { throw Failure("Wrong title, link or duplicate handling") }
+        try hit("focus.todos")
+        try visible(["todo.timer"])
+        guard (try? button("todo.pick." + other.id, in: host)) == nil else { throw Failure("Offered another timer") }
+        clock.wall += 615
+        clock.uptime += 615
+        guard studio.finish(active.id), let saved = studio.records.first,
+              studio.recordLabel(saved) == first.title, saved.task.isEmpty, studio.todoSeconds(first) == 615 else {
+            throw Failure("Incorrect saved time or a local title leaked into the journal")
+        }
+        tick(host.contentView!)
+        try hit("todo.detail." + first.id)
+        try shot(host, "studio-todos-detail")
+        try hit("todo.back")
+        try hit("todo.check." + first.id)
+        try hit("todo.undo")
+        guard studio.openTodos.contains(where: { $0.id == first.id }) else { throw Failure("Undo") }
+        try hit("focus.history")
+        try shot(host, "studio-local-history")
+        try hit("focus.paws")
+        try hit("focus.todos")
+        try hit("todo.pick." + first.id)
+        guard studio.completeTodo(first.id, done: true) else { throw Failure("External edit") }
+        tick(host.contentView!)
+        guard (try button("focus.start", in: host)).isAccessibilityEnabled?() == false else {
+            throw Failure("Stale selection allowed an unlinked session")
+        }
+        try hit("focus.clearTodo")
+        guard studio.completeTodo(first.id, done: false), studio.addTodo("写周报", nextStep: "核对渠道差异") != nil else {
+            throw Failure("Could not reopen")
+        }
+        try hit("focus.todos")
+        host.setContentSize(NSSize(width: 640, height: 540))
+        try shot(host, "studio-todos-zh")
+        AppLanguage.shared.choice = .english
+        host.setContentSize(NSSize(width: 540, height: 470))
+        try shot(host, "studio-todos-en")
+        try visible(["focus.home", "focus.todos", "focus.history", "focus.paws", "focus.more", "todo.options"])
+        guard studio.active == nil, studio.records.count == 1 else { throw Failure("Browsing changed sessions") }
+        print("PASS Studio four tabs, draft return, explicit start, private link, duplicate names, undo and stale selection")
+    }
+
     /// Navigate both lazy lists through the real scroll view, including the rows
     /// that were outside the viewport when the popover first appeared.
     static func reviewLongLists(_ dir: URL) throws {
@@ -601,6 +708,12 @@ import SwiftUI
         let homeHeight = panel.contentView!.fittingSize.height
         try check((try? button("menu.resumeTodo", in: panel)) == nil, "No continuation without progress")
         try hit("menu.todos")
+        try shot(panel, "todo-empty-zh")
+        _ = try button("todo.studio", in: panel)
+        try check((try? button("todo.import", in: panel)) == nil && (try? button("todo.new", in: panel)) == nil,
+                  "Advanced actions belong inside More")
+        try check(panel.contentView!.fittingSize.height >= PawLayout.minimumHeight, "Consistent compact height")
+        try check((try button("todo.quickAdd", in: panel)).isAccessibilityEnabled?() == false, "Empty quick add")
         try hit("todo.back")
         _ = try button("menu.start", in: panel)
         try check(studio.quickStart(seconds: 1500, task: "写周报"), "Start ordinary focus")
@@ -643,9 +756,11 @@ import SwiftUI
         try check(studio.active == nil && studio.todos.count == 3 && studio.todos.first?.title == "寄出样书",
                   "Command-Return saves the restored draft exactly once")
         try hit("menu.todos")
+        try hit("todo.options")
         try hit("todo.new")
         try shot(panel, "todo-new-zh")
         try hit("todo.back")
+        try hit("todo.options")
         try hit("todo.import")
         try shot(panel, "todo-paste-zh")
         try fill("todo.paste", "- [x] 已做\n- [ ] 给海报补图例\n2. 复核文案")
@@ -671,6 +786,13 @@ import SwiftUI
         try hit("menu.resumeTodo")
         try check(studio.active == nil, "Selecting the last task should not start focus")
         try shot(panel, "todo-continue-zh")
+        for id in ["menu.changeTodo", "menu.clearTask"] {
+            let item = try button(id, in: panel)
+            guard let frame = item.accessibilityFrame?(), frame.height >= GardenSurface.menu.tapHeight else {
+                throw Failure("Small to-do action " + id)
+            }
+            print("PASS to-do action height", id, frame.height)
+        }
         try hit("menu.changeTodo")
         try hit("todo.check." + item.id)
         try check(!studio.openTodos.contains(where: { $0.id == item.id }), "Complete")
@@ -814,6 +936,22 @@ import SwiftUI
         try check(studio.completeTodo(item.id, done: true) &&
                   !studio.focusChoices.contains { $0.item?.id == item.id || $0.value == first.task },
                   "No stale suggestion after completion")
+        try hit("menu.todos")
+        let beforeQuick = studio.todos.count
+        try fill("todo.quickTitle", "  Check proof  ")
+        try hit("todo.back")
+        try hit("menu.todos")
+        try marked { try hit("todo.quickAdd") }
+        try check(studio.todos.count == beforeQuick, "IME must not save a partial title")
+        update()
+        try hit("todo.quickAdd")
+        try check(studio.todos.count == beforeQuick + 1 && studio.todos.first?.title == "Check proof" &&
+                  studio.active == running && studio.todos.first?.projectID == studio.selected?.id,
+                  "Inline quick add without touching a running timer")
+        try fill("todo.quickTitle", "Send proof")
+        try hit("todo.quickAdd")
+        try check(studio.todos.count == beforeQuick + 2 && studio.todos.first?.title == "Send proof", "Repeat quick add")
+        try shot(panel, "todo-quick-en")
         print("PASS paw to-do capture, import, completion, undo, privacy, resumption and 33-minute history")
     }
 
@@ -852,6 +990,8 @@ import SwiftUI
 
         我们真正关心的是，改变动作后，杯子的轨迹也会跟着改变。
         """
+        try press("waiting.ask", in: panel)
+        try press("waiting.example", in: panel)
         try press("waiting.post", in: panel)
         try shot(panel, "reading-start")
         guard guide.story == story, let first = guide.exchanges.last?.id, client.sent.count == 1,
@@ -923,19 +1063,28 @@ import SwiftUI
                                    published: now.addingTimeInterval(-3600), title: "A closer look at distillation",
                                    excerpt: "", angle: .distillation)
         let guide = WaitingGuide(news: { [first, second] in [second, first] }, client: { client })
+        var opens = [URL]()
+        var accepts = false
+        let visit = OpenURLAction { url in
+            opens.append(url)
+            return accepts ? .handled : .discarded
+        }
         guide.load("fixture-news")
         guide.choose(.init(id: "test", source: nil, session: nil, started: Date()))
         let panel = mounted(VStack(alignment: .leading, spacing: 12) { WaitingCard(guide: guide) }
             .padding(16).frame(width: 348).fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(Color.ink).tint(Color.moss).buttonStyle(.plain), studio: studio, width: 348)
+            .foregroundStyle(Color.ink).tint(Color.moss).buttonStyle(.plain)
+            .environment(\.openURL, visit), studio: studio, width: 348)
         defer { lang.choice = .zhHans; panel.close() }
         try press("waiting.news", in: panel)
         try shot(panel, "frontier-start")
         try press("waiting.once", in: panel)
+        for _ in 0..<15 where guide.readingNews { tick(panel.contentView!) }
         guard guide.story == first, !guide.prefs.invites, client.requests.isEmpty else { throw Failure("One-time reading") }
         try press("waiting.next", in: panel)
         guard guide.story == second, client.requests.isEmpty else { throw Failure("Read another without AI") }
         guide.project()
+        guide.clearRecent()
         tick(panel.contentView!)
         try press("waiting.news", in: panel)
         try press("waiting.follow", in: panel)
@@ -957,12 +1106,32 @@ import SwiftUI
               guide.unseenStory(at: nowForInvite) == nil, client.requests.isEmpty else { throw Failure("News invitation") }
         guide.open(studio, invited: true)
         guard guide.story == second, client.requests.isEmpty else { throw Failure("The bubble opened another story") }
-        try press("waiting.next", in: panel)
-        try checkAction("waiting.post", in: panel, surface: .menu)
+        guard !guide.hasNextStory else { throw Failure("Recycled a seen recommendation") }
+        try press("waiting.recent", in: panel)
+        try press("waiting.revisit." + first.id, in: panel)
+        try checkAction("waiting.source", in: panel, surface: .menu)
+        try press("waiting.source", in: panel)
+        guard guide.linkFailed && opens == [first.url] else { throw Failure("Failed link is recoverable") }
+        _ = try button("waiting.copyLink", in: panel)
+        try shot(panel, "frontier-retry")
+        accepts = true
+        try press("waiting.source", in: panel)
+        guard !guide.linkFailed && guide.wasOpened(first) else { throw Failure("Link retry") }
+        try press("waiting.recent", in: panel)
+        try shot(panel, "frontier-recent")
+        try press("waiting.revisit." + second.id, in: panel)
+        guard guide.story == second && !guide.wasOpened(second) else { throw Failure("Recommended vs opened") }
+        try press("waiting.recent", in: panel)
+        try press("waiting.revisit." + first.id, in: panel)
         let bubble = mounted(BubbleLabel(kind: .interest, desk: TaskDesk.shared, studio: studio,
-                                         close: {}, story: first, guide: guide),
-                             studio: studio, width: 222, height: 150)
+                                         close: {}, story: first, guide: guide)
+            .environment(\.openURL, visit), studio: studio, width: 222, height: 150)
         try shot(bubble, "frontier-invitation")
+        try press("bubble.source", in: bubble)
+        try press("bubble.open", in: bubble)
+        guard opens == Array(repeating: first.url, count: 4), client.requests.isEmpty, !guide.visible else {
+            throw Failure("Reading opens the exact URL without asking a model")
+        }
         bubble.close()
         lang.choice = .english
         let english = mounted(WaitingCard(guide: guide).padding(16).frame(width: 348)
@@ -970,6 +1139,17 @@ import SwiftUI
         try shot(english, "frontier-en")
         english.close()
         lang.choice = .zhHans
+        try press("waiting.ask", in: panel)
+        try shot(panel, "frontier-composer")
+        try press("waiting.example", in: panel)
+        guard client.requests.isEmpty && guide.reply == first.angle.question else { throw Failure("Ask drafts only") }
+        try checkAction("waiting.post", in: panel, surface: .menu)
+        guard let frame = try button("waiting.prepare", in: panel).accessibilityFrame?(),
+              frame.height >= GardenSurface.menu.tapHeight else { throw Failure("Small review control") }
+        try press("waiting.prepare", in: panel)
+        try shot(panel, "frontier-review")
+        guard guide.preview?.contains(first.excerpt) == true, client.sent.isEmpty else { throw Failure("Review source") }
+        try press("waiting.cancel", in: panel)
         client.resultText = "想象每层都要写一份读书笔记。共用缓存就像只写一份，各层按需读，省下了重复存储的空间。"
         try press("waiting.post", in: panel)
         guard client.sent.count == 1, guide.preview == nil, guide.answer == client.resultText,
@@ -993,12 +1173,16 @@ import SwiftUI
         try shot(panel, "frontier-quota")
         guard client.sent.count == 2, guide.reply == "还有哪些方法？", guide.preview == nil,
               !guide.issue.isEmpty else { throw Failure("Keep draft after quota failure") }
+        try press("waiting.keepDraft", in: panel)
+        guard !guide.visible, guide.reply == "还有哪些方法？", client.sent.count == 2 else {
+            throw Failure("Keep a question without spending quota")
+        }
         let other = WaitingGuide(news: { [first, second] in [first, second] }, client: { client })
         other.load("bubble-shortcut")
         other.choose(.init(id: "test", source: nil, session: nil, started: Date()))
         other.prefs.frontier = true
         other.readFrontier()
-        tick(panel.contentView!)
+        for _ in 0..<15 where other.readingNews { tick(panel.contentView!) }
         client.unavailable = false
         _ = other.inviteFrontier(at: Date(), target: "task", batch: batch) { $0 == second }
         let direct = mounted(BubbleLabel(kind: .interest, desk: TaskDesk.shared, studio: studio, close: {},
@@ -1006,9 +1190,9 @@ import SwiftUI
         try press("bubble.explain", in: direct)
         try press("bubble.explain", in: direct)
         direct.close()
-        guard client.sent.count == 3, client.sent.last?.contains(second.title) == true,
-              other.story == second, other.preview == nil else { throw Failure("Explain exact invitation once") }
-        print("PASS bubble direct explanation bound to one story, second click ignored")
+        guard client.sent.count == 2, other.asking, other.reply.isEmpty, other.story == second,
+              other.preview == nil else { throw Failure("Ask only opens the composer") }
+        print("PASS exact invitation opens for reading or editing without automatic answers")
         print("PASS offscreen one-time reading, opt-in, local next story, direct explanation, inline follow-up and retry safety")
     }
 
@@ -1067,6 +1251,7 @@ import SwiftUI
         try reviewAlertReading(studio, shot: shot)
         try reviewFrontier(studio, shot: shot)
         try reviewReading(studio, shot: shot)
+        try reviewWorkspaceTodos(dir, shot: shot)
         try reviewLongLists(dir)
         try reviewInput(dir)
         try reviewTodos(dir, shot: shot)
@@ -1081,10 +1266,19 @@ import SwiftUI
             }
             try press("menu.mute", in: entry)
             try check(taskDesk.muted && !DesktopCompanion.shared.petHidden, "Quiet must not hide the pet")
-            try press("menu.mute", in: entry)
+            try shot(entry, "paw-quiet")
+            try press("menu.unmute", in: entry)
+            try check(!taskDesk.muted, "Restore bubbles")
             try press("menu.more", in: entry)
             try check((try? button("menu.todos", in: entry)) == nil, "Duplicate to-do entry in More")
             try shot(entry, "paw-more-zh")
+            for id in ["menu.studio", "menu.records", "menu.desktop", "menu.help", "menu.care", "menu.volume", "menu.settings"] {
+                _ = try button(id, in: entry)
+            }
+            try press("menu.breakLength", in: entry)
+            _ = try button("break.minutes.5", in: entry)
+            try check(!rest.isRunning, "Opening break options started a break")
+            try press("menu.breakLength", in: entry)
             // The acceptance host never starts VolumeCare. Drive the real settings
             // controls against qa defaults without binding a real output device.
             let volume = VolumeCare.shared
@@ -1110,6 +1304,10 @@ import SwiftUI
             try press("menu.back", in: entry)
             try press("menu.help", in: entry)
             try shot(entry, "paw-help-zh")
+            try press("menu.news", in: entry)
+            try press("waiting.back", in: entry)
+            _ = try button("menu.news", in: entry)
+            try press("menu.back", in: entry)
             try press("menu.care", in: entry)
             try check(!ComputerCare.shared.enabled, "Opening care must not start sampling")
             try shot(entry, "paw-care-zh")
@@ -1119,10 +1317,26 @@ import SwiftUI
             try press("menu.queue", in: entry)
             try check(!CareCoordination.shared.enabled, "Viewing the queue must not authorize jobs")
             try press("menu.back", in: entry)
-            try press("care.enable", in: entry)
+            ComputerCare.shared.recordAlert(.memory)
+            let historyCount = ComputerCare.shared.history.count
+            try press("care.pause", in: entry)
+            try shot(entry, "care-paused")
+            try check(ComputerCare.shared.alertsPaused && ComputerCare.shared.enabled &&
+                      ComputerCare.shared.history.count == historyCount, "Pause kept care")
+            try press("care.resume", in: entry)
+            try check((try? button("care.stop", in: entry)) == nil, "Stop is inside details")
+            try press("care.details", in: entry)
+            try shot(entry, "care-details")
+            try press("care.stop", in: entry)
+            try shot(entry, "care-stop")
+            try press("care.stop.cancel", in: entry)
+            try check(ComputerCare.shared.enabled && !ComputerCare.shared.alertsPaused, "Cancel kept care")
+            try press("care.stop", in: entry)
+            try press("care.stop.confirm", in: entry)
             try check(!ComputerCare.shared.enabled && ComputerCare.shared.readings.heat == nil &&
-                      !ComputerCare.shared.hasNotice && ComputerCare.shared.history.isEmpty, "Care did not stop")
+                      !ComputerCare.shared.hasNotice && ComputerCare.shared.history.count == historyCount, "Care did not stop")
             try press("menu.back", in: entry)
+            try press("menu.help", in: entry)
             try press("waiting.open", in: entry)
             try check(WaitingGuide.shared.visible && !WaitingGuide.shared.prefs.enabled, "Silent install")
             try shot(entry, "waiting-empty")
@@ -1224,7 +1438,14 @@ import SwiftUI
             guide.bridge("英语俚语")
             try shot(panel22, "waiting-perspective")
             try press("waiting.options", in: panel22)
+            let savedCheck = guide.check
+            try check(!savedCheck.isEmpty && guide.reply.isEmpty, "Note-only draft")
             try press("waiting.personal", in: panel22)
+            try press("waiting.keep", in: panel22)
+            try check(guide.check == savedCheck, "Keep check when cancelling a change")
+            try press("waiting.personal", in: panel22)
+            try press("waiting.confirm", in: panel22)
+            try check(guide.check.isEmpty, "Clear check only after confirmation")
             try press("waiting.options", in: panel22)
             try press("waiting.more", in: panel22)
             try check(guide.prefs.preferred == ["英语俚语"], "Preference")
@@ -1248,6 +1469,10 @@ import SwiftUI
             guide.preview = "   "
             try check(!guide.canSend, "Disabled for an empty edit")
             try press("waiting.cancel", in: panel22)
+            try press("waiting.edit", in: panel22)
+            try check(guide.preview == "   " && mock.sent.isEmpty, "Keep edits on back")
+            try press("waiting.cancel", in: panel22)
+            try press("waiting.discardEdits", in: panel22)
             try check(guide.reply == "再给我一个例子" && !guide.canSend, "Keep unsent reply")
             try press("waiting.prepare", in: panel22)
             guide.preview = "only edited"
@@ -1292,15 +1517,19 @@ import SwiftUI
         try check(!LiveInbox.shared.visible && !LiveInbox.shared.any, "Back from auto alerts")
         setup.close()
         var notices = [TaskAlert]()
-        let fixture = LiveInbox(report: { notices.append($0) }, makeClient: { OfflineInbox() })
+        let signal = OfflineInbox()
+        let fixture = LiveInbox(report: { notices.append($0) }, makeClient: { signal })
         let inboxPanel = mounted(VStack(alignment: .leading, spacing: 12) {
             InboxCard(inbox: fixture, desk: taskDesk)
         }.padding(16).frame(width: 348).fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(Color.ink).tint(Color.moss).buttonStyle(.plain), studio: studio, width: 348)
+        try press("alerts.sources", in: inboxPanel)
+        signal.completed = Date().addingTimeInterval(1)
         try press("alerts.both", in: inboxPanel)
         try check(fixture.sources.count == 2 && fixture.badge == 0 && fixture.permission.isEmpty &&
                   fixture.feed.quietSessions.map(\.count) == [12] && !fixture.feed.notifyAll, "Quiet by default")
         try shot(inboxPanel, "auto-sources-zh")
+        try press("alerts.back", in: inboxPanel)
         try press("alerts.delivery", in: inboxPanel)
         try shot(inboxPanel, "alerts-delivery-zh")
         try toggleFirstSwitch("alerts.allCompletions", in: inboxPanel)
@@ -1311,6 +1540,7 @@ import SwiftUI
         try press("alerts.allowance", in: inboxPanel)
         try check(!fixture.usage && !fixture.devinUsage, "Opening options cannot start polling")
         try press("alerts.back", in: inboxPanel)
+        try press("alerts.approvals", in: inboxPanel)
         try press("alerts.permissions", in: inboxPanel)
         try shot(inboxPanel, "both-consent-zh")
         try press("alerts.cancelHooks", in: inboxPanel)
@@ -1328,6 +1558,7 @@ import SwiftUI
         try check(fixture.badge == 1 && fixture.top?.kind == .decision, "Prioritize approvals")
         try check(fixture.checks[.codex]?.state == .trusted && fixture.received[.codex] != nil, "Trust and real events differ")
         try shot(inboxPanel, "auto-check-zh")
+        try press("alerts.back", in: inboxPanel)
         try press("alerts.switch", in: inboxPanel)
         try check(fixture.feed.running.count == 1 && fixture.feed.runningWithoutApproval.isEmpty,
                   "Approval and running progress should share a single card")
@@ -1343,10 +1574,20 @@ import SwiftUI
         try check(fixture.visible && fixture.badge == 1 && !alert.isKeyWindow, "Reading still needs a decision")
         fixture.visible = false
         alert.close()
-        try press("alerts.dismiss." + note.id, in: inboxPanel)
+        try check((try? button("alerts.dismiss." + note.id, in: inboxPanel)) == nil, "Cannot dismiss pending")
+        try press("alerts.later." + note.id, in: inboxPanel)
+        fixture.recheck()
+        try check(fixture.badge == 1 && fixture.feed.runningWithoutApproval.isEmpty && fixture.top?.deferred == true,
+                  "Later keeps the same approval pending")
+        try shot(inboxPanel, "approval-later")
+        try press("alerts.resume." + note.id, in: inboxPanel)
+        try check(fixture.badge == 1 && fixture.top?.deferred == false, "Resume keeps the request")
+        signal.hasSignal = false
+        fixture.recheck()
+        tick(inboxPanel.contentView!)
         try check(fixture.badge == 0 && fixture.feed.quiet.count == 12 && notices.map(\.kind) == [.decision],
                   "Only the approval should be announced")
-        try check(fixture.feed.runningWithoutApproval.count == 1, "Dismissal restores the running turn")
+        try check(fixture.feed.runningWithoutApproval.count == 1, "Only the original source clearing approval restores the running turn")
         let turnID = "Codex/test-b40318/sample"
         try press("alerts.remind." + turnID, in: inboxPanel)
         try check(fixture.feed.reminders == [turnID], "Follow only this turn")
@@ -1374,6 +1615,9 @@ import SwiftUI
             fixture.toggle(source, false)
             relaunched.toggle(source, false)
         }
+        try check(fixture.permission == [.codex] && relaunched.permission == [.codex], "Progress is independent of hooks")
+        fixture.configure(.codex, false)
+        relaunched.configure(.codex, false)
         try check(fixture.badge == 0 && !fixture.any && !relaunched.any, "Stop watchers and remove hooks")
         inboxPanel.close()
         print("PASS native inbox: opt-in, permission review, cancel, approve, alert routing, dismiss, relaunch and revoke")
@@ -1479,6 +1723,11 @@ import SwiftUI
         let saved = try Data(contentsOf: studio.file)
         lang.choice = .english
         try shot(panel, "paused-en")
+        for (id, title) in [("focus.pause", "Resume"), ("focus.finish", "End early")] {
+            let item = try button(id, in: panel)
+            let displayed = [item.accessibilityLabel?(), item.accessibilityTitle?()].compactMap { $0 }
+            try check(displayed.contains(title), "Live translation " + id + " " + displayed.joined(separator: " / "))
+        }
         let enMenu = menu()
         try shot(enMenu, "menu-en")
         try checkAction("menu.pause", in: enMenu, surface: .menu)
@@ -1525,8 +1774,12 @@ import SwiftUI
         let room = mounted(ProjectRoom(project: studio.selected!), studio: studio, width: 450, height: 460)
         try shot(room, "room-zh")
         room.close()
-        let photos = mounted(AlbumView(projectID: studio.selected!.id), studio: studio, width: 470, height: 500)
+        var backToFocus = 0
+        let photos = mounted(AlbumView(projectID: studio.selected!.id) { backToFocus += 1 },
+                             studio: studio, width: 470, height: 500)
         try shot(photos, "album-zh")
+        try press("album.focus", in: photos)
+        try check(backToFocus == 1 && studio.active == nil, "Album returns without starting the timer")
         photos.close()
         do {
             let manual = mounted(SyncSettings(address: "", showManual: true), studio: studio, width: 475, height: 610)
@@ -1536,6 +1789,13 @@ import SwiftUI
             remote.note = "补充了一条例子"
             let issue = SyncIssue(key: remote.id, reason: "两端都修改了这条记录", created: clock.wall,
                                   operations: [Change(session: studio.records[0])], remoteSession: remote)
+            var local = studio.records[0]
+            local.task = "本机改任务"
+            var other = remote
+            other.task = "另一端改任务和进展"
+            let conflict = SyncIssue(key: remote.id, reason: "两端都修改任务", created: clock.wall,
+                                     operations: [Change(session: local, baseSession: studio.records[0])], remoteSession: other)
+            try check(conflict.proposedNote == remote.note, "Editing a task must preserve remote-only progress")
             let recovery = mounted(IssueForm(issue: issue), studio: studio, width: 475, height: 610)
             try shot(recovery, "conflict-zh")
             recovery.close()
@@ -1778,7 +2038,7 @@ import SwiftUI
         tick(timerView.contentView!)
         timerView.setContentSize(timerView.contentView!.fittingSize)
         let shortcuts = DesktopCompanion.shared.pawMenu(for: studio).items.filter { $0.action != nil }
-        try check(shortcuts.count == 5 && shortcuts.first?.title == "暂停", "Shortcuts for a running timer")
+        try check(shortcuts.count == 6 && shortcuts.first?.title == "暂停" && shortcuts[1].title == "打开工作室", "Shortcuts for a running timer")
         try shot(timerView, "paw-concurrent-zh")
         try press("menu.stopWait", in: timerView)
         try check(!taskDesk.isWaiting && studio.active?.phase == .running, "Stopping wait ended focus")

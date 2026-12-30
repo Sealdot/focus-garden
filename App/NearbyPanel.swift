@@ -86,7 +86,7 @@ struct NearbyPanel: View {
     }
 
     @ViewBuilder private var invitation: some View {
-        Label(studio.nearby.host ? tr("连接手机", "Connect iPhone") : "连接 Mac",
+        Label(studio.nearby.host ? tr("连接 iPhone", "Connect iPhone") : tr("连接 Mac", "Connect Mac"),
               systemImage: studio.nearby.host ? "iphone" : "laptopcomputer")
             .font(.gardenSection).foregroundStyle(Color.moss)
         if studio.nearby.host {
@@ -117,8 +117,10 @@ struct NearbyPanel: View {
                     .buttonStyle(ActionStyle()).accessibilityIdentifier("nearby.invite")
             }
         } else {
-            Text("两台设备使用同一 Wi-Fi。在 Mac 菜单栏点爪印，选「连接手机」，获取 6 位匹配码。")
+            Text(tr("两台设备连上同一 Wi-Fi。在 Mac 菜单栏点爪印 → 更多 → 连接 iPhone。若未显示 6 位匹配码，点「生成匹配码」。",
+                    "Connect both devices to the same Wi-Fi. In the Mac menu bar, choose Paw → More → Connect iPhone. If no six-digit code appears, click Create pairing code."))
                 .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("nearby.instructions")
             if studio.active != nil && studio.data.nearbyLibrary == nil {
                 Text("请先结束手机上的专注，再连接 Mac。")
             } else if studio.hasLocalWork && approvedSpace != studio.systemLibraryID {

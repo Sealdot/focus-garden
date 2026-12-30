@@ -135,6 +135,9 @@ struct FocusActions: View {
     #if os(iOS)
     @Binding var confirming: Bool
     #else
+    // A paused timer stops publishing ticks. Redraw its controls on a
+    // language change without resetting the pending end confirmation.
+    @ObservedObject private var language = AppLanguage.shared
     var editingTask = false
     @State private var confirming = false
     #endif
@@ -185,7 +188,8 @@ struct FocusActions: View {
                                   systemImage: paused ? "play.fill" : "pause.fill")
                         }.buttonStyle(ActionStyle()).accessibilityIdentifier(scope + ".pause")
                     }
-                    Button(early ? (scope == "menu" ? tr("结束", "End") : tr("提前结束", "End early")) : tr("保存记录", "Save session")) {
+                    Button(early ? (scope == "menu" ? tr("结束", "End") : tr("提前结束", "End early"))
+                           : session.stopwatch ? tr("结束并保存", "End & save") : tr("保存记录", "Save session")) {
                         if early { confirming = true } else { finish() }
                     }.buttonStyle(ActionStyle(secondary: remaining > 0))
                         #if os(macOS)

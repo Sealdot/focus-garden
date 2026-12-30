@@ -4,11 +4,112 @@ import Foundation
 @main @MainActor enum AutoAlertsTest {
     @MainActor final class TestSource: TaskStatusReading {
         var rows = [LocalTurn]()
+        var approvals: [DecisionSignal]? = []
+        var failRemoval = false
+        var configured = [WatchSource]()
+        private let owner = UUID()
         func read(_ request: StatusRequest, reply: @escaping (StatusResult) -> Void) {
-            guard case .discover = request else { preconditionFailure("Unexpected request") }
-            reply(.activity(rows))
+            switch request {
+            case .discover: reply(.activity(rows))
+            case .configureDecisions(let source, let enabled):
+                if !enabled && failRemoval { reply(.unavailable); return }
+                configured.append(source)
+                reply(.configured(enabled))
+            case .inspect: reply(.inspection(.init(state: .registered, automatic: false)))
+            case .decisions:
+                if let approvals { reply(.signals(approvals)) } else { reply(.unavailable) }
+            case .usageSample:
+                reply(.sample(.init(continuity: owner, windows: [.init(percentLeft: 0, minutes: 300, resets: nil)])))
+            default: preconditionFailure("Unexpected request")
+            }
         }
         func close() {}
+    }
+
+    static func approvalDelivery() async throws {
+        let suite = "studio.approval-test." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let client = TestSource()
+        var delivered = [TaskAlert]()
+        let inbox = LiveInbox(defaults: defaults, report: { delivered.append($0) }, makeClient: { client })
+        inbox.toggleUsage(true)
+        precondition(inbox.top?.isQuota == true && inbox.permission.isEmpty && client.configured.isEmpty)
+        inbox.toggleUsage(false)
+        inbox.configure(.codex, true)
+        precondition(inbox.permission == [.codex] && inbox.sources.isEmpty && client.configured == [.codex])
+        precondition(inbox.received.isEmpty && inbox.checks[.codex]?.state == .registered)
+        let event = DecisionSignal(source: .codex, session: "local", turn: "pending", requested: Date())
+        client.approvals = [event]
+        inbox.recheck()
+        let note = inbox.top!
+        precondition(inbox.received[.codex] == event.requested && !inbox.canAcknowledge(note))
+        try await Task.sleep(nanoseconds: 1_100_000_000)
+        inbox.open(note)
+        inbox.acknowledge(note)
+        inbox.dismiss(note)
+        inbox.toggle(.codex, true)
+        inbox.toggle(.codex, false)
+        precondition(inbox.top == note && inbox.permission == [.codex] && client.configured == [.codex])
+        client.failRemoval = true
+        inbox.configure(.codex, false)
+        precondition(inbox.permissionError != nil && inbox.top == note && inbox.received[.codex] != nil)
+        client.failRemoval = false
+        inbox.deferDecision(note, true)
+        inbox.visible = false
+        inbox.recheck()
+        precondition(inbox.badge == 1 && inbox.top?.deferred == true && inbox.feed.reading == nil)
+        client.approvals = nil
+        inbox.recheckDecisions(.codex)
+        precondition(inbox.errors["decision.Codex"] != nil && inbox.top?.deferred == true)
+        client.approvals = [event]
+        inbox.recheckDecisions(.codex)
+        inbox.deferDecision(note, false)
+        let restored = LiveInbox(defaults: defaults, report: { delivered.append($0) }, makeClient: { client })
+        restored.start()
+        precondition(restored.top == note && restored.badge == 1)
+        try await Task.sleep(nanoseconds: 1_100_000_000)
+        precondition(inbox.errors["decision.Codex"] == nil && inbox.top == note && delivered == [note])
+        client.approvals = []
+        inbox.recheckDecisions(.codex)
+        precondition(inbox.badge == 0 && inbox.feed.lastCleared == note)
+        inbox.configure(.codex, false)
+        precondition(!inbox.any && inbox.feed.lastCleared == nil && client.configured == [.codex, .codex])
+        print("PASS isolated opt-in, actual approval, disconnect, defer, retry without replay and revocation")
+    }
+
+    static func expiry(_ now: Date) {
+        var feed = ActivityFeed()
+        feed.start(.codex, at: now)
+        let task = LocalTurn(source: .codex, session: "local", turn: "pending", started: now, changed: now, state: .running)
+        let event = DecisionSignal(source: .codex, session: task.session, turn: task.turn, requested: now)
+        let issue = LocalTurn(source: .codex, session: task.session, turn: "other", started: now.addingTimeInterval(-1),
+                              changed: now.addingTimeInterval(1), state: .failed)
+        feed.decisions([event], from: .codex, now: now)
+        feed.apply([task, issue], from: .codex, now: now)
+        let note = feed.unread[0]
+        precondition(note.kind == .decision && feed.runningWithoutApproval.isEmpty)
+        feed.archiveReviewed(note)
+        feed.deferDecision(note, true)
+        feed.limits(.init(continuity: UUID(), windows: [.init(percentLeft: 0, minutes: 300, resets: nil)]), now: now)
+        feed.beginReading(feed.updates.first { $0.kind == .problem }!)
+        feed.beginReading(feed.updates.first { $0.isQuota }!)
+        feed.endReading()
+        precondition(feed.unread.map(\.kind) == [.decision, .problem])
+        feed.decisions([event], from: .codex, now: now.addingTimeInterval(599))
+        precondition(feed.unread[0].deferred && !feed.unread[0].needsReview)
+        feed.decisions([], from: .codex, now: now.addingTimeInterval(600))
+        feed.decisions([], from: .codex, now: now.addingTimeInterval(700))
+        precondition(feed.unread[0].needsReview && feed.lastCleared == nil && feed.runningWithoutApproval.isEmpty)
+        var archived = feed
+        archived.archiveReviewed(archived.unread[0])
+        precondition(archived.unread.map(\.kind) == [.problem] && archived.lastCleared == nil)
+        let next = DecisionSignal(source: .codex, session: task.session, turn: task.turn, requested: now.addingTimeInterval(701))
+        feed.decisions([next], from: .codex, now: next.requested)
+        precondition(feed.unread.count == 2 && !feed.unread[0].needsReview && !feed.unread[0].deferred)
+        feed.decisions([], from: .codex, now: next.requested.addingTimeInterval(2))
+        precondition(feed.unread.map(\.kind) == [.problem] && feed.runningWithoutApproval == [task])
+        print("PASS same-session isolation, separate balance and issue, expiry, manual verification and new request")
     }
 
     static func noticeDelivery() async throws {
@@ -116,6 +217,8 @@ import Foundation
         precondition(WaitingIdea.project(ref, reminder:"Review", variant:0).check == "Review")
         print("PASS wait gate, cooldown, urgent priority, overlapping work, feedback, project perspective + private isolation")
         try await noticeDelivery()
+        try await approvalDelivery()
+        expiry(now)
         var feed = ActivityFeed()
         func row(_ source: WatchSource, _ id: String, _ state: CodexTurn.State, _ delta: Double) -> LocalTurn {
             .init(source: source, session: "sample", turn: id, started: now.addingTimeInterval(delta - 1),
@@ -135,17 +238,17 @@ import Foundation
         feed.setNotifyAll(true)
         feed.apply([fast], from: .devin, now: now)
         let event = DecisionSignal(source: .codex, session: live.session, turn: live.turn, requested: now)
-        feed.decisions([event], from: .codex)
-        feed.decisions([event], from: .codex)
+        feed.decisions([event], from: .codex, now: now)
+        feed.decisions([event], from: .codex, now: now)
         precondition(feed.updates.count == 2 && feed.updates[0].kind == .decision)
         feed.beginReading(feed.updates[0])
         precondition(feed.reading == nil && feed.unread.count == 2)
         feed.dismiss(feed.updates[0].id)
-        feed.decisions([event], from: .codex)
-        precondition(feed.updates.count == 1)
+        feed.decisions([event], from: .codex, now: now)
+        precondition(feed.updates.count == 2 && feed.runningWithoutApproval.isEmpty)
         feed.apply([complete], from: .codex, now: now)
         feed.apply([complete], from: .codex, now: now)
-        feed.decisions([event], from: .codex)
+        feed.decisions([event], from: .codex, now: now)
         precondition(feed.updates.map(\.kind) == [.completion, .routine] && feed.running.isEmpty && feed.reminders.isEmpty)
         feed.dismiss(complete.id)
         feed.apply([complete], from: .codex, now: now)
@@ -165,7 +268,7 @@ import Foundation
         feed.apply([checked, stopped, routine], from: .codex, now: now, pinned: [checked.id])
         precondition(feed.updates.map(\.id) == [stopped.id, checked.id] && feed.quiet.map(\.id) == [routine.id])
         let pending = DecisionSignal(source: .codex, session: "other", turn: "blocked", requested: now)
-        feed.decisions([pending], from: .codex)
+        feed.decisions([pending], from: .codex, now: now)
         let many = (5...45).map { row(.codex, "batch-\($0)", .done, Double($0)) }
         feed.apply(many, from: .codex, now: now)
         precondition(feed.updates.map(\.kind) == [.decision, .problem, .completion])
@@ -178,6 +281,8 @@ import Foundation
         feed.apply([row(.devin, "running", .done, 47)], from: .devin, now: now)
         precondition(feed.reminders.isEmpty && feed.quietSessions.map(\.count) == [1, 29])
         feed.stop(.codex)
+        precondition(feed.updates.map(\.kind) == [.decision] && feed.updates.first?.session == "other")
+        feed.stopDecisions(.codex)
         precondition(feed.updates.isEmpty && feed.quiet.map(\.source) == [.devin])
         feed.stop(.devin)
         print("PASS explicit follow, checklist, manual dedup, interruption, independent capacities and source cleanup")

@@ -114,9 +114,17 @@ struct RecordForm: View {
                 let project = studio.projects.first { $0.id == record.projectID }
                 VStack(alignment: .leading, spacing: GardenSpace.related) {
                     Text(record.scene?.projectName ?? project?.name ?? tr("历史项目", "Past project")).font(.gardenDetail).foregroundStyle(Color.muted)
-                    Text(record.task.isEmpty ? tr("自由专注", "Free focus") : record.task)
-                        .font(.gardenQuestion)
+                    #if os(macOS)
+                    Text(studio.recordLabel(record)).font(.gardenQuestion)
                         .accessibilityIdentifier("journal.read.task")
+                    if record.task.isEmpty, studio.todo(forSession: record.id) != nil {
+                        Text(tr("标题来自本机待办，未写入原记录。", "Title from a local to-do, separate from the saved record."))
+                            .font(.gardenDetail).foregroundStyle(Color.muted)
+                    }
+                    #else
+                    Text(record.task.isEmpty ? tr("自由专注", "Free focus") : record.task).font(.gardenQuestion)
+                        .accessibilityIdentifier("journal.read.task")
+                    #endif
                     let phase = record.stopwatch ? tr("正计时", "Count up") : record.phase == .completed ? tr("已完成", "Completed") : tr("提前结束", "Ended early")
                     let ended = Date(timeIntervalSince1970: record.ended ?? record.started)
                     Text(phase + " · " + uiDuration(record.invested) + " · " +
@@ -186,7 +194,7 @@ struct RecordForm: View {
                                     message = studio.pinPhoto(record) ? "" : "相框设置未保存，请重试。"
                                 }
                             }
-                            Button(project.continuationSessionID == id ? tr("接续改为跟随最近一场", "Resume from latest session") : tr("指定这场作为项目接续", "Resume project from here")) {
+                            Button(project.continuationSessionID == id ? tr("接续改为跟随最近一场", "Resume from latest session") : tr("设为下次接续起点", "Resume here next time")) {
                                 message = studio.setContinuation(record, pinned: project.continuationSessionID != id) ? "" : "项目接续未保存，请重试。"
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, GardenSpace.related)
@@ -251,7 +259,7 @@ struct RecordForm: View {
                     #if os(macOS)
                     Button(tr("取消", "Cancel"), action: requestClose).buttonStyle(ActionStyle(secondary: true)).disabled(busy)
                     #endif
-                    Button(tr("保存记录", "Save record")) { save() }.buttonStyle(ActionStyle())
+                    Button(tr("保存本次修改", "Save changes")) { save() }.buttonStyle(ActionStyle())
                         .disabled(busy || remoteConflict != nil || base == nil).accessibilityIdentifier("record.save")
                 }
             }

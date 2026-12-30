@@ -19,7 +19,7 @@ class GateTests(unittest.TestCase):
     def test_recovery_resets_even_on_brief_rebound(self):
         guard = gate.Stability()
         for t in range(0, 61, 2):
-            self.assertEqual(guard.observe(gate.Sample(2, .2, 100, self.ok.disk), t), "memory")
+            self.assertEqual(guard.observe(gate.Sample(4, .2, 100, self.ok.disk), t), "memory")
         for t in range(62, 122, 2):
             self.assertEqual(guard.observe(self.ok, t), "settling")
         self.assertEqual(guard.observe(gate.Sample(1, .85, 0, self.ok.disk), 122), "cpu")
@@ -27,10 +27,48 @@ class GateTests(unittest.TestCase):
             self.assertEqual(guard.observe(self.ok, t), "settling")
         self.assertEqual(guard.observe(self.ok, 184), "ready")
         self.assertEqual(guard.observe(self.ok, 200), "settling")
-        for reason, value in [("disk", (1,.1,0,5)), ("cpu",(1,.99,0,self.ok.disk)),
+        for t, (reason, value) in enumerate([("disk", (1,.1,0,5)), ("cpu",(1,.99,0,self.ok.disk)),
                               ("paging",(1,.2,30*1024**2,self.ok.disk)), ("memory",(4,.1,0,self.ok.disk)),
-                              ("unknown",(0,.1,0,self.ok.disk))]:
-            self.assertEqual(guard.observe(gate.Sample(*value), 201), reason)
+                              ("unknown",(0,.1,0,self.ok.disk))], start=201):
+            self.assertEqual(guard.observe(gate.Sample(*value), t), reason)
+
+    def test_quiet_warning_and_rebound(self):
+        guard = gate.Stability()
+        def read(t, cpu=.35, mb=5000, memory=2):
+            return guard.observe(gate.Sample(memory, cpu, mb * 1024**2, self.ok.disk), t)
+        for t in range(0, 30, 2):
+            self.assertEqual(read(t), "settling")
+        self.assertEqual(read(30), "ready")
+        self.assertEqual(read(30.35, mb=5001), "paging")  # 1 MiB during lock recheck
+        self.assertEqual(read(32, mb=5001), "settling")
+        self.assertEqual(read(34, cpu=.75, mb=5001), "cpu")
+        self.assertEqual(read(36, mb=5017), "paging")
+        for t in range(38, 98, 2):
+            self.assertEqual(read(t, mb=5017), "settling")
+        self.assertEqual(read(98, mb=5017), "ready")
+        self.assertEqual(read(100, mb=10), "settling")  # reset counter
+        self.assertEqual(read(140, mb=10), "settling")  # sleep
+        self.assertEqual(read(142, mb=10, memory=4), "memory")
+        for t in range(144, 204, 2):
+            self.assertEqual(read(t, mb=10), "settling")
+        self.assertEqual(read(204, mb=10), "ready")
+
+    def test_warning_needs_quiet_history_and_lock_recheck(self):
+        guard = gate.Stability()
+        for t in range(0, 40, 2):
+            guard.observe(gate.Sample(1, .8, 0, self.ok.disk), t)
+        yellow = gate.Sample(2, .3, 0, self.ok.disk)
+        self.assertEqual(guard.observe(yellow, 40), "settling")
+        for last, expected in [(yellow, 0), (gate.Sample(4, .3, 0, self.ok.disk), 75)]:
+            ticket = gate.Ticket(self.root, "Codex", "build", self.root)
+            with patch.object(gate.time, "sleep"), patch.object(gate.time, "monotonic", side_effect=range(200)), \
+                 patch.object(ticket, "decision", return_value="go"), \
+                 patch.object(gate.Monitor, "sample", side_effect=[yellow]*16 + [last]*10), \
+                 patch.object(gate.subprocess, "Popen") as launch:
+                launch.return_value.wait.return_value = 0
+                result = gate.run(ticket, ["fixture"], [self.root/"heavy"], 40, object.__new__(gate.Monitor))
+                self.assertEqual(result, expected)
+                self.assertEqual(launch.call_count, int(expected == 0))
 
     def test_concurrency_and_direct_only(self):
         action, cmd = gate.command_for(["xcodebuild","-scheme","GardenMac","build"])

@@ -2,11 +2,25 @@ import Foundation
 @testable import FocusGarden
 
 @main enum CareChecks {
+    @MainActor private final class Mailbox: TaskStatusReading {
+        var jobs = [GateJob]()
+        var policies = [GatePolicy]()
+        var available = true
+
+        func read(_ request: StatusRequest, reply: @escaping (StatusResult) -> Void) {
+            guard case .gate(let policy) = request else { return reply(.unsupported) }
+            policies.append(policy)
+            reply(available ? .jobs(jobs) : .unavailable)
+        }
+
+        func close() {}
+    }
+
     @MainActor static func main() {
         var sample = CareReadings(memory: .warning, heat: .normal, busy: 0.3, freeGB: 30, swapMBps: 10)
         var state = CareState()
         func tick(_ s: Double) -> Bool { state.observe(sample, at: s, cpuTick: true, diskTick: false) }
-        precondition(tick(15) && state.priority == .paging)
+        precondition(!tick(15) && state.priority == .paging && !state.noticeVisible(sample, at: 15))
         sample.memory = .normal
         sample.swapMBps = nil
         precondition(!tick(30) && state.recovery == nil)
@@ -97,5 +111,51 @@ import Foundation
         plan.reconcile([], now: now)
         precondition(plan.returned.isEmpty)
         print("PASS one-off, scope, daily expiry, foreground reserve, stale permit, withdrawal, running receipt")
+
+        let mailbox = Mailbox()
+        mailbox.jobs = [release, running]
+        let queue = CareCoordination(client: mailbox, defaults: defaults)
+        let care = ComputerCare(defaults: defaults, queue: queue)
+        defaults.set(true, forKey: "garden.care.alertsPaused")
+        care.setEnabled(true)
+        precondition(care.alertsPaused && !care.canSpeak)
+        care.clearHistory()
+        care.recordAlert(.space, at: Date().addingTimeInterval(-86401))
+        precondition(care.history.isEmpty)
+        for _ in 0...20 { care.recordAlert(.memory) }
+        precondition(care.history.count == 20)
+        queue.setEnabled(true)
+        precondition(queue.needsDecision?.id == release.id && mailbox.policies.last?.grants.isEmpty == true)
+        queue.approve(release, forDay: true)
+        queue.reserve()
+        let requests = mailbox.policies.count
+        let reservation = queue.plan.reservedUntil
+        let reading = care.readings.heat
+        let history = care.history.map { $0.0 }
+        care.setAlertsPaused(false)
+        precondition(!care.alertsPaused)
+        care.setAlertsPaused(true)
+        precondition(care.enabled && care.alertsPaused && !care.canSpeak && care.readings.heat == reading)
+        precondition(queue.enabled && queue.jobs == mailbox.jobs && queue.activeGrants == 1)
+        precondition(queue.plan.reservedUntil == reservation && queue.needsDecision == nil)
+        precondition(care.history.map { $0.0 } == history && mailbox.policies.count == requests)
+        care.clearHistory()
+        precondition(care.history.isEmpty && queue.activeGrants == 1 && queue.jobs == mailbox.jobs)
+        care.recordAlert(.cpu)
+        care.setEnabled(false)
+        precondition(!care.enabled && !care.alertsPaused && care.readings.heat == nil)
+        precondition(!queue.enabled && queue.plan.reservedUntil == nil && queue.activeGrants == 0)
+        precondition(care.history.first?.1 == .cpu && queue.stopReceipt?.sent == true)
+        precondition(queue.stopReceipt?.waiting == 1 && queue.stopReceipt?.running == 1 && queue.stopReceipt?.daily == 1)
+        guard let policy = mailbox.policies.last, policy.stopping else { fatalError("Missing stop request") }
+        let reply = policy.reply(to: mailbox.jobs, now: Date().timeIntervalSince1970)
+        precondition(reply.cancel == [release.id] && reply.permit.isEmpty)
+        care.clearHistory()
+        precondition(care.history.isEmpty && !care.enabled)
+        queue.setEnabled(true)
+        mailbox.available = false
+        queue.setEnabled(false)
+        precondition(queue.stopReceipt?.sent == false)
+        print("PASS alert pause, independent history and expiry, pending-only handback, running jobs, revoked grants and missing receipt")
     }
 }

@@ -185,6 +185,7 @@ struct AlbumView: View {
     @EnvironmentObject private var studio: Studio
     @ObservedObject var language = AppLanguage.shared
     let projectID: String
+    var focus: (() -> Void)? = nil
     @State private var detail: FocusSession?
     #if os(iOS)
     @State private var openedPhoto: FocusSession?
@@ -195,6 +196,10 @@ struct AlbumView: View {
                 let photos = studio.photos(for: project)
                 if photos.isEmpty {
                     Text(tr("完成一场达到目标时长的专注，第一张相片就会留在这里。", "Finish a full focus session to save your first scene photo.")).foregroundStyle(Color.muted)
+                    if let focus {
+                        Button(tr("回到专注", "Back to focus"), action: focus)
+                            .buttonStyle(ActionStyle()).accessibilityIdentifier("album.focus")
+                    }
                 }
                 LazyVStack(alignment: .leading, spacing: GardenSpace.section) {
                     ForEach(photos) { session in

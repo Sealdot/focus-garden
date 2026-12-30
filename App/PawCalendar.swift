@@ -160,8 +160,8 @@ struct PawCalendar: View {
                 ForEach(day.entries.sorted { $0.session.started > $1.session.started }) { entry in
                     Button { edit(entry.id) } label: {
                         HStack(spacing: GardenSpace.related) {
-                            Text(entry.session.task.isEmpty ? tr("自由专注", "Free focus") : entry.session.task)
-                                .lineLimit(1).help(entry.session.task)
+                            Text(studio.recordLabel(entry.session))
+                                .lineLimit(1).help(studio.recordLabel(entry.session))
                             Spacer(minLength: 2)
                             if let outcome = entry.session.outcome {
                                 Text(outcome.title).font(.gardenMeta.weight(.medium)).fixedSize()

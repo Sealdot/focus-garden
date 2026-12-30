@@ -291,6 +291,15 @@ struct SyncSettings: View {
     }
 }
 
+extension SyncIssue {
+    // Show the same three-way merge that resolveIssue will use. A remote-only
+    // edit must survive a conflict in an unrelated field.
+    var proposedNote: String {
+        rebased(project: remoteProject, session: remoteSession, preferLocal: true)?.session?.note
+            ?? latest?.session?.note ?? ""
+    }
+}
+
 struct IssueForm: View {
     @ObservedObject var language = AppLanguage.shared
     @EnvironmentObject var studio: Studio
@@ -298,12 +307,48 @@ struct IssueForm: View {
     let issue: SyncIssue
     @State private var note = ""
     @State private var loaded = false
+    @State private var failed = false
+
+    @ViewBuilder private func compare(_ title: String, _ local: String?, _ remote: String?) -> some View {
+        if local != remote {
+            VStack(alignment: .leading, spacing: GardenSpace.label) {
+                Text(title).font(.gardenDetail.weight(.semibold))
+                Text(tr("本机 · ", "This device · ") + display(local))
+                Text(tr("另一端 · ", "Other device · ") + display(remote))
+            }.font(.gardenDetail).textSelection(.enabled)
+        }
+    }
+
+    private func display(_ value: String?) -> String {
+        guard let value, !value.isEmpty else { return tr("未填写", "Empty") }
+        return value
+    }
+
+    private func resolve(keepLocal: Bool) {
+        let edited = issue.remoteSession != nil && note != issue.proposedNote ? note : nil
+        if studio.resolveIssue(issue.id, keepLocal: keepLocal, note: edited) {
+            dismiss()
+        } else { failed = true }
+    }
+
     var body: some View {
         FormPanel(title: tr("恢复本机输入", "Review local edits")) {
             Text(uiMessage(issue.reason)).font(.gardenMeta)
-            if let s = issue.remoteSession {
-                Text(tr("远端任务 · ", "Remote task · ") + s.task)
-                Text(tr("远端进展 · ", "Remote update · ") + s.note).textSelection(.enabled)
+            if let remote = issue.remoteSession {
+                if let local = issue.latest?.session {
+                    Text(tr("两端的记录", "Compare records")).font(.gardenSection)
+                    compare(tr("任务", "Task"), local.task, remote.task)
+                    compare(tr("标签", "Tags"), local.tags.joined(separator: " · "), remote.tags.joined(separator: " · "))
+                    compare(tr("本轮结果", "Result"), local.outcome?.title, remote.outcome?.title)
+                    compare(tr("下一步", "Next step"), local.nextStep, remote.nextStep)
+                    compare(tr("进展", "Progress"), local.note, remote.note)
+                    if local.note == remote.note {
+                        Text(tr("两端进展一致 · ", "Same update · ") + display(remote.note)).textSelection(.enabled)
+                    }
+                } else {
+                    Text(tr("另一端任务 · ", "Other task · ") + remote.task)
+                    Text(tr("另一端进展 · ", "Other update · ") + remote.note).textSelection(.enabled)
+                }
             }
             if let remote = issue.remoteProject {
                 Text(tr("另一端项目 v\(remote.version) · ", "Remote project v\(remote.version) · ") + remote.name).font(.gardenSection)
@@ -323,30 +368,39 @@ struct IssueForm: View {
                 }
                 if let decision = issue.decision { Text(uiDecision(decision)).font(.gardenDetail.weight(.medium)) }
             }
-            ForEach(issue.operations, id: \.id) { op in
-                DisclosureGroup(tr("本机 v\(op.project?.version ?? op.session?.version ?? 0) · ", "Local v\(op.project?.version ?? op.session?.version ?? 0) · ") + (op.session?.note ?? op.project?.name ?? "")) {
+            if issue.resolved == nil {
+                if issue.remoteProject != nil || issue.remoteSession != nil {
+                    if issue.remoteSession != nil {
+                        StudioField(label: tr("合并后的进展", "Merged update"), prompt: tr("可合并两端文字", "Combine both versions"), value: $note)
+                        Text(tr("提交上面编辑的进展。其他冲突字段采用本机内容，计时以另一端为准。",
+                                "Submit the update above. Other conflicting fields use local edits. Timing stays with the other device."))
+                            .font(.gardenDetail).foregroundStyle(Color.muted)
+                    }
+                    Button(issue.remoteSession != nil ? tr("提交合并后的记录", "Submit merged record") :
+                            tr("采用本机修改并提交", "Submit local changes")) { resolve(keepLocal: true) }
+                        .buttonStyle(ActionStyle()).accessibilityIdentifier("sync.merge")
+                }
+                Button(tr("本机输入另存为历史，不重复计时", "Archive local edits without adding time")) {
+                    resolve(keepLocal: false)
+                }.buttonStyle(ActionStyle(secondary: true)).accessibilityIdentifier("sync.archive")
+                if failed {
+                    Text(tr("未能保存，输入仍在这里。请重新核对记录或空间。", "Couldn’t save. Your edits are still here. Check the record or storage."))
+                        .foregroundStyle(Color.terra).font(.gardenDetail)
+                }
+                Text(tr("直接关闭会保留待处理状态。", "Closing leaves the conflict unresolved."))
+                    .font(.gardenMeta).foregroundStyle(Color.muted)
+            }
+            DisclosureGroup(tr("查看原始输入", "View original edits")) {
+                ForEach(issue.operations, id: \.id) { op in
                     if let raw = try? JSONEncoder().encode(op) {
                         Text(String(decoding: raw, as: UTF8.self)).font(.gardenMeta).textSelection(.enabled)
                     }
                 }
             }
-            if issue.resolved == nil {
-                if issue.remoteProject != nil || issue.remoteSession != nil {
-                    if issue.remoteSession != nil {
-                        StudioField(label: tr("准备提交的进展", "Update to submit"), prompt: tr("可合并两端文字", "Combine both versions"), value: $note)
-                    }
-                    Button(tr("采用本机内容并提交", "Submit local version")) {
-                        if studio.resolveIssue(issue.id, keepLocal:true, note:issue.remoteSession == nil ? nil : note) { dismiss() }
-                    }.buttonStyle(ActionStyle())
-                }
-                Button(tr("保留为独立历史，不重复计时", "Archive separately without adding time")) {
-                    if studio.resolveIssue(issue.id, keepLocal:false) { dismiss() }
-                }.buttonStyle(ActionStyle(secondary: true))
-            }
         }.environment(\.locale, language.locale)
         .onAppear {
             guard !loaded else { return }
-            note = issue.latest?.session?.note ?? ""
+            note = issue.proposedNote
             loaded = true
         }
     }

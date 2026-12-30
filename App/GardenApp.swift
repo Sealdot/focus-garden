@@ -129,6 +129,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private let studio: Studio
     private var captions: AnyCancellable?
+    private var anchorChanges: AnyCancellable?
 
     init(studio: Studio) {
         self.studio = studio
@@ -152,6 +153,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         button.target = self
         button.action = #selector(toggle(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        anchorChanges = observePawAnchor(button) { [weak popover] rect in
+            guard let popover, popover.isShown else { return }
+            popover.positioningRect = rect
+        }
         captions = bindPawStatus(button, studio: studio)
         MenuPresentation.shared.showGuide = { [weak self] in
             guard let self, let button = self.item.button, !self.popover.isShown else { return }
@@ -184,7 +189,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         TaskDesk.shared.dismissBubble()
         CoffeeBreak.shared.refresh()
         if popover.contentViewController == nil { prepareContent() }
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.show(relativeTo: .zero, of: button, preferredEdge: .minY)
         // Only text input should ask for keyboard focus, never a status update.
     }
 
@@ -202,7 +207,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         let host = NSHostingController(rootView: content)
         host.sizingOptions = [.preferredContentSize]
         popover.contentViewController = host
-        fit(host.sizeThatFits(in: NSSize(width: 348, height: 800)))
+        fit(host.sizeThatFits(in: NSSize(width: PawLayout.width, height: 800)))
     }
 
     private func fit(_ size: NSSize) {

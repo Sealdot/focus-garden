@@ -28,16 +28,39 @@ enum WorkspacePanel: Identifiable {
 
 @MainActor final class WorkspaceNavigation: ObservableObject {
     @Published var panel: WorkspacePanel?
+    #if os(macOS)
+    enum Destination: String, CaseIterable {
+        case home, todos, history, paws
+
+        var title: String {
+            switch self {
+            case .home: return tr("专注", "Focus")
+            case .todos: return tr("待办", "To-dos")
+            case .history: return tr("专注记录", "History")
+            case .paws: return tr("爪印日历", "Paw calendar")
+            }
+        }
+    }
+
+    @Published var destination = Destination.home
+    @Published var selectedTodoID: String?
+    @Published var importedText: String?
+    var showingHistory: Bool { destination == .history }
+    var showingPaws: Bool { destination == .paws }
+
+    func choose(_ todo: GardenTodo?, text: String? = nil) {
+        selectedTodoID = todo?.id
+        importedText = text
+        destination = .home
+    }
+    #else
     @Published var showingHistory = false
+    #endif
 
     func libraryChanged(paired: Bool) {
         if paired, case .sync? = panel { return }
         panel = nil
     }
-
-    #if os(macOS)
-    @Published var showingPaws = false
-    #endif
 }
 
 #if os(iOS)

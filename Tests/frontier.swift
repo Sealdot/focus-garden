@@ -51,6 +51,20 @@ import Foundation
         precondition(FrontierNews.ranked(combined, now: published) == papers + posts)
         precondition(FrontierNews.ranked(combined, now: published.addingTimeInterval(-1)).isEmpty)
         precondition(FrontierNews.ranked(combined, now: published.addingTimeInterval(14 * 86400 + 1)).isEmpty)
+        let awsFeed = rss.replacingOccurrences(of: "huggingface.co/blog/", with: "aws.amazon.com/blogs/machine-learning/")
+            .replacingOccurrences(of: "LoRA fine-tuning", with: "Designing an MCP Gateway")
+        let aws = try FrontierNews.parse(Data(awsFeed.utf8), from: .aws)
+        let googleFeed = rss.replacingOccurrences(of: "huggingface.co", with: "research.google")
+        let google = try FrontierNews.parse(Data(googleFeed.utf8), from: .google)
+        let mismatch = try FrontierNews.parse(Data(awsFeed.utf8), from: .google)
+        precondition(aws.count == 1 && aws[0].angle == .agent && google.count == 1 && mismatch.isEmpty)
+        precondition(papers[0].fresh(at: published.addingTimeInterval(72 * 3600)))
+        precondition(!papers[0].fresh(at: published.addingTimeInterval(72 * 3600 + 1)))
+        let ninthDay = published.addingTimeInterval(9 * 86400)
+        precondition(FrontierNews.ranked(combined, now: ninthDay).isEmpty && papers[0].recent(at: ninthDay))
+        precondition(posts[0].source.publisher == papers[0].source.publisher)
+        precondition(FrontierNews.pick(posts + aws, after: [papers[0].source.publisher], angle: .vision) == aws[0])
+        print("PASS 72h limit, history, new feed host restrictions and publisher rotation")
         print("PASS old preferences opt out, RSS/JSON, source restriction, dedup, date, ranking, size and markup")
 
         let client = Client()
@@ -66,12 +80,29 @@ import Foundation
         for _ in 0..<100 where guide.readingNews { try await Task.sleep(nanoseconds: 10_000_000) }
         precondition(guide.story == live && guide.unseenStory(at: Date()) == nil && client.pending.isEmpty)
         guide.post()
+        guide.startQuestion()
+        guide.post()
+        precondition(guide.asking && client.pending.isEmpty && !guide.canPrepare)
+        precondition(guide.recentStories == [live] && !guide.wasOpened(live))
+        guide.openedSource(live, accepted: false)
+        precondition(guide.linkFailed && !guide.wasOpened(live))
+        guide.openedSource(live, accepted: true)
+        precondition(!guide.linkFailed && guide.wasOpened(live))
+        guide.clearRecent()
+        precondition(guide.recentStories.isEmpty && !guide.wasOpened(live) && guide.unseenStory(at: Date()) == nil)
+        let unsafe = FrontierStory(source: .paper, url: live.url, published: live.published,
+                                   title: "Long \"title\"\nnext", excerpt: "", angle: .cache)
+        precondition(!unsafe.material.contains("excerpt") && !unsafe.material.contains(live.url.absoluteString))
+        precondition(unsafe.material.split(separator: "\n").count == 3 && unsafe.material.contains("\\nnext"))
+        guide.reply = "User-selected excerpt. Explain this part."
+        guide.post()
         guide.post()
         precondition(guide.busy && guide.canResume && guide.preview == nil && client.pending.count == 1 && client.sent.isEmpty)
         let first = client.pending[0]
         client.finish(.offer(client.offer))
         first(.offer(client.offer))
         precondition(guide.sending && client.sent.count == 1 && client.sent[0].contains("Public sample"))
+        precondition(client.sent[0].contains(guide.reply) && !client.sent[0].contains(live.url.absoluteString))
         precondition(!client.sent[0].contains("do not send") && !client.sent[0].contains("private-session"))
         client.finish(.answer("reply A"))
         guide.readingProgress = 0.5
@@ -139,6 +170,58 @@ import Foundation
         client.finish(.answer("OK"))
         print("PASS private note review, unrelated starter removed, failure keeps draft, 3200/3201 bytes")
 
+        guide.reply = "Keep my draft"
+        guide.prepare()
+        client.finish(.offer(client.offer))
+        guide.preview = "Only this edited text"
+        guide.send()
+        precondition(guide.sending && client.sent.last == "Only this edited text")
+        let sent = client.sent.count
+        guide.stopWaiting()
+        precondition(guide.previewEdited && guide.preview == "Only this edited text" && !guide.canSend)
+        client.finish(.answer("late"))
+        precondition(guide.previewEdited && guide.answer == "OK" && client.sent.count == sent)
+        guide.prepareOnce(guide.preview!)
+        client.finish(.exhausted)
+        precondition(guide.previewEdited && guide.preview == "Only this edited text" && client.sent.count == sent)
+        guide.cancel()
+        print("PASS stopped and expired previews retain user edits and never replay a delayed send")
+
+        let alternate = FrontierStory(source: .blog, url: posts[0].url, published: live.published,
+                                      title: "Alternate post", excerpt: "", angle: .tuning)
+        let once = WaitingGuide(defaults: defaults, news: { [live, alternate] in [live, alternate] }, client: { client })
+        once.load("once")
+        once.choose(job)
+        once.readFrontier()
+        for _ in 0..<100 where once.readingNews { try await Task.sleep(nanoseconds: 10_000_000) }
+        let initial = once.story
+        once.findAnotherStory()
+        precondition(once.story != initial && once.recentStories.count == 2 && once.prefs.seenStories == nil)
+        once.load("other")
+        precondition(once.recentStories.isEmpty && !once.canResume && client.pending.isEmpty)
+        print("PASS one-time recommendations rotate without subscriptions or cross-library history")
+
+        let news = FrontierStory(source: .aws, url: aws[0].url, published: live.published.addingTimeInterval(-3600),
+                                 title: "AI agents", excerpt: "", angle: .agent)
+        let oldNews = FrontierStory(source: .google, url: google[0].url, published: live.published.addingTimeInterval(-90000),
+                                    title: "Older story", excerpt: "", angle: .training)
+        precondition(FrontierNews.pick([live, oldNews], after: [live.source.publisher], angle: .cache) == live)
+        let follow = WaitingGuide(defaults: defaults, news: { [live, alternate, news] in [live, alternate, news] }, client: { client })
+        follow.load("rotation")
+        follow.choose(job)
+        follow.prefs.frontier = true
+        follow.readFrontier()
+        for _ in 0..<100 where follow.readingNews { try await Task.sleep(nanoseconds: 10_000_000) }
+        precondition(follow.story == live && follow.unseenStory(at: Date()) == news)
+        follow.another()
+        precondition(follow.story == news)
+        follow.prefs.lastNewsInvite = Date()
+        follow.prefs.lastNewsPublisher = live.source.publisher
+        precondition(!follow.inviteFrontier(at: Date(), target: "x", batch: []) { _ in preconditionFailure() })
+        follow.prefs.lastNewsInvite = Date().addingTimeInterval(-12 * 3600)
+        precondition(follow.inviteFrontier(at: Date(), target: "x", batch: []) { $0 == alternate })
+        precondition(follow.unseenStory(at: Date()) == nil)
+        print("PASS fresh-first manual rotation, single-publisher cooldown, unseen invitations")
         let offline = WaitingGuide(defaults: defaults, news: { throw URLError(.notConnectedToInternet) }, client: { client })
         offline.choose(job)
         offline.readFrontier()

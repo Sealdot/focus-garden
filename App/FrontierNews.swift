@@ -4,10 +4,30 @@ import CryptoKit
 
 /// Only public feeds. Interest names, project metadata and chat are never inputs.
 struct FrontierStory: Equatable, Sendable {
-    enum Source: String, Sendable {
+    enum Source: String, Sendable, CaseIterable {
         case paper = "Hugging Face · Papers"
         case blog = "Hugging Face"
         case nvidia = "NVIDIA"
+        case google = "Google Research"
+        case aws = "AWS ML"
+
+        var publisher: String { self == .paper ? Source.blog.rawValue : rawValue }
+
+        var feed: String {
+            switch self {
+            case .paper: return "https://huggingface.co/api/daily_papers"
+            case .blog: return "https://huggingface.co/blog/feed.xml"
+            case .nvidia: return "https://developer.nvidia.cn/blog/feed/"
+            case .google: return "https://research.google/blog/rss/"
+            case .aws: return "https://aws.amazon.com/blogs/machine-learning/feed/"
+            }
+        }
+
+        func accepts(_ url: URL) -> Bool {
+            let prefix = self == .aws ? "/blogs/machine-learning/" : "/blog/"
+            return self != .paper && url.host == URL(string: feed)?.host &&
+                url.path.hasPrefix(prefix) && url.path.count > prefix.count
+        }
     }
 
     let source: Source
@@ -19,6 +39,11 @@ struct FrontierStory: Equatable, Sendable {
 
     var id: String { Data(SHA256.hash(data: Data(url.absoluteString.utf8)).prefix(12)).base64EncodedString() }
 
+    func fresh(at now: Date) -> Bool {
+        (0...72 * 3600).contains(now.timeIntervalSince(published))
+    }
+
+    // Explicit reading history outlives eligibility for a new recommendation.
     func recent(at now: Date) -> Bool {
         (0...14 * 86400).contains(now.timeIntervalSince(published))
     }
@@ -45,7 +70,10 @@ struct FrontierStory: Equatable, Sendable {
             case .vision: return ["vision-language", "multimodal", "多模态"]
             case .inference: return ["inference engine", "llm inference", "vllm", "推理加速", "推理引擎"]
             case .training: return ["reinforcement learning", "pretraining", "pre-training", "强化学习", "预训练"]
-            case .agent: return ["multi-agent", "agent harness", "智能体架构", "多智能体", "ai 智能体"]
+            case .agent:
+                return ["multi-agent", "agent harness", "ai agents", "ai agent ", "agentic ai", "agentic rl",
+                        "managed agents", "coding agent", "mcp gateway", "tool calling", "agent permissions",
+                        "智能体架构", "多智能体", "ai 智能体", "工具调用", "智能体权限"]
             }
         }
 
@@ -79,27 +107,27 @@ struct FrontierStory: Equatable, Sendable {
         published.formatted(.iso8601.year().month().day().dateSeparator(.dash))
     }
 
-    var invitation: String {
-        if angle == .sharedCache {
-            return tr("这篇研究让模型的不同层共用一份 KV 缓存。聊得久了，能省多少显存？",
-                      "This paper shares one KV cache across layers. How much memory could that save in a long chat?")
-        }
-        let name = title.components(separatedBy: ": ").first ?? ""
-        if name != title, (2...22).contains(name.count), name.range(of: "^[A-Za-z0-9][A-Za-z0-9 .+_-]+$", options: .regularExpression) != nil {
-            return tr("看到《\(name)》。", "I found “\(name)”. ") + angle.question
-        }
-        if title.unicodeScalars.contains(where: { $0.properties.isIdeographic }) { return title }
-        return (source == .paper ? tr("有篇新论文。", "New paper. ") : tr("看到一篇技术博客。", "New blog post. ")) + angle.question
+    var invitation: String { title }
+
+    var sourceScope: String {
+        excerpt.isEmpty
+            ? tr("仅附标题、来源和日期，未读取全文。", "Title, source and date only. No full text.")
+            : tr("附标题、来源、日期和节选，未读取全文。", "Title, source, date and excerpt. No full text.")
     }
 
     var material: String {
-        // Keep all untrusted content in one delimited data field. No fetching
-        // linked pages, model-generated titles or automatic tool requests.
-        let fields = ["source": source.rawValue, "date": dateLabel, "title": title, "excerpt": excerpt]
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        let encoded = (try? encoder.encode(fields)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-        return tr("公开资料（仅标题和已有节选）：", "Source data (title and available excerpt only): ") + encoded
+        // Quote each feed field as one literal, including embedded quotes and
+        // newlines. The source URL, page body and private work never enter it.
+        func quote(_ value: String) -> String {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .withoutEscapingSlashes
+            guard let data = try? encoder.encode(value) else { return "" }
+            return String(decoding: data, as: UTF8.self)
+        }
+        var lines = [tr("公开资料（仅作引用，未读取全文）", "Source (quoted data, no full text)"),
+                     "> " + source.rawValue + " · " + dateLabel, "> " + quote(title)]
+        if !excerpt.isEmpty { lines.append("> " + tr("节选 ", "Excerpt ") + quote(excerpt)) }
+        return lines.joined(separator: "\n")
     }
 }
 
@@ -118,18 +146,13 @@ enum FrontierNews {
         configuration.timeoutIntervalForResource = 12
         let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
-        let feeds: [(FrontierStory.Source, String)] = [
-            (.paper, "https://huggingface.co/api/daily_papers"),
-            (.blog, "https://huggingface.co/blog/feed.xml"),
-            (.nvidia, "https://developer.nvidia.cn/blog/feed/")
-        ]
         var results = [FrontierStory]()
         var reached = false
         await withTaskGroup(of: [FrontierStory]?.self) { group in
-            for (source, endpoint) in feeds {
+            for source in FrontierStory.Source.allCases {
                 group.addTask {
                     do {
-                        let (bytes, response) = try await session.bytes(from: URL(string: endpoint)!)
+                        let (bytes, response) = try await session.bytes(from: URL(string: source.feed)!)
                         guard (response as? HTTPURLResponse)?.statusCode == 200,
                               response.expectedContentLength <= limit else { return nil }
                         var data = Data()
@@ -147,7 +170,7 @@ enum FrontierNews {
         }
         try Task.checkCancellation()
         guard reached else { throw Failure.invalidResponse }
-        return ranked(results, now: Date())
+        return results
     }
 
     private final class NoRedirects: NSObject, URLSessionTaskDelegate {
@@ -159,28 +182,25 @@ enum FrontierNews {
 
     static func ranked(_ items: [FrontierStory], now: Date) -> [FrontierStory] {
         var titles = Set<String>(), links = Set<URL>()
-        func score(_ item: FrontierStory) -> Double {
-            let priority: Double
-            switch item.angle {
-            case .sharedCache, .cache, .experts, .attention, .quantization, .speculation: priority = 3
-            case .agent, .vision, .training: priority = 0
-            default: priority = 1
-            }
-            return item.published.timeIntervalSince1970 / 86400 + priority + (item.excerpt.isEmpty ? 0 : 1)
-        }
-        let sorted = items.filter { $0.recent(at: now) }.sorted {
-            let a = score($0), b = score($1)
-            return a == b ? $0.url.absoluteString < $1.url.absoluteString : a > b
+        return items.filter { $0.fresh(at: now) }.sorted {
+            if $0.published != $1.published { return $0.published > $1.published }
+            if $0.excerpt.isEmpty != $1.excerpt.isEmpty { return !$0.excerpt.isEmpty }
+            if $0.source != $1.source { return $0.source.rawValue > $1.source.rawValue }
+            return $0.url.absoluteString < $1.url.absoluteString
         }.filter { links.insert($0.url).inserted && titles.insert($0.title.lowercased()).inserted }
-        // Offer different lines of discussion before repeating a topic.
-        var angles = Set<FrontierStory.Angle>()
-        var rest = [FrontierStory]()
-        let first = sorted.filter {
-            if angles.insert($0.angle).inserted { return true }
-            rest.append($0)
-            return false
+    }
+
+    // Rotate at selection time, after excluding seen stories. A change of
+    // publisher or topic cannot promote a story more than a day older.
+    static func pick(_ ranked: [FrontierStory], after publishers: [String],
+                     angle: FrontierStory.Angle?) -> FrontierStory? {
+        guard let newest = ranked.first else { return nil }
+        func cost(_ story: FrontierStory) -> Int {
+            let rank = publishers.firstIndex(of: story.source.publisher) ?? publishers.count
+            return (publishers.count - rank) * 2 + (story.angle == angle ? 1 : 0)
         }
-        return first + rest
+        return ranked.prefix { newest.published.timeIntervalSince($0.published) < 86400 }
+            .min { cost($0) < cost($1) }
     }
 
     private struct Entry: Decodable {
@@ -218,8 +238,7 @@ enum FrontierNews {
         return reader.rows.compactMap { row in
             guard let link = row["link"]?.trimmed, let url = URL(string: link),
                   url.scheme == "https", url.user == nil, url.password == nil, url.port == nil,
-                  url.host == (source == .blog ? "huggingface.co" : "developer.nvidia.cn"),
-                  url.path.hasPrefix("/blog/"), url.path.count > 6,
+                  source.accepts(url),
                   let raw = row["pubDate"], let date = format.date(from: raw.trimmed) else { return nil }
             return story(source, url, date, row["title"] ?? "", row["description"] ?? "")
         }

@@ -8,24 +8,35 @@ struct WorkspaceView: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var language = AppLanguage.shared
     @ObservedObject private var rest = CoffeeBreak.shared
+    @ObservedObject private var companion = DesktopCompanion.shared
     @StateObject var navigation = WorkspaceNavigation()
     @State private var filter = JournalFilter()
     @State private var historyPosition: String?
+    @State private var todos = TodoFlow()
+    @State private var pendingForms: [String: TodoFlow] = [:]
     @State private var coat = Coat.honey
 
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            if navigation.showingPaws {
+            switch navigation.destination {
+            case .todos:
+                TodoBoard(flow: todos, scope: studio.focusDraftScope, pick: { navigation.choose($0) },
+                          useText: { navigation.choose(nil, text: $0) }, back: { navigation.destination = .home },
+                          openRecord: { navigation.panel = .edit($0) })
+                    .padding(.horizontal, GardenSpace.page).padding(.bottom, GardenSpace.section)
+                    .frame(maxWidth: 760).frame(maxWidth: .infinity)
+                    .buttonStyle(.plain).font(.gardenBody)
+            case .paws:
                 PawCalendar { navigation.panel = .edit($0) }
-            } else if navigation.showingHistory {
+            case .history:
                 ScrollView {
                     Journal(filter: $filter, edit: { navigation.panel = .edit($0) },
-                            focus: { navigation.showingHistory = false })
+                            focus: { navigation.destination = .home })
                         .padding(.horizontal, GardenSpace.page).padding(.vertical, GardenSpace.group)
                         .frame(maxWidth: 800).frame(maxWidth: .infinity)
                 }.scrollPosition(id: $historyPosition)
-            } else {
+            case .home:
                 focus
             }
         }
@@ -37,16 +48,26 @@ struct WorkspaceView: View {
             rest.attach(studio)
         }
         .onChange(of: scenePhase) { _, phase in studio.setVisible(phase == .active) }
+        .onReceive(NotificationCenter.default.publisher(for: NSText.didChangeNotification)) { FocusInput.changed($0) }
+        .onChange(of: studio.focusDraftScope) { previous, current in
+            if todos.hasDraft { pendingForms[previous] = todos }
+            todos = pendingForms.removeValue(forKey: current) ?? TodoFlow()
+            navigation.selectedTodoID = nil
+            navigation.importedText = nil
+        }
+        .onChange(of: studio.active?.id) { _, id in
+            if id != nil { navigation.selectedTodoID = nil }
+        }
         .onChange(of: studio.systemLibraryID) { _, _ in
+            pendingForms.removeAll()
+            todos = TodoFlow()
             navigation.panel = nil
-            navigation.showingPaws = false
-            navigation.showingHistory = false
+            navigation.destination = .home
             historyPosition = nil
             filter = JournalFilter()
         }
         .studioSystemRoutes(studio) { id in
-            navigation.showingPaws = false
-            navigation.showingHistory = id != nil
+            navigation.destination = id == nil ? .home : .history
             navigation.panel = id.map { .edit($0) }
         }
         .sheet(item: $navigation.panel) { item in
@@ -70,7 +91,10 @@ struct WorkspaceView: View {
         case .sync: SyncSettings(address: studio.data.endpoint)
         case .settings(let project): ProjectSettings(project: project)
         case .room(let project): ProjectRoom(project: project)
-        case .album(let id): AlbumView(projectID: id)
+        case .album(let id): AlbumView(projectID: id) {
+            navigation.destination = .home
+            navigation.panel = nil
+        }
         case .edit(let id): RecordForm(id: id)
         case .finish(let id): RecordForm(id: id, startEditing: true)
         }
@@ -79,9 +103,7 @@ struct WorkspaceView: View {
     private var toolbar: some View {
         HStack(spacing: GardenSpace.group) {
             HStack(spacing: 2) {
-                tab(false, tr("专注", "Focus"))
-                tab(true, tr("专注记录", "History"))
-                tab(false, tr("爪印日历", "Paw calendar"), paws: true)
+                ForEach(WorkspaceNavigation.Destination.allCases, id: \.self) { tab($0) }
             }
             .padding(GardenSpace.label).background(Color.gardenSoft, in: Capsule())
             .fixedSize()
@@ -100,7 +122,12 @@ struct WorkspaceView: View {
         return Button { navigation.panel = .sync } label: {
             HStack(spacing: GardenSpace.label) {
                 Image(systemName: state.icon)
-                if warning { Text(state.uiTitle).lineLimit(2) }
+                if warning {
+                    ViewThatFits(in: .horizontal) {
+                        Text(state.uiTitle).fixedSize()
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                }
             }.font(.gardenMeta).frame(minHeight: 28)
         }
         .buttonStyle(.plain).foregroundStyle(warning ? Color.terra : .muted)
@@ -108,22 +135,21 @@ struct WorkspaceView: View {
         .help(state.uiDetail)
     }
 
-    private func tab(_ history: Bool, _ title: String, paws: Bool = false) -> some View {
-        let selected = paws ? navigation.showingPaws : !navigation.showingPaws && navigation.showingHistory == history
+    private func tab(_ page: WorkspaceNavigation.Destination) -> some View {
+        let selected = navigation.destination == page
         return Button {
-            navigation.showingPaws = paws
-            navigation.showingHistory = history
+            navigation.destination = page
         } label: {
-            Text(title)
+            Text(page.title)
                 .font(.gardenBody.weight(.semibold))
-                .padding(.horizontal, GardenSpace.section).frame(height: 32)
+                .padding(.horizontal, GardenSpace.group).frame(height: 32)
                 .foregroundStyle(selected ? Color.white : Color.muted)
                 .background(selected ? Color.moss : Color.clear, in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier(paws ? "focus.paws" : history ? "focus.history" : "focus.home")
+        .accessibilityIdentifier("focus." + page.rawValue)
     }
 
     private var more: some View {
@@ -137,7 +163,7 @@ struct WorkspaceView: View {
                             } else { Text(option.name) }
                         }
                     }
-                }
+                }.disabled(studio.active != nil)
                 Button(tr("项目设置", "Project settings")) { navigation.panel = .settings(project) }
             }
             Button(tr("新建项目", "New project")) { navigation.panel = .newProject }
@@ -146,7 +172,17 @@ struct WorkspaceView: View {
                 Button(tr("查看房间", "View room")) { navigation.panel = .room(project) }
                 Button(tr("项目相册", "Project album")) { navigation.panel = .album(project.id) }
             }
-            Button(tr("显示桌面伙伴", "Show desktop cat")) { DesktopCompanion.shared.revealPet() }
+            if companion.meetingHidden {
+                Button(companion.meetingOverrideTitle) { companion.revealPet() }
+            } else if companion.petHidden {
+                Button(tr("显示桌面伙伴", "Show desktop cat")) { companion.revealPet() }
+            } else {
+                Button(companion.visibilityTitle) { companion.setPetHidden(true) }
+            }
+            if companion.mouseThrough {
+                Button(tr("恢复点击桌宠", "Enable pet clicks")) { companion.setMouseThrough(false) }
+            }
+            Divider()
             Button(tr("同步与资料库", "Sync and library")) { navigation.panel = .sync }
         } label: {
             Image(systemName: "ellipsis.circle").font(.system(size: 16))
@@ -161,7 +197,7 @@ struct WorkspaceView: View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             BrewPreview(studio: studio)
-                .frame(width: 176, height: 102)
+                .frame(width: 176, height: navigation.selectedTodoID == nil ? 102 : 76)
                 .accessibilityHidden(true)
             if let active = studio.active {
                 activeControls(active)
@@ -170,7 +206,7 @@ struct WorkspaceView: View {
             } else {
                 let project = studio.selected
                 let scope = studio.data.spaceID ?? studio.systemLibraryID
-                FocusComposer(project: project, scope: scope)
+                FocusComposer(project: project, scope: scope, navigation: navigation)
                     .id(FocusComposer.draftKey(scope, project))
             }
             Spacer(minLength: 14)
@@ -184,11 +220,12 @@ struct WorkspaceView: View {
         let left = session.remaining(at: studio.now)
         let state = left == 0 ? tr("等待保存", "Waiting to save") :
             paused ? tr("已暂停", "Paused") : session.stopwatch ? tr("正计时", "Count up") : tr("专注中", "Focusing")
+        let name = studio.displayTitle(for: session)
         return VStack(spacing: GardenSpace.group) {
             FocusDigits(seconds: session.displaySeconds(at: studio.now))
-            Text(session.task.isEmpty ? state : state + " · " + session.task)
+            Text(name.isEmpty ? state : state + " · " + name)
                 .font(.gardenBody.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
-                .help(session.task)
+                .help(name)
             if !session.stopwatch {
                 ProgressView(value: Double(session.duration - left), total: Double(max(1, session.duration)))
                     .progressViewStyle(.linear).tint(Color.moss).frame(maxWidth: 280)
@@ -201,6 +238,9 @@ struct WorkspaceView: View {
     private var breakControls: some View {
         VStack(spacing: GardenSpace.section) {
             FocusDigits(seconds: rest.remaining)
+            if let id = navigation.selectedTodoID, let todo = studio.openTodos.first(where: { $0.id == id }) {
+                Text(tr("休息后待开始 · ", "Ready after break · ") + todo.title).font(.gardenBody).lineLimit(1)
+            }
             Text(tr("休息中 · 不计入专注时间", "Break time is excluded from focus totals."))
                 .foregroundStyle(Color.muted)
             Button(tr("结束休息", "End break")) { rest.skip() }
@@ -214,7 +254,7 @@ struct WorkspaceView: View {
             ?? studio.selected
         return HStack(spacing: GardenSpace.group) {
             if let current {
-                if studio.active == nil {
+                if studio.active == nil && studio.projects.count > 1 {
                     Menu {
                         ForEach(studio.projects) { project in
                             Button(project.name) { studio.select(project.id) }
@@ -226,7 +266,7 @@ struct WorkspaceView: View {
                     }
                     .menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true)
                     .help(tr("切换项目", "Switch project")).accessibilityIdentifier("focus.switchProject")
-                } else {
+                } else if studio.active != nil || !["日常", "Everyday"].contains(current.name) {
                     Label(current.name, systemImage: "folder").lineLimit(1).truncationMode(.middle).help(current.name)
                 }
             }
@@ -266,6 +306,8 @@ private struct FocusComposer: View {
     @ObservedObject private var language = AppLanguage.shared
     let project: Project?
     let scope: String
+    @ObservedObject var navigation: WorkspaceNavigation
+    @State private var includeTitle = false
     @State private var draft: StartDraft
     @State private var customDuration = false
     @State private var showTags = false
@@ -275,7 +317,8 @@ private struct FocusComposer: View {
         return "studio.draft.quick.\(scope)"
     }
 
-    init(project: Project?, scope: String) {
+    init(project: Project?, scope: String, navigation: WorkspaceNavigation) {
+        self.navigation = navigation
         self.project = project
         self.scope = scope
         let key = Self.draftKey(scope, project)
@@ -289,6 +332,7 @@ private struct FocusComposer: View {
     private var task: String {
         if let value = draft.task { return value }
         guard let project, let previous = studio.continuation(for: project) else { return "" }
+        guard studio.todo(forSession: previous.id) == nil else { return "" }
         if let next = previous.nextStep, !next.trimmed.isEmpty { return next }
         return previous.task
     }
@@ -296,20 +340,53 @@ private struct FocusComposer: View {
     var body: some View {
         VStack(spacing: GardenSpace.section) {
             duration
-            HStack(spacing: GardenSpace.related) {
-                GardenTextField(tr("这次想做什么？（选填）", "What will you work on? (optional)"),
-                          text: Binding(get: { task }, set: { draft.task = $0 }))
-                    .textFieldStyle(.plain).font(.gardenInput)
-                    .accessibilityLabel(tr("任务（选填）", "Task (optional)"))
-                    .accessibilityIdentifier("focus.task")
-                if project != nil { tags }
+            if let id = navigation.selectedTodoID {
+                VStack(spacing: GardenSpace.label) {
+                    HStack {
+                        if let item = studio.openTodos.first(where: { $0.id == id }) {
+                            VStack(alignment: .leading, spacing: GardenSpace.label) {
+                                Text(verbatim: item.title).font(.gardenInput).lineLimit(1).help(item.title)
+                                if !item.nextStep.isEmpty {
+                                    Text(item.nextStep).font(.gardenDetail).foregroundStyle(Color.muted).lineLimit(1).help(item.nextStep)
+                                }
+                            }
+                        } else {
+                            Text(tr("待办已完成或移除", "To-do completed or removed")).font(.gardenDetail)
+                        }
+                        Spacer()
+                        chooseTodo
+                        Button { includeTitle = false; navigation.choose(nil) } label: {
+                            Image(systemName: "xmark.circle").frame(width: 28, height: 28)
+                        }.buttonStyle(.plain).accessibilityLabel(tr("取消选择", "Clear selection")).accessibilityIdentifier("focus.clearTodo")
+                    }.gardenField(compound: true)
+                    Toggle(studio.sharesFocusRecords ? tr("标题也写入同步记录", "Include title in synced record") :
+                        tr("标题也写入专注记录", "Include title in focus record"), isOn: $includeTitle)
+                        .font(.gardenDetail).accessibilityIdentifier("focus.includeTitle")
+                }.frame(width: 350)
+            } else {
+                HStack(spacing: GardenSpace.label) {
+                    GardenTextField(tr("这次想做什么？（选填）", "What will you work on? (optional)"),
+                              text: Binding(get: { task }, set: { draft.task = $0 }))
+                        .textFieldStyle(.plain).font(.gardenInput)
+                        .accessibilityLabel(tr("任务（选填）", "Task (optional)"))
+                        .accessibilityIdentifier("focus.task")
+                    chooseTodo
+                    if project != nil { tags }
+                }
+                .gardenField(compound: true).frame(width: 350)
             }
-            .gardenField(compound: true).frame(width: 322)
             Button(action: start) {
                 Label(tr("开始专注", "Start focus"), systemImage: "play.fill")
             }
             .buttonStyle(ActionStyle()).frame(width: 220)
+            .disabled(navigation.selectedTodoID.map { id in !studio.openTodos.contains { $0.id == id } } ?? false)
             .accessibilityIdentifier("focus.start")
+        }
+        .onAppear {
+            if let text = navigation.importedText {
+                draft.task = text
+                navigation.importedText = nil
+            }
         }
         .onChange(of: draft) { _, next in
             DraftStorage.write(next, key: Self.draftKey(scope, project))
@@ -360,6 +437,13 @@ private struct FocusComposer: View {
         .accessibilityIdentifier("focus.duration")
     }
 
+    private var chooseTodo: some View {
+        Button { navigation.destination = .todos } label: {
+            Image(systemName: "checklist").frame(width: 28, height: 28)
+        }.buttonStyle(.plain).help(tr("选择待办", "Choose a to-do"))
+            .accessibilityLabel(tr("选择待办", "Choose a to-do")).accessibilityIdentifier("focus.chooseTodo")
+    }
+
     private var tags: some View {
         let hasTags = !(draft.tags ?? "").trimmed.isEmpty
         return Button { showTags.toggle() } label: {
@@ -378,11 +462,18 @@ private struct FocusComposer: View {
     }
 
     private func start() {
-        guard studio.active == nil, (studio.data.spaceID ?? studio.systemLibraryID) == scope,
+        guard !FocusInput.composing, studio.active == nil, (studio.data.spaceID ?? studio.systemLibraryID) == scope,
               studio.selected?.id == project?.id else { return }
         let key = Self.draftKey(scope, project)
         let tags = tagList(draft.tags ?? "")
         let started: Bool
+        if let id = navigation.selectedTodoID {
+            // Preserve any unrelated free-focus draft, including its tags.
+            if studio.startTodo(id, seconds: seconds, countUp: draft.countUp == true, includeTitle: includeTitle) {
+                navigation.selectedTodoID = nil
+            }
+            return
+        }
         if let project, !tags.isEmpty {
             started = studio.start(projectID: project.id, task: task, tags: tags, duration: seconds, countUp: draft.countUp == true)
         } else {

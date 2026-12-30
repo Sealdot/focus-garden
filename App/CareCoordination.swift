@@ -81,6 +81,17 @@ extension GateJob {
         }
     }
 
+    var dayScope: String {
+        let source = tr("仅限同一目录、同一项目中由 ", "Only in this folder and project, from ") + tool.rawValue
+        if action == .simulator {
+            return source + tr(" 发起的模拟器启动，不区分设备。", " · simulator starts on any device.")
+        }
+        if detail == nil {
+            return source + tr(" 发起的旧版构建请求，无法区分操作、平台和配置。", " · legacy build requests without step, platform or configuration details.")
+        }
+        return source + tr(" 发起的「", " · ") + taskTitle + tr("」。", ".")
+    }
+
     var status: String {
         switch stage {
         case .running: return tr("已启动，等待原工具完成", "Started · waiting for completion")
@@ -91,14 +102,14 @@ extension GateJob {
         case .waiting: break
         }
         switch reason {
-        case .memory: return tr("内存吃紧，等恢复后再启动", "Low memory · waiting for recovery")
-        case .cpu: return tr("等处理器空下来", "Waiting for CPU")
-        case .paging: return tr("内存正在频繁换出", "Heavy memory swapping")
+        case .memory: return tr("内存吃紧", "Low memory")
+        case .cpu: return tr("处理器繁忙", "CPU busy")
+        case .paging: return tr("等内存换出减少", "Waiting for swap activity to ease")
         case .disk: return tr("磁盘空间不足", "Low disk space")
         case .settling: return tr("正在确认电脑是否稳定", "Checking for sustained recovery")
         case .lock: return tr("另一项工作还在用电脑", "Another job holds the lock")
         case .unknown: return tr("读数不全，先等等", "Waiting for missing readings")
-        case .approval, .ready: return tr("等原工具确认启动", "Waiting for startup confirmation")
+        case .approval, .ready: return tr("等待启动确认", "Awaiting start confirmation")
         }
     }
 }
@@ -161,6 +172,13 @@ struct GatePlan {
     @Published private(set) var jobs = [GateJob]()
     @Published private(set) var plan = GatePlan()
     @Published private(set) var unavailable = false
+    struct StopReceipt {
+        let waiting: Int
+        let running: Int
+        let daily: Int
+        let sent: Bool
+    }
+    @Published private(set) var stopReceipt: StopReceipt?
     private let client: TaskStatusReading
     private var timer: Timer?
     private var pending = false
@@ -184,14 +202,31 @@ struct GatePlan {
         if defaults.bool(forKey: key) { setEnabled(true) }
     }
 
+    var activeGrants: Int {
+        let now = Date()
+        return plan.today.values.filter { $0.expires > now }.count
+    }
+
     func setEnabled(_ on: Bool) {
         guard enabled != on else { return }
         enabled = on
         defaults.set(on, forKey: key)
+        stopReceipt = nil
         if !on {
+            let previous = jobs
+            let daily = activeGrants
             invalidate()
-            client.read(.gate(.init(issued: Date().timeIntervalSince1970, stopping: true))) { [weak self] _ in
-                guard let self, !self.enabled else { return }
+            let token = generation
+            client.read(.gate(.init(issued: Date().timeIntervalSince1970, stopping: true))) { [weak self] result in
+                guard let self, !self.enabled, self.generation == token else { return }
+                // The service acknowledges writing the handback request, not a launcher exit.
+                let rows: [GateJob]
+                let sent: Bool
+                if case let .jobs(updated) = result { rows = updated; sent = true }
+                else { rows = previous; sent = false }
+                self.stopReceipt = StopReceipt(waiting: rows.filter(\.pending).count,
+                                               running: rows.filter { $0.stage == .running }.count,
+                                               daily: daily, sent: sent)
                 self.client.close()
             }
         } else { refresh() }
@@ -229,7 +264,10 @@ struct GatePlan {
     var restriction: String? {
         let care = ComputerCare.shared
         if !care.canCoordinate {
-            return care.state.active ? care.headline : tr("等电脑稳定", "Waiting for the Mac to settle")
+            if care.state.active || (care.readings.memory == .warning && !care.state.allowsWork(care.readings)) {
+                return care.headline
+            }
+            return tr("等电脑稳定", "Waiting for the Mac to settle")
         }
         if DesktopCompanion.shared.environment == .meeting { return tr("会议结束后再安排", "Waiting for meeting to end") }
         if let end = plan.reservedUntil, end > Date() {
@@ -240,8 +278,12 @@ struct GatePlan {
 
     var headline: String {
         if unavailable || lost { return tr("没收到回执，请查看原工具", "No receipt · check the original tool") }
-        if let job = needsDecision { return job.displayProject + " · " + job.taskTitle }
-        if let job = jobs.first { return job.pending ? (restriction ?? job.status) : job.status }
+        if let job = needsDecision { return tr("等你决定 · ", "Your decision · ") + job.displayProject + " · " + job.taskTitle }
+        if let job = jobs.first {
+            guard job.pending else { return job.status }
+            if plan.returned.contains(job.id) { return tr("交还中，等原工具确认", "Returning · awaiting confirmation") }
+            return tr("已放行 · ", "Approved · ") + (restriction ?? job.status)
+        }
         return tr("暂无接入的任务", "No connected jobs")
     }
 
@@ -293,13 +335,102 @@ struct GatePlan {
     }
 }
 
+/// Both ways of stopping coordination have identical consequences for the launcher.
+/// Keep this preview live as new receipts arrive, with no changes to scheduling.
+struct CareStopReview: View {
+    @ObservedObject var queue: CareCoordination
+    let stopCare: Bool
+    let cancel: () -> Void
+    let confirm: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    private var colors: GardenPalette { GardenPalette(scheme) }
+    private var prefix: String { stopCare ? "care.stop" : "queue.stop" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: GardenSpace.group) {
+            Text(stopCare ? tr("停止照看电脑？", "Stop computer care?") : tr("停止协调重任务？", "Stop scheduling jobs?"))
+                .font(.gardenQuestion)
+            PawList(limit: 272) {
+                Text(stopCare
+                     ? tr("停止检查和提醒。保留最近 24 小时的提醒记录，退出时景时清空。", "Checks and alerts stop. The last 24 hours of alert history stay until you quit.")
+                     : tr("电脑检查、提醒设置和历史记录保持不变。", "Checks, alert settings and alert history stay unchanged."))
+                if queue.enabled {
+                    if queue.lost || queue.unavailable {
+                        Text(tr("回执不全，以下为上次状态。请到原工具核实。", "Some receipts are missing. Check the original tool for current status."))
+                            .foregroundStyle(colors.warning)
+                    }
+                    if queue.jobs.count >= 12 {
+                        Text(tr("仅显示前 12 项。其他排队任务请回原工具核实。", "Only 12 jobs are shown. Check additional jobs in their original tools."))
+                            .foregroundStyle(colors.warning)
+                    }
+                    let waiting = queue.jobs.filter(\.pending)
+                    let running = queue.jobs.filter { $0.stage == .running }
+                    Text(tr("停止协调，撤销单次放行和 \(queue.activeGrants) 条今日授权，结束预留。", "Scheduling stops. One-time approvals, daily permissions (\(queue.activeGrants)) and reservations end."))
+                    group(tr("交还排队中的 \(waiting.count) 项", "Return waiting jobs (\(waiting.count))"), jobs: waiting)
+                    group(tr("已启动的 \(running.count) 项继续运行", "Keep running (\(running.count))"), jobs: running)
+                    Text(tr("继续从原入口提交的任务可能等到超时。", "New submissions through the same launcher may time out."))
+                        .foregroundStyle(colors.muted)
+                }
+            }.font(.gardenDetail)
+            HStack {
+                Button(tr("取消", "Cancel"), action: cancel)
+                    .buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier(prefix + ".cancel")
+                Spacer()
+                Button(tr("确认停止", "Confirm stop"), role: .destructive, action: confirm)
+                    .buttonStyle(ActionStyle(compact: true)).accessibilityIdentifier(prefix + ".confirm")
+            }
+        }.fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func group(_ title: String, jobs: [GateJob]) -> some View {
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
+            Text(title).font(.gardenLink)
+            ForEach(jobs) { job in
+                Text(verbatim: job.displayProject + " · " + job.tool.rawValue + " · " + job.taskTitle)
+                    .foregroundStyle(colors.muted)
+            }
+        }
+    }
+}
+
+struct QueueStopReceipt: View {
+    @ObservedObject var queue: CareCoordination
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        if let result = queue.stopReceipt {
+            let detail = result.sent
+                ? tr("已请求交还 \(result.waiting) 项，已启动的 \(result.running) 项继续运行。", "Return requests sent (\(result.waiting)). Jobs left running (\(result.running)).")
+                : tr("未收到交还回执，请回原工具核实。", "No handback receipt. Check the original tool.")
+            if result.waiting + result.running >= 12 {
+                Text(tr("回执仅含前 12 项，其余任务请回原工具核实。", "Receipt limited to 12 jobs. Check the original tools for others."))
+                    .font(.gardenDetail).foregroundStyle(GardenPalette(scheme).warning)
+            }
+            Text(tr("已停止协调，撤销 \(result.daily) 条今日授权。", "Scheduling stopped. Daily permissions revoked (\(result.daily)). ") + detail)
+                .font(.gardenDetail).foregroundStyle(result.sent ? GardenPalette(scheme).muted : GardenPalette(scheme).warning)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct CoordinationPanel: View {
     @ObservedObject var queue: CareCoordination
     @ObservedObject var care: ComputerCare
+    @State private var confirmingStop = false
     @Environment(\.colorScheme) private var scheme
     private var colors: GardenPalette { GardenPalette(scheme) }
 
     var body: some View {
+        if confirmingStop && queue.enabled {
+            CareStopReview(queue: queue, stopCare: false, cancel: { confirmingStop = false }) {
+                confirmingStop = false
+                queue.setEnabled(false)
+            }
+        } else {
+            controls
+        }
+    }
+
+    private var controls: some View {
         VStack(alignment: .leading, spacing: GardenSpace.related) {
             if queue.enabled {
                 if queue.lost || queue.unavailable {
@@ -325,24 +456,28 @@ struct CoordinationPanel: View {
             }
             HStack(spacing: GardenSpace.related) {
                 Toggle(tr("协调本机重任务", "Coordinate jobs"), isOn: Binding(
-                    get: { queue.enabled }, set: { queue.setEnabled($0) }))
+                    get: { queue.enabled }, set: { on in
+                        if on { queue.setEnabled(true) } else { confirmingStop = true }
+                    }))
                     .toggleStyle(.switch).controlSize(.small)
                     .disabled(!care.enabled || LibraryProfile.name != nil)
                     .accessibilityIdentifier("queue.enabled")
                     .help(tr("关闭会取消排队，不会停止运行中的工作。", "Turning this off cancels waiting jobs. Running work continues."))
                 Spacer(minLength: 0)
                 if queue.enabled {
-                    Button(queue.plan.reservedUntil == nil ? tr("留给我 10 分钟", "Reserve 10 min") : tr("结束预留", "End reservation")) {
+                    Button(queue.plan.reservedUntil == nil ? tr("为我预留 10 分钟", "Reserve 10 min") : tr("结束预留", "End reservation")) {
                         queue.reserve()
                     }.foregroundStyle(colors.accent).frame(minHeight: GardenSurface.menu.tapHeight)
                         .accessibilityIdentifier("queue.reserve")
+                        .help(tr("预留期间不启动新任务，已启动的工作继续。", "Hold new starts. Running jobs continue."))
                 }
             }.font(.gardenDetail).foregroundStyle(colors.muted)
             if let end = queue.plan.reservedUntil {
-                Text(tr("新任务等到 ", "New jobs wait until ") + end.formatted(date: .omitted, time: .shortened))
+                Text(tr("已启动的工作继续。新任务等到 ", "Running jobs continue. Hold new starts until ") + end.formatted(date: .omitted, time: .shortened))
                     .font(.gardenDetail).foregroundStyle(colors.muted)
             }
             if !queue.enabled {
+                QueueStopReceipt(queue: queue)
                 Text(LibraryProfile.name != nil && queue === CareCoordination.shared
                      ? tr("只在默认资料库接入本机任务。", "Available in the default library only.")
                      : tr("接入的编译和模拟器启动会先等你放行，再等电脑稳定。", "Connected builds and simulator launches wait for approval and a stable Mac."))
@@ -401,7 +536,7 @@ private struct JobDecisionCard: View {
                 if approved {
                     HStack(spacing: GardenSpace.label) {
                         Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
-                        Text(queue.plan.today[job.scope] == nil
+                        Text((queue.plan.today[job.scope]?.expires ?? .distantPast) <= Date()
                              ? tr("本次已放行，尚未启动", "Approved once · not started")
                              : tr("今天同类已放行，尚未启动", "Approved today · not started"))
                             .font(.gardenSection)
@@ -416,12 +551,13 @@ private struct JobDecisionCard: View {
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: GardenSpace.label) {
                         Image(systemName: "clock").accessibilityHidden(true)
-                        Text(progress)
-                    }.font(.gardenLink).foregroundStyle(colors.warning)
+                        Text(tr("等你决定", "Waiting for your approval"))
+                    }.font(.gardenSection).foregroundStyle(colors.warning)
+                    Text(approvalHint).font(.gardenDetail).foregroundStyle(colors.muted)
                     HStack(spacing: GardenSpace.related) {
-                        Button(tr("只排这次", "Allow once")) { queue.approve(job, forDay: false) }
+                        Button(tr("放行这次", "Allow once")) { queue.approve(job, forDay: false) }
                             .buttonStyle(ActionStyle(compact: true)).accessibilityIdentifier("queue.once")
-                        Button(tr("今天同类…", "Today…")) { confirmingDay = true }
+                        Button(tr("放行同类…", "Allow today…")) { confirmingDay = true }
                             .buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier("queue.day")
                         Spacer(minLength: 0)
                         cancelWait
@@ -439,13 +575,20 @@ private struct JobDecisionCard: View {
         .onChange(of: approved) { _, _ in confirmingDay = false }
     }
 
+    private var approvalHint: String {
+        let next = tr("放行后，电脑空闲时启动。", "Once approved, the job starts when your Mac is ready.")
+        if job.reason == .approval || job.reason == .ready { return next }
+        return job.status + tr("。", ". ") + next
+    }
+
     private var progress: String {
         if queue.plan.reservedUntil != nil, let restriction = queue.restriction { return restriction }
-        if job.reason == .ready || job.reason == .approval {
-            if let reason = queue.restriction { return reason }
-            if !approved { return tr("电脑已就绪，等你放行", "Ready · waiting for approval") }
+        switch job.reason {
+        case .memory: return tr("等内存恢复", "Waiting for memory to recover")
+        case .cpu: return tr("等处理器空下来", "Waiting for CPU")
+        case .ready, .approval: return queue.restriction ?? job.status
+        default: return job.status
         }
-        return job.status
     }
 
     private var cancelWait: some View {
@@ -453,14 +596,13 @@ private struct JobDecisionCard: View {
             Text(tr("取消排队", "Cancel wait")).font(.gardenDetail).foregroundStyle(colors.muted)
                 .frame(minHeight: GardenSurface.menu.tapHeight).contentShape(Rectangle())
         }.fixedSize().accessibilityIdentifier("queue.return")
+            .help(tr("只将这项等待交还原工具，今日授权不变。", "Return only this job. Daily permissions stay unchanged."))
     }
 
     private var dayConfirmation: some View {
         VStack(alignment: .leading, spacing: GardenSpace.related) {
             Text(tr("今天也放行同类任务？", "Allow matching jobs today?")).font(.gardenSection)
-            Text(tr("仅限同一目录下 ", "Only in this folder for ") + job.tool.rawValue
-                 + tr(" 发起的「", " · ") + job.taskTitle
-                 + tr("」。到午夜或退出时景时失效。", ". Ends at midnight or on quit."))
+            Text(job.dayScope + tr("同类任务无需再确认，到午夜或退出时景时失效。", " Matching jobs skip approval until midnight or quit."))
                 .font(.gardenDetail).foregroundStyle(colors.muted)
             HStack {
                 Button(tr("返回", "Back")) { confirmingDay = false }

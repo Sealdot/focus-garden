@@ -111,7 +111,7 @@ struct CompanionPreferences: View {
                     }.contentShape(Rectangle())
                 }
                 HStack {
-                    Text(tr("点「回到任务」时", "On Refocus"))
+                    Text(tr("返回应用", "Return app"))
                     let choices = apps
                     Menu(guide.options.target.map { choices[$0] ?? $0 } ?? tr("只收起提醒", "Dismiss only")) {
                         Button(tr("只收起提醒", "Dismiss only")) { guide.options.target = nil }

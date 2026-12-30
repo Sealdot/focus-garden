@@ -40,15 +40,14 @@ extension Studio {
            let pinned = data.snapshot.sessions.first(where: {
                $0.id == id && $0.projectID == project.id && !$0.active && $0.ended != nil
            }) {
-            let label = tr("指定接续", "Pinned")
             if let item = todo(forSession: id) {
                 if item.projectID == project.id && item.completedAt == nil {
-                    return .todo(item, label: label)
+                    return .todo(item, label: tr("选回指定待办", "Select pinned to-do"))
                 }
             } else {
                 let step = pinned.nextStep?.trimmed ?? ""
                 let text = step.isEmpty ? pinned.task.trimmed : step
-                if !text.isEmpty { return FocusChoice(label: label, value: text) }
+                if !text.isEmpty { return FocusChoice(label: tr("填入指定进度", "Use pinned note"), value: text) }
             }
         }
 
@@ -61,7 +60,7 @@ extension Studio {
         }
         guard let latest = credited.max(by: { ($0.ended ?? 0) < ($1.ended ?? 0) }),
               let item = pending.first(where: { $0.sessionIDs.contains(latest.id) }) else { return nil }
-        return .todo(item, label: tr("接着做", "Continue"))
+        return .todo(item, label: tr("选回上次待办", "Select last to-do"))
     }
 
     /// The three slots are suggestions, never an implicit association by title.
@@ -93,6 +92,12 @@ extension Studio {
         session.task.isEmpty ? todo(forSession: session.id)?.title ?? "" : session.task
     }
 
+    /// Local labels are for display only. Never copy them into an editor or sync payload.
+    func recordLabel(_ record: FocusSession) -> String {
+        let name = displayTitle(for: record)
+        return name.isEmpty ? tr("自由专注", "Free focus") : name
+    }
+
     var sharesFocusRecords: Bool { data.identity != nil || data.nearby != nil }
 }
 
@@ -118,7 +123,7 @@ struct OutcomeButtons: View {
     var body: some View {
         VStack(alignment: .leading, spacing: GardenSpace.related) {
             HStack(spacing: GardenSpace.label) {
-                Text(inDetail ? tr("进展", "Result") : tr("上轮", "Last")).foregroundStyle(.secondary)
+                Text(linked != nil ? tr("本轮结果", "Result") : inDetail ? tr("进展", "Result") : tr("上轮", "Last")).foregroundStyle(GardenPalette(scheme).muted)
                     .help(record.task.isEmpty ? uiDuration(record.invested) : record.task)
                 ForEach(FocusOutcome.allCases, id: \.self) { value in
                     Button {
@@ -155,13 +160,13 @@ struct OutcomeButtons: View {
                             save(.journal)
                         }.accessibilityIdentifier("outcome.save")
                     } else {
-                        Text(tr("仅本机", "On this Mac")).foregroundStyle(.secondary)
+                        Text(tr("仅本机", "On this Mac")).foregroundStyle(GardenPalette(scheme).muted)
                         Button(linked == nil ? tr("留到下次", "Keep for later") : tr("更新待办", "Update to-do")) {
                             save(.todo)
                         }.disabled(linked == nil && record.task.trimmed.isEmpty && next.trimmed.isEmpty)
                             .accessibilityIdentifier("outcome.keep")
                     }
-                }.font(.gardenMeta).buttonStyle(ActionStyle(secondary: true, compact: true))
+                }.font(.gardenDetail).buttonStyle(ActionStyle(secondary: true, compact: true))
             } else {
                 HStack(spacing: GardenSpace.related) {
                     if let linked {
@@ -173,7 +178,7 @@ struct OutcomeButtons: View {
                             Button(tr("下一步", "Next")) { edit(.todo) }
                                 .accessibilityIdentifier("outcome.step")
                         }
-                        Button(done ? tr("重新打开", "Reopen") : tr("这件做完了", "Finish to-do")) {
+                        Button(done ? tr("重新打开", "Reopen") : tr("完成待办", "Complete to-do")) {
                             error = !studio.completeTodo(linked.id, done: !done)
                         }.accessibilityIdentifier("outcome.finishTodo")
                     } else {
@@ -181,7 +186,7 @@ struct OutcomeButtons: View {
                             Label(tr("留到下次", "Keep for later"), systemImage: "checklist")
                         }.accessibilityIdentifier("outcome.step")
                     }
-                }.font(.gardenMeta).buttonStyle(ActionStyle(secondary: true, compact: true)).controlSize(.small)
+                }.font(.gardenDetail).buttonStyle(ActionStyle(secondary: true, compact: true)).controlSize(.small)
             }
             if error { Text(tr("未能保存，请重试", "Couldn't save. Try again.")).font(.gardenMeta).foregroundStyle(GardenPalette(scheme).warning) }
         }
@@ -219,7 +224,7 @@ struct OutcomeButtons: View {
 
     static func changed(_ notification: Notification) {
         guard let editor = notification.object as? NSTextView else { return }
-        if editor.hasMarkedText(), let window = editor.window, window === MenuPresentation.shared.window {
+        if editor.hasMarkedText(), let window = editor.window, window === MenuPresentation.shared.window || window === NSApp?.keyWindow {
             marked = editor
         } else if editor === marked {
             marked = nil
@@ -230,6 +235,8 @@ struct OutcomeButtons: View {
 
     static var composing: Bool {
         let responder = MenuPresentation.shared.window?.firstResponder
+        // The waiting guide can prepare a message before AppKit has an application.
+        if let editor = NSApp?.keyWindow?.firstResponder as? NSTextView, editor.hasMarkedText() { return true }
         return committing || marked?.hasMarkedText() == true || (responder as? NSTextView)?.hasMarkedText() == true
     }
 
@@ -355,6 +362,8 @@ struct FocusDraft {
 struct QuickFocus: View {
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject private var studio: Studio
+    @ObservedObject private var rest = CoffeeBreak.shared
+    @ObservedObject private var language = AppLanguage.shared
     @Binding var draft: FocusDraft
     let scope: String
     var secondary: Bool
@@ -372,21 +381,25 @@ struct QuickFocus: View {
                 if let item = studio.openTodos.first(where: { $0.id == id }) {
                     HStack {
                         VStack(alignment: .leading, spacing: GardenSpace.label) {
+                            Text(tr("已选待办 · 尚未计时", "To-do selected · Timer not started"))
+                                .font(.gardenMeta).foregroundStyle(GardenPalette(scheme).muted)
+                                .accessibilityIdentifier("menu.todoSelected")
                             Label(item.title, systemImage: "checklist").lineLimit(1).help(item.title)
                             if !item.nextStep.isEmpty {
-                                Text(item.nextStep).font(.gardenMeta).lineLimit(2).help(item.nextStep)
+                                Text(tr("下一步 · ", "Next · ") + item.nextStep).font(.gardenMeta).lineLimit(2).help(item.nextStep)
                             }
                         }
                         Spacer(minLength: 0)
-                        Button(tr("换一件", "Change"), action: todos)
-                            .font(.gardenDetail.weight(.medium)).foregroundStyle(GardenPalette(scheme).accent)
-                            .frame(minHeight: GardenSurface.menu.tapHeight).fixedSize()
-                            .accessibilityIdentifier("menu.changeTodo")
+                        Button(action: todos) {
+                            Text(tr("换一件", "Change"))
+                                .frame(minHeight: GardenSurface.menu.tapHeight).contentShape(Rectangle())
+                        }.font(.gardenDetail.weight(.medium)).foregroundStyle(GardenPalette(scheme).accent)
+                            .fixedSize().accessibilityIdentifier("menu.changeTodo")
                         clear
                     }
                     Toggle(studio.sharesFocusRecords ? tr("标题也写入同步记录", "Include title in synced record")
                            : tr("标题也写入专注记录", "Use title in focus record"), isOn: $draft.includeTitle)
-                        .font(.gardenMeta).toggleStyle(.checkbox).accessibilityIdentifier("menu.includeTitle")
+                        .font(.gardenDetail).toggleStyle(.checkbox).accessibilityIdentifier("menu.includeTitle")
                 } else {
                     HStack {
                         Text(tr("这件待办已完成或移除", "To-do completed or removed")).font(.gardenMeta)
@@ -401,7 +414,7 @@ struct QuickFocus: View {
                     if !choices.isEmpty { suggestions(choices) }
                 } else if !draft.task.isEmpty && studio.sharesFocusRecords {
                     Text(tr("开始后，标题会随专注记录同步。", "The title syncs when you start."))
-                        .font(.gardenMeta).foregroundStyle(.secondary)
+                        .font(.gardenMeta).foregroundStyle(GardenPalette(scheme).muted)
                 }
             }
             if !draft.capture.isEmpty {
@@ -417,9 +430,7 @@ struct QuickFocus: View {
             }
             HStack(spacing: GardenSpace.related) {
                 Button(action: start) {
-                    Text(draft.countUp ? tr("开始计时，手动结束", "Start stopwatch") :
-                         tr("开始专注 ", "Focus for ") + FocusDraft.label(normal))
-                        .lineLimit(2)
+                    Text(startLabel(normal)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }.buttonStyle(ActionStyle(secondary: secondary)).accessibilityIdentifier("menu.start")
                 Button(action: duration) {
                     Text(tr("改时长", "Duration"))
@@ -429,14 +440,23 @@ struct QuickFocus: View {
         }
     }
 
+    private func startLabel(_ seconds: Int) -> String {
+        if draft.countUp {
+            return rest.isRunning ? tr("结束休息，开始正计时", "End break & start stopwatch")
+                                  : tr("开始计时，手动结束", "Start stopwatch")
+        }
+        let action = rest.isRunning ? tr("结束休息，开始专注 ", "End break & focus for ") : tr("开始专注 ", "Focus for ")
+        return action + FocusDraft.label(seconds)
+    }
+
     private var clear: some View {
         Button {
             draft.pick(nil)
             recent = false
             error = ""
             saved = false
-        } label: { Image(systemName: "xmark.circle.fill").frame(width: 28, height: 28) }
-            .accessibilityLabel(tr("清空任务", "Clear task")).foregroundStyle(.secondary)
+        } label: { Image(systemName: "xmark.circle.fill").frame(width: 28, height: 28).contentShape(Rectangle()) }
+            .accessibilityLabel(tr("清空任务", "Clear task")).foregroundStyle(GardenPalette(scheme).muted)
             .accessibilityIdentifier("menu.clearTask")
     }
 
@@ -508,12 +528,11 @@ struct QuickFocus: View {
                     .accessibilityIdentifier("menu.hideSuggestions")
             } else if let choice = studio.resumeChoice {
                 Button { choose(choice) } label: {
-                    HStack(spacing: GardenSpace.label) {
-                        Text(tr("接着做", "Continue"))
-                        Image(systemName: "arrow.up.right").font(.gardenMeta)
-                    }.frame(minHeight: GardenSurface.menu.tapHeight).contentShape(Rectangle())
+                    Text(choice.label).frame(minHeight: GardenSurface.menu.tapHeight).contentShape(Rectangle())
                 }.font(.gardenDetail.weight(.medium)).fixedSize().foregroundStyle(GardenPalette(scheme).accent)
-                    .help(tr("带回上次进度，确认后开始", "Restore the last task before starting"))
+                    .help(choice.value + tr(" · 确认后再开始计时", " · Start the timer separately"))
+                    .accessibilityValue(choice.value)
+                    .accessibilityHint(tr("仅选中，不开始计时", "Selects without starting the timer"))
                     .accessibilityIdentifier("menu.resumeTodo")
             }
         }
@@ -529,7 +548,7 @@ struct QuickFocus: View {
                     choose(choice)
                 } label: {
                     HStack {
-                        Text(choice.label).font(.gardenMeta).foregroundStyle(.secondary).fixedSize()
+                        Text(choice.label).font(.gardenMeta).foregroundStyle(GardenPalette(scheme).muted).fixedSize()
                         Text(choice.value).lineLimit(1).truncationMode(.middle)
                     }.frame(maxWidth: .infinity, minHeight: GardenSurface.menu.tapHeight, alignment: .leading)
                         .contentShape(Rectangle())
@@ -550,7 +569,7 @@ struct QuickFocus: View {
         if started {
             draft.pick(nil)
             draft.select(nil)
-            if CoffeeBreak.shared.isRunning { CoffeeBreak.shared.skip() }
+            if rest.isRunning { rest.skip() }
         } else {
             error = tr("没有开始，任务已保留。请再试一次。", "Couldn't start. Your task was kept. Try again.")
         }

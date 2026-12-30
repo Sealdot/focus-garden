@@ -106,6 +106,9 @@ struct DurationForm: View {
 }
 
 struct RecordRow: View {
+    #if os(macOS)
+    @EnvironmentObject private var studio: Studio
+    #endif
     @ObservedObject private var language = AppLanguage.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     let record: FocusSession
@@ -128,8 +131,11 @@ struct RecordRow: View {
             }
             #endif
             VStack(alignment: .leading, spacing: GardenSpace.related) {
-                Text(record.task.isEmpty ? tr("自由专注", "Free focus") : record.task).font(.gardenSection)
-                    .lineLimit(2)
+                #if os(macOS)
+                Text(studio.recordLabel(record)).font(.gardenSection).lineLimit(2)
+                #else
+                Text(record.task.isEmpty ? tr("自由专注", "Free focus") : record.task).font(.gardenSection).lineLimit(2)
+                #endif
                 if !record.note.isEmpty {
                     Text(record.note).font(.gardenBody)
                         .lineLimit(3)
@@ -186,12 +192,20 @@ struct Journal: View {
     #endif
 
     private var projectRecords: [FocusSession] { studio.records.filter { filter.projectID.isEmpty || $0.projectID == filter.projectID } }
+    private func taskName(_ record: FocusSession) -> String {
+        #if os(macOS)
+        studio.displayTitle(for: record)
+        #else
+        record.task
+        #endif
+    }
+
     private var filtered: [FocusSession] {
         let query = filter.query.trimmed
         return projectRecords.filter { record in
-            let matches = query.isEmpty || [record.task, record.note, record.nextStep ?? "", record.tags.joined(separator: " ")]
+            let matches = query.isEmpty || [taskName(record), record.note, record.nextStep ?? "", record.tags.joined(separator: " ")]
                 .contains { $0.localizedCaseInsensitiveContains(query) }
-            return matches && (filter.task.isEmpty || record.task == filter.task) &&
+            return matches && (filter.task.isEmpty || taskName(record) == filter.task) &&
                 (filter.tag.isEmpty || record.tags.contains(filter.tag))
         }
     }
@@ -339,7 +353,7 @@ struct Journal: View {
         } label: { Label(studio.projects.first { $0.id == filter.projectID }?.name ?? tr("全部项目", "All projects"), systemImage: "folder") }
         Menu {
             Button(tr("全部任务", "All tasks")) { filter.task = "" }
-            ForEach(Set(projectRecords.map(\.task).filter { !$0.isEmpty }).sorted(), id: \.self) { t in Button(t) { filter.task = t } }
+            ForEach(Set(projectRecords.map { taskName($0) }.filter { !$0.isEmpty }).sorted(), id: \.self) { t in Button(t) { filter.task = t } }
         } label: { Label(filter.task.isEmpty ? tr("全部任务", "All tasks") : filter.task, systemImage: "list.bullet") }
         Menu {
             Button(tr("全部标签", "All tags")) { filter.tag = "" }

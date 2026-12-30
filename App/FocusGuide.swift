@@ -137,6 +137,11 @@ struct GuideRound {
     @Published private(set) var denied = Set<String>()
     @Published private(set) var notice: GuideNotice?
     @Published private(set) var bubble: String?
+    struct ReturnTarget {
+        let app: NSRunningApplication
+        let name: String
+    }
+    @Published private(set) var returnTarget: ReturnTarget?
     private var round = GuideRound()
     private weak var studio: Studio?
     private var timer: Timer?
@@ -298,6 +303,8 @@ struct GuideRound {
 
     private func publish() {
         if notice != round.prompt { notice = round.prompt }
+        let target = runningTarget()
+        if target?.app != returnTarget?.app || target?.name != returnTarget?.name { returnTarget = target }
         let message = notice.flatMap { (studio?.now ?? 0) - $0.raised < 15 ? $0.bubble : nil }
         if bubble != message { bubble = message }
         if message != nil && timer == nil {
@@ -323,16 +330,22 @@ struct GuideRound {
         publish()
     }
 
-    func back(_ notice: GuideNotice) {
+    private func runningTarget() -> ReturnTarget? {
+        guard case .detour = notice?.reason, let id = options.target,
+              let app = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+                .first(where: { !$0.isTerminated && $0.isFinishedLaunching && $0.activationPolicy == .regular }),
+              let name = app.localizedName?.trimmed, !name.isEmpty else { return nil }
+        return ReturnTarget(app: app, name: name)
+    }
+
+    func back(_ notice: GuideNotice, to displayed: ReturnTarget?) {
         guard notice == self.notice else { return }
+        // Only activate the exact running app named by the button, even if
+        // the target exits or is replaced between rendering and the click.
+        let current = runningTarget()
         resolve(notice)
-        // Activation happens only on this explicit button and only for a
-        // user-configured, already-running target. Never infer a previous app.
-        if let id = options.target, let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first {
-            app.activate(options: [])
-        } else {
-            DesktopCompanion.shared.peek()
-        }
+        guard let displayed, current?.app == displayed.app, current?.name == displayed.name else { return }
+        displayed.app.activate(options: [])
     }
 }
 
@@ -348,17 +361,23 @@ struct GuidePrompt: View {
             VStack(alignment: .leading, spacing: GardenSpace.related) {
                 switch notice.reason {
                 case .detour(let key):
-                    let task = session.task.isEmpty ? tr("这轮专注", "your task") : session.task
+                    let goal = studio.displayTitle(for: session).trimmed
+                    let task = goal.isEmpty ? tr("这轮专注", "your task") : goal
+                    let target = guide.returnTarget
+                    let site = guide.options.domains[key] != nil
                     Text(tr("还要继续「\(task)」吗？", "Continue \(task)?")).lineLimit(2).fontWeight(.medium)
                     Text((guide.options.applications[key] ?? key) + " · " + uiDuration(guide.options.dwell))
                         .font(.gardenMeta).foregroundStyle(.secondary)
+                    Button(target.map { tr("回到 \($0.name)", "Return to \($0.name)") } ?? tr("继续专注", "Continue focusing")) {
+                        guide.back(notice, to: target)
+                    }.buttonStyle(ActionStyle()).accessibilityIdentifier("guide.refocus")
                     HStack {
-                        Button(tr("回到任务", "Refocus")) { guide.back(notice) }
-                        Button(tr("这次需要", "Allow here")) { guide.resolve(notice, allow: true) }
+                        Button(site ? tr("本轮允许此网站", "Allow site this session")
+                                    : tr("本轮允许此应用", "Allow app this session")) { guide.resolve(notice, allow: true) }
                             .accessibilityIdentifier("guide.allow")
                         Button(tr("暂停", "Pause")) {
                             if studio.pause(session.id) { guide.resolve(notice) } else { error = true }
-                        }
+                        }.accessibilityIdentifier("guide.pause")
                     }
                 case .returned(let low, let high):
                     let amount = uiDuration(Int(high - low))

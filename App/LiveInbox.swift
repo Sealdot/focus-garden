@@ -9,6 +9,10 @@ extension LocalTurn {
     }
 }
 
+private extension DecisionSignal {
+    var alertID: String { id + "/" + String(requested.timeIntervalSince1970) }
+}
+
 struct TaskAlert: Identifiable, Equatable {
     // The first new item in this order gets the bubble for a polling batch.
     enum Kind: Int { case decision, problem, exhausted, completion, low, reset, routine }
@@ -16,10 +20,12 @@ struct TaskAlert: Identifiable, Equatable {
     let source: WatchSource
     let kind: Kind
     let session: String?
-    let message: String
+    var message: String
     let time: Date
     var decisionTurnID: String? = nil
     var brief: String? = nil
+    var deferred = false
+    var needsReview = false
 
     var isQuietQuota: Bool { kind == .low || kind == .reset }
     var isQuota: Bool { isQuietQuota || kind == .exhausted }
@@ -45,7 +51,10 @@ struct ActivityFeed {
 
     private var since: [WatchSource: Date] = [:]
     private var history: [String: LocalTurn] = [:]
-    private var dismissed = Set<String>()
+    // A disappearing signal after the hook's ten-minute window is not proof
+    // that the user handled it. Keep the metadata in memory until verified.
+    private static let signalLifetime: TimeInterval = 600
+    private(set) var lastCleared: TaskAlert?
     private var quotas: [WatchSource: UsageSample] = [:]
     private(set) var updates = [TaskAlert]()
     // Keep the opened row available for reading and follow-up actions, but
@@ -62,7 +71,7 @@ struct ActivityFeed {
         history.values.filter { !$0.state.terminal }.sorted { $0.started > $1.started }
     }
     // Keep progress controls with the first approval for this exact turn.
-    // Dismissing the last approval automatically returns it to the running list.
+    // Folding a request never puts its turn back in the running list.
     func approval(for task: LocalTurn) -> TaskAlert? {
         updates.first { $0.decisionTurnID == task.id }
     }
@@ -84,10 +93,10 @@ struct ActivityFeed {
     mutating func stop(_ source: WatchSource) {
         since[source] = nil
         history = history.filter { $0.value.source != source }
-        updates.removeAll { $0.source == source && $0.session != nil }
+        updates.removeAll { $0.source == source && $0.session != nil && $0.kind != .decision }
         quiet.removeAll { $0.source == source }
         reminders = reminders.filter { !$0.hasPrefix(source.rawValue + "/") }
-        dismissed = dismissed.filter { !$0.hasPrefix(source.rawValue + "/") }
+        if lastCleared?.source == source { lastCleared = nil }
     }
 
     mutating func toggleReminder(for row: LocalTurn) {
@@ -119,7 +128,9 @@ struct ActivityFeed {
     mutating func beginReading(_ note: TaskAlert) {
         guard note.kind != .decision, reading != note.notice,
               updates.contains(where: { $0.notice == note.notice }) else { return }
-        endReading()
+        // Opening a balance from an issue card must leave the issue available.
+        if note.isQuota && opened?.kind == .problem { reading = nil }
+        else { endReading() }
         reading = note.notice
     }
 
@@ -129,11 +140,24 @@ struct ActivityFeed {
     }
 
     mutating func dismiss(_ id: String) {
-        guard let index = updates.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = updates.firstIndex(where: { $0.id == id && $0.kind != .decision }) else { return }
         let note = updates.remove(at: index)
         if reading == note.notice { reading = nil }
-        if note.kind == .decision { dismissed.insert(id) }
         if note.kind == .routine { remember(note) }
+    }
+
+    mutating func deferDecision(_ note: TaskAlert, _ deferred: Bool) {
+        guard let index = updates.firstIndex(where: { $0.notice == note.notice && $0.kind == .decision }) else { return }
+        updates[index].deferred = deferred
+    }
+
+    mutating func archiveReviewed(_ note: TaskAlert) {
+        updates.removeAll { $0.notice == note.notice && $0.needsReview }
+    }
+
+    mutating func stopDecisions(_ source: WatchSource) {
+        updates.removeAll { $0.source == source && $0.kind == .decision }
+        if lastCleared?.source == source { lastCleared = nil }
     }
 
     private mutating func add(_ note: TaskAlert) {
@@ -144,7 +168,8 @@ struct ActivityFeed {
         updates.sort {
             $0.kind == $1.kind ? $0.time > $1.time : $0.kind.rawValue < $1.kind.rawValue
         }
-        updates = Array(updates.prefix(30))
+        // A burst of requests must not evict an older, still active approval.
+        updates = Array(updates.prefix(max(30, updates.prefix { $0.kind == .decision }.count)))
     }
 
     mutating func apply(_ rows: [LocalTurn], from source: WatchSource, now: Date,
@@ -160,8 +185,9 @@ struct ActivityFeed {
             history[row.id] = row
             guard row.state.terminal else { continue }
             let requested = reminders.remove(row.id) != nil
-            updates.removeAll { alert in
-                alert.kind == .decision && alert.source == source && alert.session == row.session && alert.time <= row.changed
+            if let note = approval(for: row), note.time <= row.changed {
+                lastCleared = note
+                updates.removeAll { $0.decisionTurnID == row.id && $0.time <= row.changed }
             }
             // Never replay old completions at onboarding, including older
             // turns that reappear when the recent window shifts.
@@ -204,16 +230,30 @@ struct ActivityFeed {
         }
     }
 
-    mutating func decisions(_ events: [DecisionSignal], from source: WatchSource) {
-        let ids = Set(events.map { $0.id + "/" + String($0.requested.timeIntervalSince1970) })
-        updates.removeAll { $0.source == source && $0.kind == .decision && !ids.contains($0.id) }
-        dismissed = dismissed.filter { !$0.hasPrefix(source.rawValue + "/") || ids.contains($0) }
-        for event in events where event.source == source {
-            let id = event.id + "/" + String(event.requested.timeIntervalSince1970)
-            guard !dismissed.contains(id), !history.values.contains(where: {
-                $0.source == source && $0.session == event.session && $0.state.terminal &&
-                $0.changed >= event.requested
-            }) else { continue }
+    mutating func expireDecisions(from source: WatchSource, now: Date) {
+        for i in updates.indices where updates[i].source == source && updates[i].kind == .decision &&
+            !updates[i].needsReview && now.timeIntervalSince(updates[i].time) >= Self.signalLifetime {
+            updates[i].needsReview = true
+            updates[i].message = tr("请求已过期 · 状态待核对", "Request expired · Check status")
+        }
+    }
+
+    mutating func decisions(_ events: [DecisionSignal], from source: WatchSource, now: Date = Date()) {
+        expireDecisions(from: source, now: now)
+        let active = events.filter { $0.source == source && now.timeIntervalSince($0.requested) < Self.signalLifetime }
+        let ids = Set(active.map(\.alertID))
+        // A successful snapshot before expiry reflects PostToolUse / Stop.
+        // A failed read never calls this path. A new request supersedes the
+        // previous one in the same turn, with its own alert and controls.
+        for note in updates where note.source == source && note.kind == .decision && !ids.contains(note.id) {
+            if note.needsReview && !active.contains(where: { $0.id == note.decisionTurnID }) { continue }
+            lastCleared = note
+            updates.removeAll { $0.id == note.id }
+        }
+        for event in active {
+            let id = event.alertID
+            if let turn = history[event.id], turn.state.terminal && turn.changed >= event.requested { continue }
+            if lastCleared?.source == source { lastCleared = nil }
             add(.init(id: id, source: source, kind: .decision, session: event.session,
                       message: tr("有操作等你确认", "Approval requested · Check the app"), time: event.requested, decisionTurnID: event.id))
         }
@@ -349,8 +389,17 @@ struct ActivityFeed {
         dismiss(note)
     }
 
+    func deferDecision(_ note: TaskAlert, _ deferred: Bool) {
+        feed.deferDecision(note, deferred)
+        if deferred { fresh.remove(note.notice) }
+    }
+
+    func archiveReviewed(_ note: TaskAlert) {
+        feed.archiveReviewed(note)
+    }
+
     func dismiss(_ note: TaskAlert) {
-        guard feed.updates.contains(where: { $0.notice == note.notice }) else { return }
+        guard note.kind != .decision, feed.updates.contains(where: { $0.notice == note.notice }) else { return }
         if self === LiveInbox.shared { WaitingGuide.shared.forgetPin(note.id) }
         feed.dismiss(note.id)
     }
@@ -378,14 +427,14 @@ struct ActivityFeed {
             feed.stop(source)
             if self === LiveInbox.shared { WaitingGuide.shared.revoke(source) }
             TaskDesk.shared.dismissBubble()
-            if permission.contains(source) { configure(source, false) }
+            // Progress, approval hooks and allowance checks are separate grants.
         }
     }
 
     private func watch(_ source: WatchSource) {
         schedule(source.rawValue, seconds: 12, request: .discover(source)) { [weak self] result in
             guard let self, case .activity(let tasks) = result else { return false }
-            self.feed.apply(tasks, from: source, now: Date(), manual: TaskDesk.shared.round?.turn,
+            self.feed.apply(tasks, from: source, now: Date(), manual: TaskDesk.shared.disconnected ? nil : TaskDesk.shared.round?.turn,
                             pinned: Set(WaitingGuide.shared.pins.keys))
             return true
         }
@@ -439,7 +488,7 @@ struct ActivityFeed {
 
     func recheck() {
         for source in sources { toggle(source, true) }
-        for source in permission { inspect(source) }
+        for source in permission where !changing.contains(source) { recheckDecisions(source) }
         if usage && errors["usage"] != nil { toggleUsage(true) }
         if devinUsage && errors["devinUsage"] != nil { toggleUsage(true, source: .devin) }
     }
@@ -451,17 +500,7 @@ struct ActivityFeed {
         let key = "config." + source.rawValue
         let client = makeClient()
         clients[key] = client
-        if !enabled {
-            stop("decision." + source.rawValue)
-            stop("inspect." + source.rawValue)
-            inspecting.remove(source)
-            checks[source] = nil
-            received[source] = nil
-            defaults.removeObject(forKey: "events.last." + source.rawValue)
-            defaults.removeObject(forKey: "garden.check.inspect." + source.rawValue)
-            feed.decisions([], from: source)
-            TaskDesk.shared.dismissBubble()
-        }
+        // Retain the active listener until the tool confirms removal.
         client.read(.configureDecisions(source, enabled: enabled)) { [weak self] response in
             guard let self else { return }
             self.stop(key)
@@ -472,16 +511,40 @@ struct ActivityFeed {
                 return
             }
             self.defaults.set(enabled, forKey: "decision." + source.rawValue)
-            if enabled { self.watchDecisions(source) } else { self.permission.remove(source) }
+            if enabled {
+                self.watchDecisions(source)
+            } else {
+                self.stop("decision." + source.rawValue)
+                self.stop("inspect." + source.rawValue)
+                self.inspecting.remove(source)
+                self.checks[source] = nil
+                self.received[source] = nil
+                self.defaults.removeObject(forKey: "events.last." + source.rawValue)
+                self.defaults.removeObject(forKey: "garden.check.inspect." + source.rawValue)
+                self.permission.remove(source)
+                self.feed.stopDecisions(source)
+                self.errors["decision." + source.rawValue] = nil
+            }
         }
+    }
+
+    func recheckDecisions(_ source: WatchSource) {
+        guard permission.contains(source), !changing.contains(source) else { return }
+        stop("decision." + source.rawValue)
+        watchDecisions(source)
     }
 
     private func watchDecisions(_ source: WatchSource) {
         permission.insert(source)
         inspect(source)
         schedule("decision." + source.rawValue, seconds: 3, request: .decisions(source)) { [weak self] response in
-            guard let self, case .signals(let events) = response else { return false }
-            if let last = events.map(\.requested).max(), self.received[source] != last {
+            guard let self else { return false }
+            guard case .signals(let events) = response else {
+                self.feed.expireDecisions(from: source, now: Date())
+                return false
+            }
+            if let last = events.filter({ $0.source == source }).map(\.requested).max(),
+               last > (self.received[source] ?? .distantPast) {
                 self.received[source] = last
                 self.defaults.set(last, forKey: "events.last." + source.rawValue)
             }
@@ -507,7 +570,14 @@ struct ActivityFeed {
         func sample() {
             client.read(request) { [weak self, weak client] response in
                 guard let self, let client, self.clients[key] === client else { return }
-                let seen = Set(self.feed.unread.map(\.notice))
+                var seen = Set(self.feed.unread.map(\.notice))
+                // Restore pending requests after relaunch without replaying old bubbles.
+                if case .decisions(let source) = request, let last = self.received[source],
+                   case .signals(let events) = response {
+                    for event in events where event.source == source && event.requested <= last {
+                        seen.insert(.init(id: event.alertID, time: event.requested))
+                    }
+                }
                 if accept(response) {
                     self.errors[key] = nil
                     self.checked[key] = Date()
@@ -553,7 +623,7 @@ struct ActivityFeed {
             guard let self else { return }
             self.announce = nil
             defer { self.fresh.removeAll() }
-            if let alert = self.feed.unread.first(where: { self.fresh.contains($0.notice) }) {
+            if let alert = self.feed.unread.first(where: { !($0.deferred || $0.needsReview) && self.fresh.contains($0.notice) }) {
                 self.report(alert)
             }
         }

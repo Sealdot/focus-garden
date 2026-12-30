@@ -159,10 +159,13 @@ struct VolumePanel: View {
                     }
                 }
             }.frame(minHeight: GardenSurface.menu.tapHeight)
+            detail(tr("按前台应用或设备调整整台 Mac 的输出音量。",
+                      "App and device rules control the output volume of the whole Mac."))
+                .accessibilityIdentifier("volume.scope")
             if !settings.enabled {
-                detail(tr("开启后只调低超过上限的系统音量，不录音。", "Checks this Mac’s output when enabled. Only lowers volume above the limit."))
+                detail(tr("开启后才会调低音量或静音，不录音。", "Enable to lower or mute output. No audio is recorded."))
             } else if settings.pauseUntil != nil {
-                detail(tr("暂停期间不调音量。恢复时重新检查。", "No adjustments while paused. Volume is checked on resume."))
+                detail(tr("暂停期间不调音量，保留调整记录。恢复时重新检查。", "Pausing keeps history and stops adjustments. Volume is checked on resume."))
             } else if care.otherGuard {
                 detail(tr("时景已让出控制。退出音量卫士后自动接手。", "Focus Garden waits until you quit VolumeGuard."))
             } else if let report = care.report {
@@ -186,7 +189,7 @@ struct VolumePanel: View {
                 }.labelsHidden().pickerStyle(.segmented).accessibilityIdentifier("volume.mode")
             }
             detail(settings.mode == .smart
-                   ? tr("切换应用、换设备或唤醒时检查。手动调高后，保留到下次检查。", "Checks on app or output changes and wake. Manual changes last until the next check.")
+                   ? tr("手动调高后保留到下次检查。切换应用或设备、唤醒或更改规则时会重新检查。", "Manual increases last until the next check on app, output or rule changes, or wake.")
                    : tr("手动调高超过上限时，也会自动调低。", "Lowers volume above the limit even after a manual change."))
         }
         VStack(alignment: .leading, spacing: GardenSpace.related) {
@@ -389,6 +392,6 @@ struct VolumePanel: View {
             }
             Button(tr("清空记录", "Clear history")) { care.clearHistory() }.foregroundStyle(warning).frame(minHeight: GardenSurface.menu.tapHeight)
         }
-        detail(tr("本次运行最多保留 20 条。关闭保护或退出时清空。", "Last 20 this run. Cleared on disable or quit."))
+        detail(tr("本次运行最多保留 20 条。暂停时保留，关闭保护或退出时清空。", "Last 20 this run. Pausing keeps history. Turning protection off or quitting clears it."))
     }
 }

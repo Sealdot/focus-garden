@@ -24,20 +24,25 @@ struct TaskSummary: View {
         let message = messages.first
         let fromInbox = message?.kind == .decision || !desk.pending
         let total = messages.count + (desk.pending ? 1 : 0)
+        let heading: String = {
+            if !fromInbox { return tr("结果待核对", "Result to review") }
+            if message?.needsReview == true { return tr("状态待核对", "Check status") }
+            if message?.kind == .decision { return tr("要你决定", "Needs your decision") }
+            return tr("新消息", "New update")
+        }()
         Button {
             if fromInbox { inbox.open(message) } else { desk.go(.review) }
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: GardenSpace.label) {
-                    Text(message?.kind == .decision ? tr("要你决定", "Needs your decision") :
-                        tr("新消息", "New update")).font(.gardenSection)
+                    Text(heading).font(.gardenSection)
                     if fromInbox, let message {
                         Text(message.source.rawValue + " · " + message.message)
                     } else if let turn = desk.round?.turn {
                         Text("Codex · " + turn.caption)
                     }
                     if total > 1 {
-                        Text(tr("还有 \(total - 1) 条消息", "\(total - 1) more")).font(.gardenMeta)
+                        Text(tr("还有 \(total - 1) 条消息", "\(total - 1) more")).font(.gardenDetail)
                     }
                 }
                 Spacer()
@@ -56,33 +61,51 @@ struct WaitProgress: View {
 
     var body: some View {
         if let round = desk.round {
-            HStack(spacing: GardenSpace.group) {
-                VStack(alignment: .leading, spacing: GardenSpace.label) {
-                    Text(desk.disconnected ? tr("暂时连不上 Codex", "Codex unavailable") :
-                            round.turn.map { "Codex · " + $0.caption } ?? tr("等 AI 回复", "Waiting for AI"))
-                        .fontWeight(.medium).lineLimit(2)
+            VStack(alignment: .leading, spacing: GardenSpace.label) {
+                HStack(spacing: GardenSpace.related) {
+                    Text(desk.disconnected ? tr("已断连 · 无法提醒", "Offline · No alerts") :
+                            round.turn.map { "Codex · " + $0.caption } ?? tr("等待计时 · 未设提醒", "Wait timer · No alert"))
+                        .fontWeight(.medium).lineLimit(2).accessibilityIdentifier("menu.waitState")
+                    Spacer(minLength: 0)
                     TimelineView(.periodic(from: .now, by: 1)) { tick in
                         let elapsed = max(0, Int(tick.date.timeIntervalSince(round.started)))
-                        Text(tr("已等 ", "Waited ") + clockText(elapsed) + (round.turn == nil ? tr(" · 只计时", " · timer only") : ""))
-                            .font(.gardenMeta).monospacedDigit()
+                        Text(tr("已等 ", "Waited ") + clockText(elapsed))
+                            .font(.gardenDetail).monospacedDigit().fixedSize()
                     }
                 }
-                Spacer(minLength: 1)
-                Button(tr("详情", "Details")) { desk.go(desk.pending ? .review : .waiting) }
-                    .buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier("menu.waitDetails")
-                Button(tr("不等了", "Stop waiting")) {
-                    if desk.pending || round.turn != nil || !round.draft.isEmpty || !round.check.isEmpty || !round.next.isEmpty {
-                        confirm = true
-                    } else { desk.finish() }
-                }.accessibilityIdentifier("menu.stopWait")
+                HStack(spacing: GardenSpace.related) {
+                    if round.turn == nil {
+                        Button(tr("选任务提醒我", "Set task alert")) { desk.go(.choose) }
+                            .buttonStyle(ActionStyle(secondary: true, compact: true))
+                            .accessibilityIdentifier("menu.waitConnect")
+                    } else if !desk.disconnected && round.turn?.state.terminal == false {
+                        Text(desk.muted ? tr("气泡已暂停", "Bubbles muted") : tr("已设提醒", "Alert set"))
+                            .font(.gardenMeta).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button(round.turn?.state.terminal == true ? tr("去核对", "Review") : tr("详情", "Details")) { desk.go(round.turn?.state.terminal == true ? .review : .waiting) }
+                        .buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier("menu.waitDetails")
+                    Button(tr("不等了", "Stop waiting")) {
+                        if !round.draft.trimmed.isEmpty || round.turn?.state.terminal == true {
+                            desk.go(.review)
+                        } else if round.turn != nil || !round.check.isEmpty || !round.next.isEmpty {
+                            confirm = true
+                        } else { desk.finish() }
+                    }.frame(minHeight: GardenSurface.menu.tapHeight).accessibilityIdentifier("menu.stopWait")
+                }
             }.padding(GardenSpace.group).background(Color.moss.opacity(0.09), in: RoundedRectangle(cornerRadius: GardenRadius.control))
             if confirm {
-                Text(tr("清除等待纸条和「问 Codex」草稿，保留「聊一句」草稿。专注和 AI 任务照常继续。", "Clear the waiting note and Ask Codex draft. Your Chat draft stays. Focus and AI tasks continue."))
+                Text(tr("结束等待会清除本轮纸条和未保存的下一步。小卡提问草稿保留，专注和 AI 任务照常继续。",
+                        "Ending the wait clears this note and unsaved next step. Your in-card draft stays. Focus and AI tasks continue."))
                     .fixedSize(horizontal: false, vertical: true).font(.gardenDetail)
                 HStack {
                     Button(tr("继续等", "Keep waiting")) { confirm = false }
                     Spacer()
-                    Button(tr("结束等待", "End wait")) { desk.finish() }.accessibilityIdentifier("menu.endWait")
+                    Button(tr("结束等待", "End wait")) {
+                        if desk.round?.turn?.state.terminal == true || desk.round?.draft.trimmed.isEmpty == false {
+                            desk.go(.review)
+                        } else { desk.finish() }
+                    }.accessibilityIdentifier("menu.endWait")
                 }
             }
         }
@@ -96,7 +119,9 @@ struct TaskCard: View {
     @ObservedObject private var inbox = LiveInbox.shared
     @ObservedObject private var guide = WaitingGuide.shared
     @State private var editingNote = false
-    @State private var copied = false
+    @State private var copiedDraft: String?
+    @State private var discardDraft = false
+    @State private var copyFailed = false
     @Environment(\.colorScheme) private var scheme
     private var accent: Color { GardenPalette(scheme).accent }
 
@@ -104,10 +129,12 @@ struct TaskCard: View {
 
     private var title: String {
         switch desk.page {
-        case .waiting, .home: return tr("陪你等 AI", "Waiting for AI")
+        case .waiting, .home:
+            guard let turn = desk.round?.turn else { return tr("等待计时 · 未设提醒", "Wait timer · No alert") }
+            return turn.state.terminal ? tr("Codex 任务已结束", "Codex task ended") : tr("等待 Codex", "Waiting for Codex")
         case .choose: return tr("选择 Codex 任务", "Choose a Codex task")
-        case .review: return tr("结束等待", "Finish waiting")
-        case .ask: return tr("问 Codex", "Ask Codex")
+        case .review: return desk.round?.turn?.state.terminal == true ? tr("查看任务结果", "Task result") : tr("结束等待", "Finish waiting")
+        case .ask: return tr("去 Codex 起草", "Draft in Codex")
         case .usage: return tr("Codex 额度", "Codex usage")
         }
     }
@@ -120,7 +147,6 @@ struct TaskCard: View {
                 if desk.page == .waiting {
                     Menu {
                         Button(tr("查看 Codex 额度", "Check Codex usage")) { desk.go(.usage) }
-                        Button(tr("问 Codex", "Ask Codex")) { desk.go(.ask) }
                         Button(tr("管理任务提醒", "Manage alerts")) { inbox.open() }
                     } label: {
                         Image(systemName: "ellipsis").frame(width: 28, height: 28)
@@ -129,7 +155,7 @@ struct TaskCard: View {
                 }
             }
             if inbox.badge > 0 { InboxButton(inbox: inbox) }
-            if desk.pending && desk.page != .review {
+            if round.turn?.state.terminal == true && desk.page != .review {
                 Button { desk.go(.review) } label: {
                     Label(tr("Codex 有新消息 · 现在看", "Codex update · Review now"), systemImage: "envelope.badge")
                         .foregroundStyle(accent).fontWeight(.semibold)
@@ -177,7 +203,7 @@ struct TaskCard: View {
         }.padding(GardenSpace.group).background(accent.opacity(0.08), in: RoundedRectangle(cornerRadius: GardenRadius.card))
         if let turn = round.turn {
             VStack(alignment: .leading, spacing: GardenSpace.related) {
-                Text(desk.disconnected ? tr("连接中断，结果未知", "Disconnected · Result unknown")
+                Text(desk.disconnected ? tr("连接中断 · 暂时无法提醒", "Offline · No alerts")
                      : "Codex · " + turn.caption).font(.gardenSection)
                 Text(turn.detail).font(.gardenMeta).foregroundStyle(secondary)
                 if turn.state == .unconfirmed && !desk.disconnected {
@@ -187,42 +213,49 @@ struct TaskCard: View {
                 HStack {
                     if desk.disconnected { Button(tr("重连", "Reconnect")) { desk.retry() } }
                     if !turn.state.terminal {
-                        Toggle(tr("暂停提醒", "Mute"), isOn: $desk.muted).toggleStyle(.checkbox)
+                        Toggle(tr("暂停全部气泡", "Mute all bubbles"), isOn: $desk.muted).toggleStyle(.checkbox)
                     }
                     Spacer()
                     Button(tr("关闭任务提醒", "Stop watching")) { desk.detach() }
                 }.foregroundStyle(accent)
             }
         } else {
-            primary(tr("选个 Codex 任务提醒我", "Choose a Codex task")) { desk.go(.choose) }
+            primary(tr("选任务提醒我", "Set a Codex task alert")) { desk.go(.choose) }
                 .accessibilityIdentifier("task.connect")
         }
-        if editingNote || !round.check.isEmpty {
-            HStack {
-                Text(tr("结果回来先检查", "Check when it returns")).font(.gardenDetail.weight(.medium))
-                Spacer()
-                Button(tr("问 Codex", "Ask Codex")) { desk.go(.ask) }.foregroundStyle(accent)
-                    .accessibilityIdentifier("task.ask")
-            }
-            field(tr("记下要检查的内容", "Leave a note"), \.check)
-        }
         HStack {
-            if !editingNote && round.check.isEmpty {
-                Button { editingNote = true } label: {
-                    Label(tr("留纸条", "Add note"), systemImage: "note.text")
-                }.accessibilityIdentifier("task.note")
-                Spacer()
-            }
-            WaitingButton()
+            Button(tr("去 Codex 起草 ↗", "Draft in Codex ↗")) { desk.go(.ask) }
+                .frame(minHeight: GardenSurface.menu.tapHeight)
+                .accessibilityIdentifier("task.ask")
             Spacer()
-            Button(tr("结束等待…", "Finish…")) { desk.go(.review) }.accessibilityIdentifier("task.review")
+            WaitingButton()
         }.foregroundStyle(accent).font(.gardenDetail.weight(.medium))
+        VStack(alignment: .leading, spacing: GardenSpace.label) {
+            if editingNote || !round.check.isEmpty {
+                field(tr("本轮检查项", "Check for this wait"), \.check)
+            }
+            HStack {
+                if !editingNote && round.check.isEmpty {
+                    Button { editingNote = true } label: {
+                        Label(tr("留纸条", "Add note"), systemImage: "note.text")
+                    }.accessibilityIdentifier("task.note")
+                } else {
+                    Text(tr("仅本轮检查", "This wait only")).foregroundStyle(secondary)
+                }
+                Spacer()
+                Button(tr("结束等待…", "Finish…")) { desk.go(.review) }.accessibilityIdentifier("task.review")
+            }.frame(minHeight: GardenSurface.menu.tapHeight).foregroundStyle(accent).font(.gardenDetail.weight(.medium))
+        }
     }
 
     @ViewBuilder private var chooser: some View {
         Text(tr("只提醒选中的这一轮。每 8 秒在本机查状态，不读对话，不调用模型。",
                 "Only the selected turn. Checks local status every 8 seconds. No chat text or model calls."))
             .font(.gardenDetail).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+        if desk.muted {
+            Text(tr("气泡已暂停，结果仅在爪印和小卡显示。", "Bubbles muted. Check the paw or card for updates."))
+                .font(.gardenMeta).foregroundStyle(secondary)
+        }
         primary(tr("查看近期任务", "Show recent tasks")) { desk.inspect(.recent) }
             .disabled(desk.busy)
         HStack {
@@ -247,13 +280,17 @@ struct TaskCard: View {
     }
 
     @ViewBuilder private func review(_ round: TaskDesk.Round) -> some View {
+        let hasResult = round.turn?.state.terminal == true
         if let turn = round.turn {
             Text(desk.disconnected ? tr("连接中断，结果未知", "Connection lost") : "Codex · " + turn.caption)
                 .font(.gardenSection)
             Text(turn.detail).font(.gardenMeta).foregroundStyle(secondary)
-            Button(tr("回到原任务 ↗", "Open original chat ↗")) {
+            let openTitle = turn.state == .failed ? tr("查看失败任务 ↗", "View failed task ↗") :
+                turn.state == .stopped ? tr("查看中断任务 ↗", "View interrupted task ↗") :
+                hasResult ? tr("查看结果 ↗", "View result ↗") : tr("回到原任务 ↗", "Open original task ↗")
+            Button(openTitle) {
                 desk.openCodex(URL(string: "codex://threads/" + turn.thread.uuidString.lowercased()))
-            }.foregroundStyle(accent)
+            }.buttonStyle(ActionStyle(secondary: !hasResult)).accessibilityIdentifier("task.openOriginal")
             if !turn.state.terminal {
                 Text(tr("结束等待后不再提醒这项任务。Codex 里的任务不受影响。", "Ending this wait stops alerts, not the Codex task."))
                     .font(.gardenMeta)
@@ -271,43 +308,75 @@ struct TaskCard: View {
         }
         TodoCheck(sourceID: TodoCheck.sourceID(for: round), check: check, identifier: "task.todo")
         field(tr("下次从哪继续？（选填）", "Next step (optional)"), \.next)
-        Text(tr("下一步保存在本机。清除等待纸条和「问 Codex」草稿，保留「聊一句」草稿。", "Save the next step locally. Clear the waiting note and Ask Codex draft. Your Chat draft stays."))
-            .font(.gardenDetail).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("task.next")
+        Text(tr("结束等待会清除纸条，保留「在小卡里问」的草稿。填写的下一步会保存在这台 Mac。",
+                "Ending saves the next step locally and clears this note. Your in-card draft stays."))
+            .font(.gardenMeta).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+        let hasDraft = !round.draft.trimmed.isEmpty
+        if hasDraft {
+            Text(tr("下方「去 Codex 起草」的内容会清除。请先复制，或选择放弃。", "The “Draft in Codex” text below will be cleared. Copy it or choose to discard it."))
+                .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: round.draft).lineLimit(2).font(.gardenMeta).foregroundStyle(secondary)
+                .help(round.draft)
+            HStack {
+                copyDraft(round.draft)
+                Spacer()
+                Toggle(tr("放弃草稿", "Discard draft"), isOn: $discardDraft)
+                    .toggleStyle(.checkbox).accessibilityIdentifier("task.discardDraft")
+            }
+            .onDisappear { discardDraft = false; copiedDraft = nil; copyFailed = false }
+        }
+        let protect = hasDraft && copiedDraft != round.draft && !discardDraft
         let resume = round.session != nil && round.session == studio.active?.id && studio.active?.phase == .paused
         if resume {
-            primary(tr("保存并继续专注", "Save & resume focus")) { desk.returnToFocus(studio, resume: true) }
+            Button(tr("结束等待并继续专注", "End wait & resume focus")) { desk.returnToFocus(studio, resume: true) }
+                .buttonStyle(ActionStyle(secondary: hasResult)).disabled(protect)
+                .accessibilityIdentifier("task.endAndResume")
         }
         HStack {
-            Button(tr("继续等", "Keep waiting")) { desk.go(.waiting) }.accessibilityIdentifier("task.later")
+            Button(hasResult ? tr("稍后处理", "Later") : tr("继续等", "Keep waiting")) { desk.go(.waiting) }
+                .frame(minHeight: GardenSurface.menu.tapHeight).accessibilityIdentifier("task.later")
             Spacer()
-            if resume {
-                Button(tr("只结束等待", "End wait only")) { desk.returnToFocus(studio, resume: false) }
-                    .foregroundStyle(accent)
-            } else {
-                primary(tr("保存并结束等待", "Save & end wait")) { desk.returnToFocus(studio, resume: false) }
-            }
+            let saveTitle = round.next.trimmed.isEmpty ? tr("结束等待", "End wait") : tr("保存并结束等待", "Save & end wait")
+            Button(resume ? tr("只结束等待", "End wait only") : saveTitle) {
+                desk.returnToFocus(studio, resume: false)
+            }.buttonStyle(ActionStyle(secondary: hasResult || resume, compact: hasResult || resume))
+                .disabled(protect).accessibilityIdentifier("task.endWait")
+        }
+    }
+
+    @ViewBuilder private func copyDraft(_ draft: String) -> some View {
+        Button(copiedDraft == draft ? tr("已复制", "Copied") : tr("复制草稿", "Copy draft")) {
+            NSPasteboard.general.clearContents()
+            copyFailed = !NSPasteboard.general.setString(draft, forType: .string)
+            copiedDraft = copyFailed ? nil : draft
+        }
+        .buttonStyle(ActionStyle(secondary: true, compact: true))
+        .disabled(draft.trimmed.isEmpty).accessibilityIdentifier("task.copyDraft")
+        .onChange(of: draft) { _, _ in copiedDraft = nil; copyFailed = false; discardDraft = false }
+        if copyFailed {
+            Text(tr("复制失败", "Copy failed")).font(.gardenMeta).foregroundStyle(GardenPalette(scheme).warning)
         }
     }
 
     @ViewBuilder private func ask(_ round: TaskDesk.Round) -> some View {
         field(tr("想问什么？", "What would you like to ask?"), \.draft, limit: 420)
+            .accessibilityIdentifier("task.draft")
         if !round.check.trimmed.isEmpty && round.draft.isEmpty {
             Button(tr("用检查项起草", "Draft from my note")) {
                 desk.update(\.draft, tr("给我一条可操作的验收建议。我要检查", "Suggest one actionable check for ") + round.check)
             }.foregroundStyle(accent)
         }
-        Text(tr("只填入新对话。请在 Codex 确认账号、用量和发送内容。",
-                "Prefills a new chat. Review account, usage and text in Codex before sending."))
+        Text(tr("只把上方文字填入 Codex 新对话，不会发送。请在 Codex 确认账号、用量和内容后发送。",
+                "Only prefills a new Codex chat with the text above. Review account, usage and text in Codex before sending."))
             .foregroundStyle(secondary).font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
-        primary(tr("在 Codex 中预览 ↗", "Review in Codex ↗")) { desk.openCodex(TaskDesk.compose(round.draft)) }
+        primary(tr("填入 Codex 新对话 ↗", "Draft in new Codex chat ↗")) { desk.openCodex(TaskDesk.compose(round.draft)) }
             .disabled(TaskDesk.compose(round.draft) == nil)
+            .accessibilityIdentifier("task.compose")
         HStack {
             Spacer()
-            Button(copied ? tr("已复制", "Copied") : tr("复制给其他 AI", "Copy for another AI")) {
-                NSPasteboard.general.clearContents()
-                copied = NSPasteboard.general.setString(round.draft, forType: .string)
-            }.disabled(round.draft.trimmed.isEmpty)
-        }.onChange(of: round.draft) { _, _ in copied = false }
+            copyDraft(round.draft)
+        }
     }
 
     @ViewBuilder private var usage: some View {

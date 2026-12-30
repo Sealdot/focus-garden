@@ -59,30 +59,48 @@ class Stability:
     def __init__(self):
         self.previous = None
         self.since = None
+        self.quiet_since = None
         self.recovering = False
 
     def observe(self, sample, now):
         previous = self.previous
         self.previous = (now, sample.writes)
-        if previous and now - previous[0] > 10:
-            self.since = None
+        elapsed = now - previous[0] if previous else 0
+        if previous and (not 0 < elapsed <= 10 or sample.writes < previous[1]):
+            # A sleep or reset breaks the observation window. Start a new baseline.
+            self.since = self.quiet_since = None
+            previous = None
+        rate = (sample.writes - previous[1]) / elapsed / 1024**2 if previous else 0
+        warning = sample.memory == 2
         reason = None
         if sample.memory not in (1, 2, 4):
             reason = "unknown"
-        elif sample.memory != 1:
+        elif sample.memory == 4:
             reason = "memory"
         elif sample.disk < 10_000_000_000:
             reason = "disk"
         elif sample.cpu >= (0.75 if self.recovering else 0.90):
             reason = "cpu"
-        elif previous and sample.writes - previous[1] >= 8 * 1024**2 * max(1, now - previous[0]):
+        elif rate >= 8:
             reason = "paging"
         if reason:
-            self.since = None
+            self.since = self.quiet_since = None
             self.recovering = True
             return reason
+
+        # Yellow can persist on an otherwise responsive Mac. Require headroom
+        # throughout the observation window, including the short lock recheck.
+        if sample.cpu >= 0.75 or rate >= 2:
+            self.quiet_since = None
+            if warning:
+                self.since = None
+                return "cpu" if sample.cpu >= 0.75 else "paging"
+        elif self.quiet_since is None:
+            self.quiet_since = now
         if self.since is None:
             self.since = now
+        if warning and now - self.quiet_since < 30:
+            return "settling"
         return "ready" if now - self.since >= (60 if self.recovering else 3) else "settling"
 
 

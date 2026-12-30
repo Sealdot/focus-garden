@@ -36,18 +36,42 @@ import Foundation
         for t in [266,281,296] { precondition(!step(Double(t)) && state.active) }
         precondition(!step(311) && !state.active)
         input.memory = .warning
-        precondition(!step(1100) && !step(1159) && !state.active)
-        precondition(step(1160) && state.priority == .memory)
-        input.memory = .normal
-        step(1165)
-        input.memory = .warning
-        precondition(!step(1224) && state.active && state.recovery == nil)
-        precondition(!step(1284) && state.reasons.contains(.memory), "A rebound in the last second keeps the same incident")
+        precondition(!step(1100) && !state.allowsWork(input), "Missing swap rate")
+        input.swapMBps = 0
+        precondition(!step(1115) && !step(1130) && !state.allowsWork(input))
+        precondition(!step(1145, tick: false) && !state.allowsWork(input), "Events cannot count as ticks")
+        for t in [1145, 1160, 1175, 1190] {
+            precondition(!step(Double(t)) && !state.active && state.allowsWork(input))
+        }
+        input.swapMBps = 2
+        precondition(!step(1205) && !state.allowsWork(input))
+        input.swapMBps = 0
+        input.busy = 0.75
+        precondition(!step(1220) && !state.allowsWork(input))
+        input.busy = 0.3
+        precondition(!step(1235) && !step(1265) && !state.allowsWork(input), "Sampling gap")
+        precondition(!step(1280) && !step(1295) && state.allowsWork(input))
+        input.memory = .critical
+        precondition(step(1296, tick: false) && !state.allowsWork(input))
         input.memory = nil
-        precondition(!step(1299) && state.reasons.contains(.memory), "Unavailable isn't a recovery")
+        precondition(!step(1310) && state.reasons.contains(.memory))
+        input.memory = .warning
+        for t in [1325, 1340, 1355, 1370] {
+            precondition(!step(Double(t)) && !state.allowsWork(input))
+        }
+        precondition(!step(1385) && state.allowsWork(input), "Recovery need not wait for green")
+        for missing in [\CareReadings.busy, \.freeGB, \.swapMBps] {
+            var copy = input
+            copy[keyPath: missing] = nil
+            precondition(!state.allowsWork(copy))
+        }
+        input.memory = nil
+        precondition(!step(1400) && !state.allowsWork(input))
+        print("PASS quiet yellow, missing readings, sampling gap and critical recovery")
         state = CareState()
         input.memory = .critical
         precondition(step(1, tick: false) && state.priority == .memory)
+        precondition(state.noticeVisible(input, at: 240), "Critical memory stays visible")
         input.memory = .normal
         state = CareState()
         input.freeGB = 9.9
@@ -74,6 +98,19 @@ import Foundation
         input.busy = 0.99
         for second in [15, 30, 45, 60, 75, 500] { precondition(!step(Double(second))) }
         precondition(!state.active)
-        print("PASS local care: six CPU ticks, memory delay, thermal escalation, cooldown, disk hysteresis, recovery, missing samples")
+        state = CareState()
+        input.busy = 0.4
+        input.memory = .warning
+        input.swapMBps = 0
+        for i in 0...5 { precondition(!step(Double(i * 15))) }
+        input.swapMBps = 12
+        precondition(!step(90) && !state.noticeVisible(input, at: 90))
+        precondition(step(105) && state.noticeVisible(input, at: 105))
+        for i in 8...15 { precondition(!step(Double(i * 15))) }
+        precondition(state.active && !state.noticeVisible(input, at: 225))
+        input.memory = .critical
+        precondition(step(226, tick: false) && state.noticeVisible(input, at: 226))
+        print("PASS yellow stays quiet, sustained paging expires, critical re-escalates")
+        print("PASS local care: six CPU ticks, memory headroom, thermal escalation, cooldown, disk hysteresis, recovery, missing samples")
     }
 }

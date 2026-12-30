@@ -13,6 +13,13 @@ struct CareReadings {
     var freeGB: Double?
     var swapMBps: Double?
 
+    // Keep these thresholds in sync with garden_run.Stability. Only fresh,
+    // measured intervals count. A large swap file by itself says nothing here.
+    var hasHeadroom: Bool {
+        (memory == .normal || memory == .warning) && heat == .normal &&
+            (busy ?? 1) < 0.75 && (swapMBps ?? .infinity) < 2 && (freeGB ?? 0) >= 10
+    }
+
     static func memoryLevel() -> Level? {
         var level: Int32 = 0
         var size = MemoryLayout<Int32>.size
@@ -63,7 +70,7 @@ struct CareState {
     private(set) var recovery: TimeInterval?
     private(set) var priority: Reason?
     private var affected = Set<Reason>()
-    private var memorySince: TimeInterval?
+    private var quietSince: TimeInterval?
     private var busyCount = 0
     private var pagesBusy = 0
     private var diskSince: TimeInterval?
@@ -71,8 +78,26 @@ struct CareState {
     private var lastSample: TimeInterval?
     private var lastAlert: TimeInterval?
     private var criticalReported = false
+    private var alerted = false
+
+    // Protection follows the entire incident. The home row and bubble have
+    // a shorter lifetime and never use an isolated yellow reading as an alarm.
+    func noticeVisible(_ input: CareReadings, at now: TimeInterval) -> Bool {
+        guard alerted, !reasons.isEmpty, let lastAlert else { return false }
+        if input.memory == .critical || input.heat == .critical { return true }
+        if !reasons.isDisjoint(with: [.hot, .space, .cpu]) { return true }
+        return reasons.contains(.paging) && now - lastAlert < 120
+    }
     var active: Bool { priority != nil }
     var diskInterval: TimeInterval { diskSince != nil || reasons.contains(.space) ? 60 : 300 }
+
+    func allowsWork(_ input: CareReadings) -> Bool {
+        guard !active, input.heat == .normal, (input.busy ?? 1) < 0.90,
+              (input.freeGB ?? 0) >= 10, (input.swapMBps ?? .infinity) < 8 else { return false }
+        if input.memory == .normal { return true }
+        guard input.hasHeadroom, let quietSince, let lastSample else { return false }
+        return lastSample - quietSince >= 30
+    }
 
     /// Thermal and memory events may occur between ticks. They must not
     /// advance the two disk samples or six independent CPU intervals.
@@ -82,15 +107,22 @@ struct CareState {
         if let heat = input.heat {
             if heat == .normal { reasons.remove(.hot) } else { reasons.insert(.hot) }
         }
-        if input.memory == .normal {
-            memorySince = nil
+        // A warning alone reduces animation. Critical pressure is immediate,
+        // and recovery may finish while macOS still reports a quiet warning.
+        if input.memory == .critical {
+            reasons.insert(.memory)
+        } else if input.memory == .normal || (cpuTick && input.hasHeadroom) {
             reasons.remove(.memory)
-        } else if let memory = input.memory {
-            if memorySince == nil { memorySince = now }
-            if memory == .critical || now - (memorySince ?? now) >= 60 { reasons.insert(.memory) }
-        } else { memorySince = nil }
+        }
+        if !input.hasHeadroom { quietSince = nil }
         if cpuTick {
-            if let lastSample, now - lastSample > 25 { busyCount = 0; pagesBusy = 0; recovery = nil }
+            if let lastSample, now - lastSample > 25 {
+                busyCount = 0
+                pagesBusy = 0
+                recovery = nil
+                quietSince = nil
+            }
+            if input.hasHeadroom && quietSince == nil { quietSince = now }
             pagesBusy = (input.swapMBps ?? 0) >= 8 ? pagesBusy + 1 : 0
             if pagesBusy >= 2 || (pagesBusy == 1 && input.memory == .warning) { reasons.insert(.paging) }
             if let writes = input.swapMBps, writes < 2 { reasons.remove(.paging) }
@@ -115,7 +147,7 @@ struct CareState {
             if wasBusy {
                 // A missing sample or a rebound during the settling minute must
                 // not turn into a recovery message, even before a fresh alert.
-                guard !affected.contains(.memory) || input.memory == .normal,
+                guard !affected.contains(.memory) || input.memory == .normal || input.hasHeadroom,
                       !affected.contains(.hot) || input.heat == .normal,
                       !affected.contains(.cpu) || (input.busy ?? 1) < 0.75,
                       !affected.contains(.paging) || (input.swapMBps ?? 8) < 2,
@@ -129,6 +161,7 @@ struct CareState {
                     priority = nil
                     recovery = nil
                     criticalReported = false
+                    alerted = false
                 }
             }
             return false
@@ -136,10 +169,12 @@ struct CareState {
         recovery = nil
         if input.heat == .critical { priority = .hot }
         else if input.memory == .critical { priority = .memory }
-        else { priority = [Reason.hot, .memory, .paging, .cpu, .space].first { reasons.contains($0) } }
+        else { priority = [Reason.hot, .space, .cpu, .paging, .memory].first { reasons.contains($0) } }
         let escalated = critical && !criticalReported
         if critical { criticalReported = true }
-        if escalated || (!wasBusy && now - (lastAlert ?? -.infinity) >= 900) {
+        let actionable = pagesBusy >= 2 || !reasons.isDisjoint(with: [.hot, .space, .cpu])
+        if escalated || (actionable && !alerted && now - (lastAlert ?? -.infinity) >= 900) {
+            alerted = true
             lastAlert = now
             return true
         }
@@ -182,20 +217,25 @@ private struct ProcessorTicks {
 @MainActor final class ComputerCare: ObservableObject {
     static let shared = ComputerCare()
     @Published private(set) var enabled = false
+    @Published private(set) var alertsPaused = false
     @Published private(set) var hasNotice = false
     @Published private(set) var state = CareState()
     @Published private(set) var readings = CareReadings()
     @Published private(set) var history = [(Date, CareState.Reason)]()
     @Published var tellWhenReady = false
     // This instance is never attached to a project or to the invitation timer.
-    let question = WaitingGuide()
+    let question: WaitingGuide
     private var pressure: DispatchSourceMemoryPressure?
     private var timer: Timer?
     private var observers = Set<AnyCancellable>()
     private var sleeping = Set<String>()
     private var previous: ProcessorTicks?
     private weak var studio: Studio?
-    private let defaults = LibraryProfile.defaults
+    private var identityObserver: AnyCancellable?
+    private var historyExpiry: Timer?
+    private let defaults: UserDefaults
+    let queue: CareCoordination
+    private let pauseKey = "garden.care.alertsPaused"
     private let key = "garden.care.enabled"
     private var generation = UUID()
     private var dismissed = false
@@ -203,6 +243,13 @@ private struct ProcessorTicks {
     private var pendingAlert = false
     private var pendingRecovery = false
     private var sampledAt: Double?
+
+    init(defaults: UserDefaults = LibraryProfile.defaults, queue: CareCoordination? = nil) {
+        self.defaults = defaults
+        self.queue = queue ?? .shared
+        self.question = WaitingGuide(defaults: defaults)
+    }
+
     var reduceActivity: Bool {
         enabled && (state.active || readings.memory == .warning || (readings.swapMBps ?? 0) >= 8)
     }
@@ -214,32 +261,59 @@ private struct ProcessorTicks {
     }
 
     var canSpeak: Bool {
-        enabled && sleeping.isEmpty && studio?.active?.phase != .running && Self.screenAvailable &&
+        enabled && !alertsPaused && sleeping.isEmpty && studio?.active?.phase != .running && Self.screenAvailable &&
             CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) > 4
     }
 
     var canCoordinate: Bool {
         guard let sampledAt, ProcessInfo.processInfo.systemUptime - sampledAt <= 25 else { return false }
-        return enabled && sleeping.isEmpty && Self.screenAvailable && !state.active &&
-            readings.memory == .normal && readings.heat == .normal &&
-            (readings.busy ?? 1) < 0.90 && (readings.freeGB ?? 0) >= 10 && (readings.swapMBps ?? 0) < 8
+        return enabled && sleeping.isEmpty && Self.screenAvailable && state.allowsWork(readings)
     }
 
     var headline: String {
         if state.recovery != nil { return tr("电脑缓过来了，再观察一分钟", "Cooling down · checking for a minute") }
-        if let reason = state.priority { return reason.message }
-        if readings.memory == .warning || (readings.freeGB ?? 100) < 10 {
-            return tr("正在确认电脑的情况", "Checking again shortly")
+        if readings.memory == .critical && state.priority == .memory {
+            return tr("内存压力很高", "High memory pressure")
         }
-        if readings.memory == nil || readings.heat == nil || readings.freeGB == nil || readings.busy == nil {
+        if let reason = state.priority { return reason.message }
+        guard let memory = readings.memory, readings.heat != nil, let free = readings.freeGB,
+              let busy = readings.busy, let rate = readings.swapMBps else {
             return tr("部分数据还没拿到", "Some readings aren't available yet")
+        }
+        if free < 10 { return CareState.Reason.space.message }
+        if memory == .warning {
+            if rate >= 2 { return tr("正在换出内存，等写入减少", "Waiting for swap activity to ease") }
+            if busy >= 0.75 { return tr("等处理器空下来", "Waiting for CPU headroom") }
+            return state.allowsWork(readings)
+                ? tr("内存偏紧，换出量低，负载稳定", "Memory warning · low swap activity, stable load")
+                : tr("内存偏紧，需连续稳定 30 秒", "Memory warning · checking for 30 seconds of stable load")
         }
         return tr("电脑现在挺顺畅", "Your Mac looks fine")
     }
 
     func start(_ studio: Studio) {
         self.studio = studio
+        // The in-memory history can outlive monitoring, never a library switch.
+        identityObserver = studio.$data.map { [$0.identity?.key ?? "", $0.spaceID ?? ""] }
+            .removeDuplicates().dropFirst().sink { [weak self] _ in
+                guard let self else { return }
+                self.queue.setEnabled(false)
+                self.clearHistory()
+                self.question.discard()
+                self.tellWhenReady = false
+            }
         if defaults.bool(forKey: key) { setEnabled(true) }
+    }
+
+    func setAlertsPaused(_ paused: Bool) {
+        guard enabled, paused != alertsPaused else { return }
+        alertsPaused = paused
+        defaults.set(paused, forKey: pauseKey)
+        if paused {
+            hasNotice = false
+            pendingAlert = false
+            pendingRecovery = false
+        }
     }
 
     func setEnabled(_ value: Bool) {
@@ -247,23 +321,17 @@ private struct ProcessorTicks {
         enabled = value
         defaults.set(value, forKey: key)
         if !value {
-            CareCoordination.shared.setEnabled(false)
+            queue.setEnabled(false)
             stopReading()
             observers.removeAll()
             sleeping.removeAll()
-            clearHistory()
+            question.discard()
             tellWhenReady = false
+            alertsPaused = false
+            defaults.removeObject(forKey: pauseKey)
             return
         }
-        if let studio {
-            studio.$data.map { [$0.identity?.key ?? "", $0.spaceID ?? ""] }
-                .removeDuplicates().dropFirst().sink { [weak self] _ in
-                    CareCoordination.shared.setEnabled(false)
-                    self?.history.removeAll()
-                    self?.question.discard()
-                    self?.tellWhenReady = false
-                }.store(in: &observers)
-        }
+        alertsPaused = defaults.bool(forKey: pauseKey)
         let center = NSWorkspace.shared.notificationCenter
         for (name, flag, off) in [
             (NSWorkspace.willSleepNotification, "power", true),
@@ -282,7 +350,7 @@ private struct ProcessorTicks {
         NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
             .receive(on: DispatchQueue.main).sink { [weak self] _ in self?.sample(tick: false) }.store(in: &observers)
         read()
-        if LibraryProfile.name == nil { CareCoordination.shared.restore() }
+        if LibraryProfile.name == nil { queue.restore() }
     }
 
     private func read() {
@@ -298,7 +366,6 @@ private struct ProcessorTicks {
         }
         pressure = source
         source.resume()
-        readings.memory = CareReadings.memoryLevel()
         sample(tick: true)
         let t = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -323,16 +390,13 @@ private struct ProcessorTicks {
         sampledAt = nil
         pendingAlert = false
         pendingRecovery = false
-        CareCoordination.shared.refresh()
+        queue.refresh()
         hasNotice = false
         dismissed = false
     }
 
     private func sample(tick: Bool) {
         guard enabled, sleeping.isEmpty else { return }
-        if let last = history.last, last.0.timeIntervalSinceNow <= -86400 {
-            history.removeAll { $0.0.timeIntervalSinceNow <= -86400 }
-        }
         let now = ProcessInfo.processInfo.systemUptime
         var input = readings
         switch ProcessInfo.processInfo.thermalState {
@@ -343,7 +407,7 @@ private struct ProcessorTicks {
         }
         if tick {
             sampledAt = now
-            if let memory = CareReadings.memoryLevel() { input.memory = memory }
+            input.memory = CareReadings.memoryLevel()
             input.swapMBps = swap.rate(pages: SwapCounter.read(), at: now)
             let ticks = ProcessorTicks.read()
             input.busy = previous.flatMap { ticks?.load(since: $0) }
@@ -359,19 +423,20 @@ private struct ProcessorTicks {
         let wasBusy = state.active
         let notify = state.observe(input, at: now, cpuTick: tick, diskTick: disk)
         if notify || !state.active { dismissed = false }
-        if hasNotice != (state.active && !dismissed) { hasNotice = state.active && !dismissed }
+        let visible = !dismissed && !alertsPaused && state.noticeVisible(input, at: now)
+        if hasNotice != visible { hasNotice = visible }
         let resolved = wasBusy && !state.active
         if notify, let reason = state.priority {
-            history = [(Date(), reason)] + history.filter { $0.0.timeIntervalSinceNow > -86400 }.prefix(19)
+            recordAlert(reason)
         }
-        if notify { pendingAlert = true }
-        if !state.active { pendingAlert = false }
+        if notify { pendingAlert = !alertsPaused }
+        if !visible { pendingAlert = false }
         if state.active { pendingRecovery = false }
         if resolved {
-            pendingRecovery = tellWhenReady
+            pendingRecovery = tellWhenReady && !alertsPaused
             tellWhenReady = false
         }
-        if notify || resolved || !tick { CareCoordination.shared.refresh() }
+        if notify || resolved || !tick { queue.refresh() }
         guard canSpeak else { return }
         // Keep a missed alert only while it is still actionable. Do not spend
         // the cooldown on a bubble rejected during typing or a meeting.
@@ -379,14 +444,36 @@ private struct ProcessorTicks {
             TaskDesk.shared.computerNotice(headline + tr("。我已减少动画，点这里看看。", ". I've reduced motion. View details.")) {
             pendingAlert = false
         }
-        if pendingRecovery && readings.memory == .normal &&
+        if pendingRecovery && state.allowsWork(readings) &&
             TaskDesk.shared.computerNotice(tr("电脑缓过来了。", "Your Mac has settled down.")) {
             pendingRecovery = false
         }
     }
 
     func dismiss() { dismissed = true; pendingAlert = false; hasNotice = false }
-    func clearHistory() { history.removeAll(); question.discard() }
+    func recordAlert(_ reason: CareState.Reason, at date: Date = Date()) {
+        history = [(date, reason)] + history.prefix(19)
+        expireHistory()
+    }
+
+    // No monitoring is needed to expire the oldest retained entry after a stop.
+    private func expireHistory() {
+        historyExpiry?.invalidate()
+        historyExpiry = nil
+        history.removeAll { $0.0.timeIntervalSinceNow <= -86400 }
+        guard let oldest = history.last else { return }
+        let expiry = Timer(fire: oldest.0.addingTimeInterval(86400), interval: 0, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.expireHistory() }
+        }
+        RunLoop.main.add(expiry, forMode: .common)
+        historyExpiry = expiry
+    }
+
+    func clearHistory() {
+        historyExpiry?.invalidate()
+        historyExpiry = nil
+        history.removeAll()
+    }
 
     static func questionText(_ reasons: [CareState.Reason]) -> String {
         let symptoms = reasons.map(\.message).joined(separator: tr("、", ", "))
@@ -398,6 +485,9 @@ private struct ProcessorTicks {
 struct CarePanel: View {
     @ObservedObject var care: ComputerCare
     @State private var showHistory = false
+    @State private var details = false
+    @State private var confirmingStop = false
+    @State private var confirmingClear = false
     @Environment(\.colorScheme) private var scheme
     private var muted: Color { GardenPalette(scheme).muted }
     @ObservedObject private var question: WaitingGuide
@@ -408,8 +498,13 @@ struct CarePanel: View {
     }
 
     var body: some View {
-        if care.enabled && question.preview != nil {
-            SendPreview(guide: question)
+        if confirmingStop && care.enabled {
+            CareStopReview(queue: care.queue, stopCare: true, cancel: { confirmingStop = false }) {
+                confirmingStop = false
+                care.setEnabled(false)
+            }
+        } else if care.enabled && question.preview != nil {
+            SendPreview(guide: question, separateDraft: true)
         } else if care.enabled && !question.answer.isEmpty {
             Text(tr("Codex 的建议", "Advice from Codex")).font(.gardenSection)
             ScrollView { Text(verbatim: question.answer).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
@@ -422,65 +517,114 @@ struct CarePanel: View {
     }
 
     @ViewBuilder private var settings: some View {
-        HStack {
-            Text(tr("电脑忙时提醒我", "Alert when busy")).font(.gardenSection)
-            Spacer()
-            Button(care.enabled ? tr("关闭提醒", "Turn off") : tr("开启提醒", "Turn on")) {
-                care.setEnabled(!care.enabled)
-            }.buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier("care.enable")
-        }
         if care.enabled {
             Label(care.headline, systemImage: "desktopcomputer").font(.gardenSection)
-            DisclosureGroup(tr("查看读数", "View readings")) {
-                line(tr("内存", "Memory"), level(care.readings.memory))
-                line(tr("内存换出", "Swap out"), care.readings.swapMBps.map { String(format: "%.1f MiB/s", $0) })
-                line(tr("发热", "Temperature"), level(care.readings.heat))
-                line(tr("处理器使用率", "Processor use"), care.readings.busy.map { "\(Int(($0 * 100).rounded()))%" })
-                line(tr("主目录所在磁盘", "Home disk"), care.readings.freeGB.map {
-                    tr("还剩 ", "Free ") + String(format: "%.1f GB", $0)
-                })
-            }.font(.gardenDetail)
-            if care.state.active {
-                if care.state.reasons.count > 1 {
-                    Text(CareState.Reason.allCases.filter { care.state.reasons.contains($0) && $0 != care.state.priority }
-                        .map(\.message).joined(separator: tr("、", ", "))).font(.gardenDetail)
-                }
+            if care.state.active && care.state.recovery == nil {
                 Text(care.state.priority == .space
-                     ? tr("先看看哪些文件不再需要。我不会删除文件。", "Review files you no longer need. I won't delete any.")
-                     : tr("我已减少动画。建议暂缓编译，等电脑稳定一分钟。", "I've reduced animations. Consider waiting to start new work."))
-                    .fixedSize(horizontal: false, vertical: true)
-                Toggle(tr("恢复时告诉我", "Tell me when it recovers"), isOn: $care.tellWhenReady).toggleStyle(.checkbox)
-                if care.hasNotice { Button(tr("收起这次提醒", "Dismiss this alert")) { care.dismiss() } }
+                     ? tr("先检查可清理的文件。时景不会删除文件。", "Review disk space. Nothing is deleted automatically.")
+                     : tr("已减少动画，建议稍后再启动重任务。", "Motion reduced. Wait before starting heavy work."))
+                    .font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
             }
-            if care.state.active || !care.history.isEmpty {
-                DisclosureGroup(tr("为什么要等", "Why wait?")) {
-                    Text(tr("多项工作一起运行可能拖慢电脑。只能看到整台电脑的情况，无法判断是哪个应用引起的。",
-                            "Several tasks can slow a Mac down. These readings can't identify which app caused it."))
-                        .font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
-                    Button(tr("问 Codex，先看要发的内容", "Ask Codex · preview first")) {
-                        let active = CareState.Reason.allCases.filter { care.state.reasons.contains($0) }
-                        let fallback = care.state.priority ?? care.history.first?.1
-                        let reasons = active.isEmpty ? [fallback].compactMap { $0 } : active
-                        guard !reasons.isEmpty else { return }
-                        question.prepareOnce(ComputerCare.questionText(reasons))
-                    }.accessibilityIdentifier("care.prepare")
+            HStack {
+                if care.state.active && !care.alertsPaused {
+                    Toggle(tr("恢复时告诉我", "Notify on recovery"), isOn: $care.tellWhenReady).toggleStyle(.checkbox)
+                } else {
+                    Text(care.alertsPaused ? tr("提醒已暂停", "Alerts paused") : tr("忙时提醒", "Busy alerts"))
+                        .foregroundStyle(muted)
                 }
+                Spacer()
+                Button(care.alertsPaused ? tr("恢复提醒", "Resume alerts") : tr("暂停提醒", "Pause alerts")) {
+                    care.setAlertsPaused(!care.alertsPaused)
+                }.buttonStyle(ActionStyle(secondary: true, compact: true))
+                    .accessibilityIdentifier(care.alertsPaused ? "care.resume" : "care.pause")
             }
-            DisclosureGroup(tr("最近的提醒", "Recent alerts"), isExpanded: $showHistory) {
-                if care.history.isEmpty { Text(tr("还没有提醒", "Nothing yet")) }
-                else {
-                    ForEach(care.history.prefix(3), id: \.0) { date, reason in
-                        HStack { Text(date, style: .time); Spacer(); Text(reason.message) }.font(.gardenMeta)
-                    }
-                    Button(tr("清除记录", "Clear history")) { care.clearHistory() }
-                }
+            if care.alertsPaused {
+                Text(tr("电脑和排队气泡已暂停，检查和排队照常。", "Care and queue bubbles paused. Checks and scheduling continue."))
+                    .font(.gardenDetail).foregroundStyle(muted)
+            }
+            if care.hasNotice {
+                Button(tr("收起这次提醒", "Dismiss this alert")) { care.dismiss() }
+                    .foregroundStyle(GardenPalette(scheme).accent).frame(minHeight: GardenSurface.menu.tapHeight)
+            }
+            Button { details.toggle() } label: {
+                HStack {
+                    Text(tr("读数与设置", "Readings & settings"))
+                    Spacer()
+                    Image(systemName: details ? "chevron.up" : "chevron.down")
+                }.frame(minHeight: GardenSurface.menu.tapHeight).contentShape(Rectangle())
+            }.font(.gardenLink).foregroundStyle(GardenPalette(scheme).accent).accessibilityIdentifier("care.details")
+            if details { diagnostics }
+        } else {
+            Button(tr("开启照看", "Turn on care")) { care.setEnabled(true) }
+                .buttonStyle(ActionStyle()).accessibilityIdentifier("care.enable")
+            Text(tr("开启后，我会留意内存、发热、处理器和磁盘。电脑忙时减少动画，等你方便再提醒。不会关闭应用。",
+                    "Checks memory, heat, processor and disk space locally. No screen or file contents."))
+                .font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+            QueueStopReceipt(queue: care.queue)
+        }
+        if !care.enabled && !care.history.isEmpty { historySection }
+    }
+
+    @ViewBuilder private var diagnostics: some View {
+        VStack(spacing: GardenSpace.related) {
+            line(tr("内存", "Memory"), level(care.readings.memory))
+            line(tr("内存换出", "Swap out"), care.readings.swapMBps.map { String(format: "%.1f MiB/s", $0) })
+            line(tr("发热", "Temperature"), level(care.readings.heat))
+            line(tr("处理器使用率", "Processor use"), care.readings.busy.map { "\(Int(($0 * 100).rounded()))%" })
+            line(tr("主目录所在磁盘", "Home disk"), care.readings.freeGB.map {
+                tr("还剩 ", "Free ") + String(format: "%.1f GB", $0)
+            })
+        }.font(.gardenDetail)
+        if care.state.active || !care.history.isEmpty {
+            DisclosureGroup(tr("为什么要等", "Why wait?")) {
+                Text(tr("多项工作一起运行可能拖慢电脑。只能看到整台电脑的情况，无法判断是哪个应用引起的。",
+                        "Several tasks can slow a Mac down. These readings can't identify which app caused it."))
+                    .font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                Button(tr("问 Codex，先看要发的内容", "Ask Codex · preview first")) {
+                    let active = CareState.Reason.allCases.filter { care.state.reasons.contains($0) }
+                    let fallback = care.state.priority ?? care.history.first?.1
+                    let reasons = active.isEmpty ? [fallback].compactMap { $0 } : active
+                    guard !reasons.isEmpty else { return }
+                    question.prepareOnce(ComputerCare.questionText(reasons))
+                }.accessibilityIdentifier("care.prepare")
             }
         }
-        Text(care.enabled
-             ? tr("关闭后停止检查，清除提醒记录。", "Turning off stops checks and clears alert history.")
-             : tr("开启后，我会留意内存、发热、处理器和磁盘。电脑忙时减少动画，等你方便再提醒。不会关闭应用。",
-                  "Checks memory, heat, processor and disk space locally. No screen or file contents."))
-            .font(.gardenDetail).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+        if !care.history.isEmpty { historySection }
+        Button(tr("停止照看电脑…", "Stop computer care…")) {
+            confirmingClear = false
+            confirmingStop = true
+        }
+            .font(.gardenLink).foregroundStyle(GardenPalette(scheme).warning)
+            .frame(minHeight: GardenSurface.menu.tapHeight).accessibilityIdentifier("care.stop")
+    }
+
+    private var historySection: some View {
+        DisclosureGroup(tr("最近的提醒", "Recent alerts"), isExpanded: $showHistory) {
+            if care.history.isEmpty { Text(tr("还没有提醒", "Nothing yet")) }
+            else {
+                ForEach(care.history.prefix(3), id: \.0) { date, reason in
+                    HStack { Text(date, style: .time); Spacer(); Text(reason.message) }.font(.gardenMeta)
+                }
+                if confirmingClear {
+                    Text(tr("清除全部 \(care.history.count) 条电脑提醒？检查、排队和授权不受影响。",
+                            "Clear all \(care.history.count) care alerts? Checks, scheduling and permissions stay unchanged."))
+                        .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Button(tr("取消", "Cancel")) { confirmingClear = false }
+                            .buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier("care.history.cancel")
+                        Spacer()
+                        Button(tr("确认清除", "Clear history"), role: .destructive) {
+                            care.clearHistory()
+                            confirmingClear = false
+                        }.buttonStyle(ActionStyle(compact: true)).accessibilityIdentifier("care.history.confirm")
+                    }
+                } else {
+                    Button(tr("清除记录…", "Clear history…")) { confirmingClear = true }
+                        .frame(minHeight: GardenSurface.menu.tapHeight).accessibilityIdentifier("care.history.clear")
+                }
+            }
+        }.accessibilityIdentifier("care.history")
+            .onChange(of: showHistory) { _, _ in confirmingClear = false }
     }
 
     private func line(_ title: String, _ value: String?) -> some View {

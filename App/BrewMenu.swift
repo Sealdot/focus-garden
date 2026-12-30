@@ -2,6 +2,17 @@
 import SwiftUI
 import Combine
 
+/// Reading an update can shrink the status button in place. Follow the
+/// post-layout bounds, including changes that arrive after the page transition.
+@MainActor func observePawAnchor(_ button: NSButton, update: @escaping (NSRect) -> Void) -> AnyCancellable {
+    button.postsFrameChangedNotifications = true
+    return NotificationCenter.default.publisher(for: NSView.frameDidChangeNotification, object: button)
+        .sink { [weak button] _ in
+            guard let button, !button.bounds.isEmpty else { return }
+            update(button.bounds)
+        }
+}
+
 /// Use the same binding for the real status item and an offscreen AppKit button.
 @MainActor func bindPawStatus(_ button: NSButton, studio: Studio, inbox: LiveInbox? = nil) -> AnyCancellable {
     let inbox = inbox ?? .shared
@@ -15,7 +26,7 @@ import Combine
                                         CoffeeBreak.shared.$remaining,
                                         AppLanguage.shared.$choice)
     return Publishers.CombineLatest4(clocks, studio.$paws, BrewStyle.shared.$iconOnly, FocusGuide.shared.$notice)
-        .combineLatest(TaskDesk.shared.$pending, TaskDesk.shared.$round.map { $0 != nil }.removeDuplicates(),
+        .combineLatest(TaskDesk.shared.$pending, TaskDesk.shared.$round.map { $0.map { $0.turn != nil } }.removeDuplicates(),
                        TaskDesk.shared.$disconnected)
         .combineLatest(inbox.$feed.map { $0.unread.count }.removeDuplicates())
         .combineLatest(ComputerCare.shared.$hasNotice.removeDuplicates())
@@ -50,14 +61,15 @@ import Combine
                 button.setAccessibilityLabel(name + " · " + (button.toolTip ?? ""))
                 return
             }
-            if waiting {
+            if let waiting {
                 let state = disconnected ? (english ? "• Offline" : "• 暂时连不上")
-                    : pending ? (english ? "• Codex" : "• 有新消息") : (english ? "Waiting" : "等 AI")
+                    : pending ? (english ? "• Codex" : "• 有新消息") : waiting ? (english ? "Waiting" : "等 AI") : (english ? "Timer" : "计时")
                 button.title = clock.isEmpty ? state : clock + " · " + state
                 button.image = paw
                 button.imagePosition = .imageLeading
-                button.toolTip = clock.isEmpty ? state : state + " · " + clock
-                button.setAccessibilityLabel(name + " · " + state)
+                let detail = waiting ? state : state + (english ? " · No alert" : " · 未设提醒")
+                button.toolTip = clock.isEmpty ? detail : detail + " · " + clock
+                button.setAccessibilityLabel(name + " · " + detail)
                 return
             }
             let hint = english ? "Focus check-in" : "有一条专注提醒"
@@ -112,7 +124,7 @@ enum PawPage: String {
         switch self {
         case .home, .duration, .todos, .more: return .home
         case .preferences, .quit: return .settings
-        case .care: return .help
+        case .care: return .more
         case .queue: return .care
         case .volumeRules, .volumeHistory: return .volume
         case .records, .desktop, .help, .settings, .volume: return .more
@@ -125,7 +137,7 @@ enum PawPage: String {
         case .more: return tr("更多", "More")
         case .duration: return tr("本轮时长", "Session duration")
         case .todos: return tr("我的待办", "My to-dos")
-        case .records: return tr("专注记录", "Focus history")
+        case .records: return tr("专注概览", "Focus overview")
         case .desktop: return tr("桌宠与外观", "Pet & appearance")
         case .help: return tr("提醒与聊天", "Alerts & chat")
         case .settings: return tr("设置", "Settings")
@@ -138,6 +150,24 @@ enum PawPage: String {
         case .quit: return tr("退出时景", "Quit Focus Garden")
         }
     }
+}
+
+/// A shortcut has no intermediate screens. Back follows the pages actually visited.
+struct PawPath {
+    private var stack: [PawPage]
+    var current: PawPage { stack.last ?? .home }
+
+    init(_ page: PawPage = .home) {
+        stack = page == .home ? [] : [page]
+    }
+
+    mutating func show(_ page: PawPage) {
+        if page == .home { stack.removeAll() }
+        else if let index = stack.firstIndex(of: page) { stack.removeSubrange((index + 1)...) }
+        else { stack.append(page) }
+    }
+
+    mutating func back() { _ = stack.popLast() }
 }
 
 extension Notification.Name {
@@ -195,6 +225,12 @@ private struct PawPortrait: View {
     }
 }
 
+enum PawLayout {
+    static let width: CGFloat = 348
+    static let minimumHeight: CGFloat = 232
+    static let listHeight: CGFloat = 388
+}
+
 /// Reuse the same back and dismiss targets throughout the paw popover.
 struct PawHeader<Actions: View>: View {
     @Environment(\.colorScheme) private var scheme
@@ -221,6 +257,8 @@ struct PawHeader<Actions: View>: View {
             }
             Spacer(minLength: 0)
             actions()
+                .font(.gardenLink).foregroundStyle(GardenPalette(scheme).accent)
+                .frame(minHeight: GardenSurface.menu.tapHeight)
             PawDismiss()
         }.font(.gardenBody.weight(.medium))
     }
@@ -238,13 +276,14 @@ struct PawDismiss: View {
 
 /// Short pages size to their contents. Long lists scroll below a stationary header.
 struct PawList<Content: View>: View {
-    var limit: CGFloat = 388
+    var limit: CGFloat = PawLayout.listHeight
+    var spacing: CGFloat = GardenSpace.group
     @ViewBuilder var content: () -> Content
     @State private var height: CGFloat?
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: GardenSpace.group, content: content)
+            VStack(alignment: .leading, spacing: spacing, content: content)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, GardenSpace.label).padding(.horizontal, 2)
                 .onGeometryChange(for: CGFloat.self, of: { ceil($0.size.height) }) { height = $0 }
@@ -272,17 +311,21 @@ struct MenuContent: View {
     @ObservedObject private var care = ComputerCare.shared
     @ObservedObject private var queue = CareCoordination.shared
     @ObservedObject private var volume = VolumeCare.shared
-    @State private var route = PawPage.home
-    @State private var returnPage = PawPage.home
+    @State private var breakOptions = false
+    @State private var path = PawPath()
+    private var route: PawPage { path.current }
     @State private var draft = FocusDraft()
+    @State private var todoFlow = TodoFlow()
+    @State private var pendingForms: [String: TodoFlow] = [:]
     @State private var viewedSave: String?
     @State private var wardrobeSection = 0
+    @State private var confirmingReset = false
     @State private var dressing: Bool
 
     init(dressing: Bool = false, page: PawPage = .home, inbox: LiveInbox? = nil, waiting: WaitingGuide? = nil) {
         self.inbox = inbox ?? .shared
         self.waiting = waiting ?? .shared
-        _route = State(initialValue: page)
+        _path = State(initialValue: PawPath(page))
         _dressing = State(initialValue: dressing)
     }
 
@@ -307,25 +350,28 @@ struct MenuContent: View {
             } else if dressing {
                 wardrobe(invested: studio.growth.investedSeconds)
             } else if route == .preferences {
-                CompanionPreferences { route = .settings }
+                CompanionPreferences { path.back() }
             } else if route == .todos {
-                TodoBoard(pick: { item in
+                TodoBoard(flow: todoFlow, scope: studio.focusDraftScope, pick: { item in
                     draft.pick(item)
-                    route = .home
+                    path.show(.home)
                 }, useText: { text in
                     draft.pick(nil, text: text)
-                    route = .home
-                }, back: { route = .home })
+                    path.show(.home)
+                }, back: { path.show(.home) })
                 .id(studio.focusDraftScope)
             } else if route == .home {
                 home
             } else {
                 navigation
-                pages
+                if route == .more {
+                    PawList(spacing: GardenSpace.label) { pages }
+                } else { pages }
             }
         }
         .padding(GardenSurface.menu.pageInset)
-        .frame(width: 348)
+        .frame(width: PawLayout.width)
+        .frame(minHeight: PawLayout.minimumHeight, alignment: .topLeading)
         .environment(\.gardenSurface, .menu)
         .font(.gardenBody)
         .background(paper)
@@ -338,17 +384,29 @@ struct MenuContent: View {
         .onReceive(NotificationCenter.default.publisher(for: NSText.didChangeNotification)) { FocusInput.changed($0) }
         .onDisappear {
             FocusInput.reset()
+            confirmingReset = false
             dressing = false
-            route = .home
+            if !todoFlow.hasDraft { todoFlow = TodoFlow() }
+            path.show(.home)
             inbox.visible = false
             waiting.visible = false
         }
-        .onChange(of: studio.focusDraftScope) { _, _ in draft = FocusDraft() }
+        .onChange(of: studio.focusDraftScope) { previous, current in
+            draft = FocusDraft()
+            if todoFlow.hasDraft { pendingForms[previous] = todoFlow }
+            todoFlow = pendingForms.removeValue(forKey: current) ?? TodoFlow()
+        }
+        .onChange(of: studio.systemLibraryID) { _, _ in
+            pendingForms.removeAll()
+            todoFlow = TodoFlow()
+        }
+        .onChange(of: route) { _, _ in breakOptions = false }
         .onChange(of: studio.active?.id) { _, id in
+            breakOptions = false
             draft.titleDraft = nil
             draft.capturing = false
             if id != nil { viewedSave = studio.response?.session }
-            if id != nil && route == .duration { route = .home }
+            if id != nil && route == .duration { path.show(.home) }
         }
         .onExitCommand(perform: back)
         .onReceive(NotificationCenter.default.publisher(for: .customFocus)) { _ in
@@ -363,22 +421,24 @@ struct MenuContent: View {
         waiting.visible = false
         inbox.visible = false
         if desk.showsCard { desk.go(.home) }
+        confirmingReset = false
         dressing = false
-        returnPage = .home
-        route = page
+        path = PawPath(page)
     }
 
     private func back() {
         if waiting.visible { waiting.visible = false }
         else if inbox.visible { inbox.visible = false }
         else if desk.showsCard { desk.go(desk.page == .waiting ? .home : .waiting) }
+        else if dressing && confirmingReset { confirmingReset = false }
         else if dressing { dressing = false }
+        else if route == .more && breakOptions { breakOptions = false }
         else if route == .home { MenuPresentation.shared.popover?.close() }
         else if route == .todos { NotificationCenter.default.post(name: .todoBack, object: nil) }
+        else if route == .care && (care.question.sending || care.question.previewEdited) { path.back() }
         else if route == .care && care.question.preview != nil { care.question.cancel() }
         else if route == .care && !care.question.answer.isEmpty { care.question.discard() }
-        else if route == .records || route == .care { route = returnPage }
-        else { route = route.parent }
+        else { path.back() }
     }
 
     private var navigation: some View {
@@ -418,8 +478,7 @@ struct MenuContent: View {
                 let receipt = saved
                 Button {
                     viewedSave = studio.response?.session
-                    returnPage = .home
-                    route = .records
+                    path.show(.records)
                 } label: {
                     HStack(spacing: GardenSpace.label) {
                         if receipt != nil {
@@ -438,7 +497,7 @@ struct MenuContent: View {
                     }
             }
             Spacer(minLength: 0)
-            let mute = desk.muted ? tr("恢复提醒", "Resume alerts") : tr("暂停提醒", "Mute alerts")
+            let mute = desk.muted ? tr("恢复气泡", "Resume bubbles") : tr("暂停气泡", "Mute bubbles")
             Button { desk.muted.toggle() } label: {
                 Image(systemName: desk.muted ? "bell.slash.fill" : "bell")
                     .frame(width: 28, height: 28).contentShape(Rectangle())
@@ -446,6 +505,15 @@ struct MenuContent: View {
                 .foregroundStyle(desk.muted ? warning : muted)
                 .help(mute + tr(" · 爪印仍显示消息", " · Updates stay on the paw"))
             PawDismiss()
+        }
+        if desk.muted {
+            HStack {
+                Text(tr("气泡已暂停，消息仍在爪印", "Bubbles muted. Updates stay here."))
+                    .foregroundStyle(muted)
+                Spacer()
+                Button(tr("恢复", "Resume")) { desk.muted = false }
+                    .frame(minHeight: 28).foregroundStyle(tint).accessibilityIdentifier("menu.unmute")
+            }.font(.gardenDetail)
         }
         if restorePet {
             HStack {
@@ -459,16 +527,18 @@ struct MenuContent: View {
         if hasMessage {
             TaskSummary(desk: desk, inbox: inbox)
         }
-        if waiting.canResume { resumeChat }
         if care.hasNotice || queue.hasLiveJobs || queue.lost {
-            Button { returnPage = .home; route = care.hasNotice ? .care : .queue } label: {
-                HStack {
-                    Image(systemName: "desktopcomputer")
-                    Text(care.hasNotice ? care.headline : queue.headline).lineLimit(2)
+            Button { path.show(care.hasNotice ? .care : .queue) } label: {
+                HStack(spacing: GardenSpace.related) {
+                    Image(systemName: care.hasNotice ? "desktopcomputer" : "list.bullet.rectangle")
+                    Text(care.hasNotice ? care.headline : queue.headline).font(.gardenLink).lineLimit(2)
                     Spacer()
                     Image(systemName: "chevron.right").font(.gardenMeta)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(GardenSpace.group)
-                    .background(warning.opacity(0.11), in: RoundedRectangle(cornerRadius: GardenRadius.control))
+                }.padding(.horizontal, GardenSpace.group)
+                    .frame(minHeight: GardenSurface.menu.controlHeight)
+                    .foregroundStyle(care.hasNotice || queue.lost ? warning : tint)
+                    .background(care.hasNotice || queue.lost ? warning.opacity(0.11) : GardenPalette(scheme).secondary,
+                                in: RoundedRectangle(cornerRadius: GardenRadius.control))
                     .contentShape(Rectangle())
             }.accessibilityIdentifier("menu.careNotice")
         }
@@ -489,15 +559,16 @@ struct MenuContent: View {
                     Spacer()
                     Button { desk.clearNext(studio) } label: { Image(systemName: "checkmark.circle") }
                         .accessibilityLabel(tr("完成这一步", "Complete this step"))
-                }.font(.gardenMeta)
+                }.font(.gardenDetail)
             }
             QuickFocus(draft: $draft, scope: studio.focusDraftScope, secondary: hasMessage,
-                       duration: { route = .duration }, todos: { route = .todos })
+                       duration: { path.show(.duration) }, todos: { path.show(.todos) })
                 .id(studio.focusDraftScope)
         }
         if desk.isWaiting {
             WaitProgress(desk: desk)
         }
+        if waiting.canResume { resumeChat }
         if let hint = inbox.feed.quotaHint {
             Button { inbox.open(hint) } label: {
                 HStack(spacing: GardenSpace.related) {
@@ -521,19 +592,19 @@ struct MenuContent: View {
                     desk.begin(studio)
                     if studio.active != nil { desk.go(.home) }
                 } label: {
-                    Label(tr("陪我等 AI", "Wait for AI"), systemImage: "hourglass")
+                    Label(tr("等待计时", "Wait timer"), systemImage: "hourglass")
                         .frame(minHeight: 28).contentShape(Rectangle())
                 }.accessibilityIdentifier("menu.wait")
             } else if !waiting.canResume {
                 WaitingButton()
             }
             Spacer(minLength: 0)
-            Button { route = .todos } label: {
+            Button { path.show(.todos) } label: {
                 Label(tr("待办", "To-dos"), systemImage: "checklist")
                     .padding(.horizontal, GardenSpace.related)
                     .frame(minHeight: GardenSurface.menu.tapHeight).contentShape(Rectangle())
             }.fixedSize().accessibilityIdentifier("menu.todos")
-            Button { route = .more } label: {
+            Button { path.show(.more) } label: {
                 HStack(spacing: GardenSpace.label) {
                     Text(tr("更多", "More"))
                     Image(systemName: "chevron.right").font(.gardenMeta)
@@ -547,7 +618,7 @@ struct MenuContent: View {
         // another story or showing private text on the paw's home page.
         Button { waiting.visible = true } label: {
             HStack(spacing: GardenSpace.related) {
-                let news = waiting.story != nil
+                let news = waiting.story != nil && !waiting.asking && waiting.preview == nil && waiting.reply.isEmpty && waiting.answer.isEmpty
                 Image(systemName: news ? "book" : "bubble.left.and.bubble.right")
                 Text(news ? tr("继续阅读", "Continue reading") : tr("继续聊天", "Resume chat"))
                     .font(.gardenLink)
@@ -582,22 +653,21 @@ struct MenuContent: View {
 
     private func entry(_ page: PawPage, _ icon: String, _ hint: String? = nil) -> some View {
         row(page.title, icon, hint, id: "menu." + page.rawValue) {
-            if page != .queue { returnPage = route }
-            route = page
+            path.show(page)
         }
     }
 
-    private func row(_ title: String, _ icon: String, _ hint: String?, id: String,
+    private func row(_ title: String, _ icon: String, _ hint: String?, id: String, indicator: String = "chevron.right",
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: GardenSpace.group) {
                 Image(systemName: icon).frame(width: 20).foregroundStyle(tint)
                 VStack(alignment: .leading, spacing: GardenSpace.label) {
                     Text(title).fontWeight(.medium).lineLimit(1)
-                    if let hint { Text(hint).foregroundStyle(muted).font(.gardenMeta).lineLimit(2) }
+                    if let hint { Text(hint).foregroundStyle(muted).font(.gardenDetail).lineLimit(2) }
                 }
                 Spacer(minLength: 1)
-                Image(systemName: "chevron.right").font(.gardenMeta).foregroundStyle(muted)
+                Image(systemName: indicator).font(.gardenMeta).foregroundStyle(muted)
             }.frame(minHeight: 32).padding(.horizontal, GardenSpace.label).contentShape(Rectangle())
         }.accessibilityIdentifier(id)
     }
@@ -605,24 +675,29 @@ struct MenuContent: View {
     @ViewBuilder private var pages: some View {
         switch route {
         case .more:
+            row(tr("打开工作室", "Open Studio"), "macwindow", nil, id: "menu.studio", indicator: "arrow.up.right") { companion.openStudio() }
             entry(.records, "clock")
+            breakMenu
+            Divider()
             entry(.desktop, "pawprint")
-            entry(.help, "bell")
+            entry(.help, "bell", inbox.badge > 0 ? tr("\(inbox.badge) 条新消息", "\(inbox.badge) new") : nil)
+            Divider()
+            entry(.care, "desktopcomputer", care.enabled ? care.headline : nil)
             entry(.volume, "speaker.wave.2", volume.settings.enabled ? volume.status : nil)
+            Divider()
             if studio.data.identity == nil {
                 row(studio.data.nearby == nil ? tr("连接 iPhone", "Connect iPhone") : tr("我的 iPhone", "My iPhone"),
-                    "iphone", nil, id: "menu.nearby") { companion.openNearby() }
+                    "iphone", nil, id: "menu.nearby", indicator: "arrow.up.right") { companion.openNearby() }
             }
-            Divider()
             entry(.settings, "gearshape")
         case .records:
             records
         case .duration:
-            FocusDuration(draft: $draft) { route = .home }
+            FocusDuration(draft: $draft) { path.show(.home) }
         case .desktop:
             BrewPreview(studio: studio).frame(width: 145, height: 84).frame(maxWidth: .infinity)
             HStack {
-                Button { wardrobeSection = 0; dressing = true } label: {
+                Button { confirmingReset = false; wardrobeSection = 0; dressing = true } label: {
                     Label(tr("装扮", "Style"), systemImage: "tshirt")
                 }.accessibilityIdentifier("menu.style")
                 Spacer()
@@ -634,26 +709,30 @@ struct MenuContent: View {
             row(tr("任务提醒", "Task alerts"), inbox.badge > 0 ? "envelope.badge" : "bell",
                 inbox.badge > 0 ? tr("有 \(inbox.badge) 条新消息", "\(inbox.badge) new") : nil,
                 id: "alerts.open") { inbox.open() }
-            row(tr("聊一句", "Chat"), "bubble.left.and.bubble.right", nil,
+            row(tr("AI 前沿", "AI news"), "newspaper",
+                waiting.recentStories.isEmpty ? nil : tr("近期推荐", "Recent stories"),
+                id: "menu.news") { waiting.openNews(studio) }
+            row(tr("在小卡里问", "Ask here"), "bubble.left.and.bubble.right", waiting.canResume ? tr("继续上次对话", "Resume conversation") : nil,
                 id: "waiting.open") { waiting.open(studio) }
-            entry(.care, "desktopcomputer", care.enabled ? care.headline : tr("未开启", "Off"))
             Divider()
             TipPreferences(tips: .shared)
         case .care:
             CarePanel(care: care)
             if care.enabled && care.question.preview == nil && care.question.answer.isEmpty {
-                entry(.queue, "list.bullet.rectangle", queue.enabled ? queue.headline : tr("未开启", "Off"))
+                entry(.queue, "list.bullet.rectangle", queue.hasLiveJobs || queue.lost ? queue.headline : nil)
             }
         case .queue:
             CoordinationPanel(queue: queue, care: care)
         case .volume, .volumeRules, .volumeHistory:
-            VolumePanel(care: volume, page: route) { route = $0 }
+            VolumePanel(care: volume, page: route) { path.show($0) }
         case .settings:
             HStack { Text(tr("语言", "Language")); Spacer(); LanguagePicker() }
             StartupControl()
             entry(.preferences, "slider.horizontal.3")
+            row(tr("同步与资料库", "Sync and library"), "arrow.triangle.2.circlepath", nil,
+                id: "menu.library", indicator: "arrow.up.right") { companion.openLibrary() }
             Divider()
-            Button(tr("退出时景", "Quit Focus Garden")) { route = .quit }
+            Button(tr("退出时景", "Quit Focus Garden")) { path.show(.quit) }
                 .accessibilityIdentifier("menu.quit")
         case .quit:
             if studio.storageError != nil {
@@ -678,8 +757,13 @@ struct MenuContent: View {
                 Text(tr("退出后会停止音量保护，音量和静音状态保持不变。", "Quitting stops volume protection and leaves volume and mute unchanged."))
                     .foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
             }
-            Text(tr("退出会关闭桌宠和提醒。",
-                    "Quitting turns off the pet and alerts."))
+            if queue.enabled {
+                Text(tr("退出会停止协调，今日授权失效。已启动的任务仍由原工具管理。",
+                        "Scheduling and daily permissions end. Running jobs stay with their original tools."))
+                    .font(.gardenDetail).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(tr("退出会关闭桌宠和提醒，清空近期推荐、临时聊天、电脑提醒和音量调整记录。已保存的专注和待办会保留。",
+                    "Quitting stops the pet and alerts. Recent stories, chats, care alerts and volume logs clear. Saved focus records and to-dos stay."))
                 .foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button(tr("取消", "Cancel"), action: back).accessibilityIdentifier("quit.cancel")
@@ -689,6 +773,24 @@ struct MenuContent: View {
             }
         case .preferences, .todos, .home:
             EmptyView()
+        }
+    }
+
+    @ViewBuilder private var breakMenu: some View {
+        if studio.active == nil && !rest.isRunning {
+            row(tr("休息一下", "Take a break"), "cup.and.saucer", nil, id: "menu.breakLength",
+                indicator: breakOptions ? "chevron.up" : "chevron.down") { breakOptions.toggle() }
+            if breakOptions {
+                HStack(spacing: GardenSpace.related) {
+                    ForEach([1, 5, 15], id: \.self) { minutes in
+                        Button(FocusDraft.label(minutes * 60)) {
+                            rest.start(minutes: minutes, studio: studio)
+                            path.show(.home)
+                        }.buttonStyle(ActionStyle(secondary: true, compact: true))
+                            .accessibilityIdentifier("break.minutes.\(minutes)")
+                    }
+                }.padding(.vertical, GardenSpace.label)
+            }
         }
     }
 
@@ -705,23 +807,16 @@ struct MenuContent: View {
         }
         if let project = studio.selected { Divider(); Text(project.name).font(.gardenSection).lineLimit(1) }
         if let previous = studio.records.first(where: { $0.projectID == studio.selected?.id }) {
-            Text((previous.task.isEmpty ? tr("上次专注", "Last focus") : previous.task) + " · " + uiDuration(previous.invested))
+            Text(tr("上次 · ", "Last · ") + studio.recordLabel(previous) + " · " + uiDuration(previous.invested))
                 .lineLimit(2).font(.gardenDetail)
             OutcomeButtons(record: previous).id(previous.id)
         }
         Divider()
+        Button { companion.openWorkspace(.history) } label: { Label(tr("查看全部专注记录", "View all sessions"), systemImage: "book") }
+            .buttonStyle(ActionStyle()).accessibilityIdentifier("menu.openStudio")
         Button { companion.openPaws() } label: {
             Label(tr("爪印日历", "Paw calendar"), systemImage: "calendar")
         }.accessibilityIdentifier("menu.paws")
-        Button { companion.openStudio() } label: { Label(tr("打开工作室", "Open Studio"), systemImage: "macwindow") }
-            .accessibilityIdentifier("menu.openStudio")
-        if studio.active == nil && !rest.isRunning {
-            Menu(tr("休息一下", "Take a break")) {
-                ForEach([1, 5, 15], id: \.self) { minutes in
-                    Button(FocusDraft.label(minutes * 60)) { rest.start(minutes: minutes, studio: studio); route = .home }
-                }
-            }.fixedSize()
-        }
     }
 
     @ViewBuilder private var saveNotice: some View {
@@ -834,7 +929,7 @@ struct MenuContent: View {
                         .foregroundStyle(tint).fontWeight(.semibold)
                     Spacer(minLength: 0)
                 } else if let title = newlyUnlocked(invested: invested) {
-                    Button(tr("新解锁 \(title) · 去装扮 ›", "New · \(title) ›")) { wardrobeSection = 1; dressing = true }
+                    Button(tr("新解锁 \(title) · 去装扮 ›", "New · \(title) ›")) { confirmingReset = false; wardrobeSection = 1; dressing = true }
                         .fontWeight(.semibold).foregroundStyle(tint)
                     Spacer(minLength: 0)
                 } else {
@@ -929,17 +1024,43 @@ struct MenuContent: View {
     }
 
     @ViewBuilder private func wardrobe(invested: Int) -> some View {
-        PawHeader(title: tr("装扮", "Style"), identifier: "style.back", back: { dressing = false }) {
-            Button(tr("恢复默认", "Reset")) {
-                style.nickname = ""
-                style.coat = nil
-                style.cup = .clay
-                style.charm = .none
-                style.decorations = []
-                style.showDayCycle = true
-                weather.setEnabled(false)
-            }.font(.gardenDetail).foregroundStyle(tint)
+        PawHeader(title: tr("装扮", "Style"), identifier: "style.back", back: {
+            if confirmingReset { confirmingReset = false } else { dressing = false }
+        }) {
+            if !confirmingReset {
+                Button(tr("重置本页", "Reset tab")) { confirmingReset = true }
+                    .font(.gardenDetail).foregroundStyle(tint).frame(minHeight: 28)
+                    .accessibilityIdentifier("style.reset")
+            }
         }
+        if confirmingReset {
+            Text(wardrobeSection == 0
+                 ? tr("重置昵称、毛色、杯子和昼夜显示？天气和饰品布置会保留。", "Reset name, coat, cup and day cycle? Weather, charm and decorations stay.")
+                 : tr("移除当前饰品和桌面布置？外观、天气和已解锁的物品会保留。", "Remove the charm and desk decorations? Appearance, weather and unlocked items stay."))
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button(tr("取消", "Cancel")) { confirmingReset = false }
+                    .frame(minHeight: 28).accessibilityIdentifier("style.reset.cancel")
+                Spacer()
+                Button(tr("确认重置本页", "Reset this tab")) {
+                    if wardrobeSection == 0 {
+                        style.nickname = ""
+                        style.coat = nil
+                        style.cup = .clay
+                        style.showDayCycle = true
+                    } else {
+                        style.charm = .none
+                        style.decorations = []
+                    }
+                    confirmingReset = false
+                }.foregroundStyle(warning).frame(minHeight: 28).accessibilityIdentifier("style.reset.confirm")
+            }
+        } else {
+            wardrobeControls(invested: invested)
+        }
+    }
+
+    @ViewBuilder private func wardrobeControls(invested: Int) -> some View {
         scene {
             Text(companion.catName).font(.gardenSection)
                 .lineLimit(1).help(companion.catName)
@@ -959,7 +1080,7 @@ struct MenuContent: View {
     private func wardrobeTab(_ title: String, index: Int) -> some View {
         let selected = wardrobeSection == index
         return Button { wardrobeSection = index } label: {
-            Text(title).font(.gardenDetail.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 27)
+            Text(title).font(.gardenDetail.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 28)
                 .foregroundStyle(selected ? ink : muted)
                 .background(selected ? paper : .clear, in: RoundedRectangle(cornerRadius: GardenRadius.small))
                 .contentShape(Rectangle())

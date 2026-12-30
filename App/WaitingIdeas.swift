@@ -34,6 +34,9 @@ struct WaitingPreferences: Codable {
     // Optional so that older library preferences decode without opting in.
     var frontier: Bool?
     var seenStories: [String]?
+    var recentPublishers: [String]?
+    var lastNewsInvite: Date?
+    var lastNewsPublisher: String?
     var invites: Bool { enabled || frontier == true }
     var labels = false
     enum Style: String, Codable, CaseIterable {
