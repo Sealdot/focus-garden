@@ -429,6 +429,7 @@ struct ActivityFeed {
             TaskDesk.shared.dismissBubble()
             // Progress, approval hooks and allowance checks are separate grants.
         }
+        if source == .devin { recheckDecisions(source) }
     }
 
     private func watch(_ source: WatchSource) {
@@ -537,7 +538,8 @@ struct ActivityFeed {
     private func watchDecisions(_ source: WatchSource) {
         permission.insert(source)
         inspect(source)
-        schedule("decision." + source.rawValue, seconds: 3, request: .decisions(source)) { [weak self] response in
+        let request = StatusRequest.decisions(source, checkActivity: source == .devin && sources.contains(source))
+        schedule("decision." + source.rawValue, seconds: 3, request: request) { [weak self] response in
             guard let self else { return false }
             guard case .signals(let events) = response else {
                 self.feed.expireDecisions(from: source, now: Date())
@@ -568,11 +570,20 @@ struct ActivityFeed {
         // Never retry missing binaries, folder approval or chat requests here.
         var retryAvailable = true
         func sample() {
-            client.read(request) { [weak self, weak client] response in
+            let sampledAt = Date()
+            client.read(request) { [weak self, weak client] result in
                 guard let self, let client, self.clients[key] === client else { return }
+                // A slow reply must never qualify a pre-deadline snapshot. Only a
+                // fresh read can publish a request or advance the replay watermark.
+                var response = result
+                var recheckAt: Date?
+                if case .decisions(.devin, _) = request, case .signals(let events) = result {
+                    recheckAt = events.map(\.reviewAt).filter { $0 > sampledAt }.min()
+                    response = .signals(events.filter { $0.reviewAt <= sampledAt })
+                }
                 var seen = Set(self.feed.unread.map(\.notice))
                 // Restore pending requests after relaunch without replaying old bubbles.
-                if case .decisions(let source) = request, let last = self.received[source],
+                if case .decisions(let source, _) = request, let last = self.received[source],
                    case .signals(let events) = response {
                     for event in events where event.source == source && event.requested <= last {
                         seen.insert(.init(id: event.alertID, time: event.requested))
@@ -604,8 +615,9 @@ struct ActivityFeed {
                         interval = 45
                     } else if self.errors[key] == nil { retryAvailable = true }
                 }
+                let delay = min(Double(interval), max(0, recheckAt?.timeIntervalSinceNow ?? Double(interval)))
                 self.jobs[key] = Task {
-                    try? await Task.sleep(nanoseconds: interval * 1_000_000_000)
+                    try? await Task.sleep(for: .seconds(delay))
                     if !Task.isCancelled { sample() }
                 }
             }

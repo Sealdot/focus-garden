@@ -41,8 +41,10 @@ final class StatusEndpoint: NSObject, GardenStatusAPI {
                     let turns = try ActivityIndex().devin(previous: self.previous)
                     self.previous = Dictionary(uniqueKeysWithValues: turns.map { ($0.session, $0) })
                     result = .activity(turns)
-                case .decisions(let source):
-                    result = .signals(try DecisionHooks().signals(source))
+                case .decisions(let source, let checkActivity):
+                    let signals = try DecisionHooks().signals(source)
+                    result = .signals(source == .devin && checkActivity
+                        ? ActivityIndex().pendingDevinSignals(signals) : signals)
                 case .configureDecisions(let source, let enabled):
                     try DecisionHooks().configure(source, enabled: enabled)
                     result = .configured(enabled)

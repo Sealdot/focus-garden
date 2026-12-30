@@ -119,6 +119,27 @@ import SQLite3
         precondition(redacted.title.isEmpty && redacted.scope == label.scope)
         do { _ = try reader.label(.devin, session:"missing"); fatalError("unrelated label returned") } catch {}
         print("PASS single task label, no full path, sensitive title suppressed")
+        // PermissionRequest can outlive a non-interactive rejection until Stop.
+        // Keep the original timing, with synthetic sessions and no tool arguments.
+        sql("""
+            INSERT INTO sessions VALUES ('checked',12,1740000001,0,NULL,NULL);
+            INSERT INTO message_nodes VALUES ('checked',10,NULL,'{"role":"assistant","tool_calls":[{}],"metadata":{"created_at":"2026-01-01T00:00:00.770Z"}}',0);
+            INSERT INTO message_nodes VALUES ('checked',11,10,'{"role":"tool","metadata":{"created_at":"2026-01-01T00:00:01.225Z","extensions":{"chisel/tool_failure":{"reason":{"Rejected":{"interactive":false}}}}}}',1);
+            INSERT INTO message_nodes VALUES ('checked',12,11,'{"role":"assistant","metadata":{"finish_reason":"tool_calls"}}',2);
+            """)
+        let instant = Date(timeIntervalSince1970: 1767225600.974)
+        func request(_ session: String, _ offset: Double = 0) -> DecisionSignal {
+            .init(source: .devin, session: session, turn: "one", requested: instant.addingTimeInterval(offset))
+        }
+        let rejected = request("checked"), other = request("elsewhere"), later = request("checked", 0.5)
+        let snapshot = [rejected, other, later]
+        precondition(reader.pendingDevinSignals(snapshot, now: instant.addingTimeInterval(2.999)) == snapshot)
+        precondition(reader.pendingDevinSignals(snapshot, now: instant.addingTimeInterval(3)) == [other, later])
+        precondition(reader.pendingDevinSignals(snapshot, now: instant.addingTimeInterval(4)) == [other, later])
+        sql("UPDATE message_nodes SET chat_message=json_set(chat_message,'$.tool_calls',json('[{},{}]')) WHERE session_id='checked' AND node_id=10")
+        precondition(reader.pendingDevinSignals(snapshot, now: instant.addingTimeInterval(4)) == snapshot)
+        sql("DELETE FROM sessions WHERE id='checked'")
+        print("PASS Devin auto-rejection before Stop, exact 3s boundary, later request, other session and ambiguous calls")
         let active = try reader.devin()
         precondition(active.count == 1 && active[0].state == .unconfirmed)
         sql("""

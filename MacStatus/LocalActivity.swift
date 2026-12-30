@@ -77,6 +77,41 @@ struct ActivityIndex {
         }
     }
 
+    /// A rejected tool need not run PostToolUse. Match only a single-call
+    /// interval enclosing the hook on the same session's current branch.
+    /// Missing, ambiguous or unsupported metadata leaves the request intact.
+    func pendingDevinSignals(_ signals: [DecisionSignal], now: Date = Date()) -> [DecisionSignal] {
+        guard signals.contains(where: { $0.source == .devin && $0.reviewAt <= now }),
+              let db = try? Snapshot(home.appendingPathComponent(".local/share/devin/cli/sessions.db"))
+        else { return signals }
+        let dates = ISO8601DateFormatter()
+        dates.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return signals.filter { signal in
+            guard signal.source == .devin, signal.reviewAt <= now,
+                  let rows = try? db.rows("""
+                WITH RECURSIVE chain(n,depth) AS (
+                  SELECT main_chain_id,0 FROM sessions WHERE id=?1 AND hidden=0
+                  UNION ALL
+                  SELECT m.parent_node_id,c.depth+1 FROM chain c JOIN message_nodes m
+                    ON m.session_id=?1 AND m.node_id=c.n
+                  WHERE c.depth<31 AND json_extract(m.chat_message,'$.metadata.is_user_input') IS NOT 1
+                )
+                SELECT json_extract(a.chat_message,'$.metadata.created_at'),
+                       json_extract(t.chat_message,'$.metadata.created_at')
+                  FROM chain c JOIN message_nodes t ON t.session_id=?1 AND t.node_id=c.n
+                  JOIN message_nodes a ON a.session_id=?1 AND a.node_id=t.parent_node_id
+                 WHERE json_extract(t.chat_message,'$.role')='tool'
+                   AND json_type(t.chat_message,'$.metadata.extensions."chisel/tool_failure".reason.Rejected.interactive')='false'
+                   AND json_extract(a.chat_message,'$.role')='assistant'
+                   AND json_array_length(a.chat_message,'$.tool_calls')=1
+                """, session: signal.session) else { return true }
+            return !rows.contains { row in
+                guard let start = dates.date(from: row[0]), let end = dates.date(from: row[1]) else { return false }
+                return start <= signal.requested && signal.requested < end && end <= now
+            }
+        }
+    }
+
     /// Devin Local stores two assistant nodes for some responses. Key by the
     /// initiating user input, never the assistant row or the model's text.
     func devin(only session: String? = nil, previous: [String: LocalTurn] = [:]) throws -> [LocalTurn] {

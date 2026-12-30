@@ -5,6 +5,7 @@ import Foundation
     @MainActor final class TestSource: TaskStatusReading {
         var rows = [LocalTurn]()
         var approvals: [DecisionSignal]? = []
+        var checksActivity = false
         var failRemoval = false
         var configured = [WatchSource]()
         private let owner = UUID()
@@ -16,7 +17,8 @@ import Foundation
                 configured.append(source)
                 reply(.configured(enabled))
             case .inspect: reply(.inspection(.init(state: .registered, automatic: false)))
-            case .decisions:
+            case .decisions(_, let enabled):
+                checksActivity = enabled
                 if let approvals { reply(.signals(approvals)) } else { reply(.unavailable) }
             case .usageSample:
                 reply(.sample(.init(continuity: owner, windows: [.init(percentLeft: 0, minutes: 300, resets: nil)])))
@@ -76,6 +78,56 @@ import Foundation
         inbox.configure(.codex, false)
         precondition(!inbox.any && inbox.feed.lastCleared == nil && client.configured == [.codex, .codex])
         print("PASS isolated opt-in, actual approval, disconnect, defer, retry without replay and revocation")
+    }
+
+    static func devinApprovalDelivery() async throws {
+        let suite = "studio.devin-test." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let client = TestSource()
+        var delivered = [TaskAlert]()
+        let inbox = LiveInbox(defaults: defaults, report: { delivered.append($0) }, makeClient: { client })
+        func request(age: TimeInterval = 0) -> DecisionSignal {
+            .init(source: .devin, session: "local", turn: "one", requested: Date().addingTimeInterval(-age))
+        }
+        client.approvals = [request()]
+        inbox.configure(.devin, true)
+        precondition(!client.checksActivity && inbox.badge == 0 && inbox.received.isEmpty)
+        client.approvals = []
+        inbox.recheckDecisions(.devin)
+        precondition(inbox.feed.lastCleared == nil && inbox.badge == 0)
+        inbox.toggle(.devin, true)
+        precondition(client.checksActivity)
+        client.approvals = [request(age: 2)]
+        inbox.recheckDecisions(.devin)
+        try await Task.sleep(for: .milliseconds(250))
+        let persistent = request()
+        client.approvals = [persistent]
+        inbox.recheckDecisions(.devin)
+        try await Task.sleep(for: .seconds(1.2))
+        precondition(inbox.badge == 0 && inbox.received.isEmpty && delivered.isEmpty)
+        client.approvals = nil
+        inbox.recheckDecisions(.devin)
+        precondition(inbox.errors["decision.Devin"] != nil && inbox.badge == 0)
+        client.approvals = [persistent]
+        inbox.recheckDecisions(.devin)
+        precondition(inbox.badge == 0 && inbox.received.isEmpty)
+        try await Task.sleep(for: .seconds(2.1))
+        precondition(inbox.badge == 1 && inbox.top?.time == persistent.requested)
+        inbox.recheckDecisions(.devin)
+        try await Task.sleep(for: .seconds(1.1))
+        precondition(delivered.count == 1 && delivered.first == inbox.top)
+        inbox.toggle(.devin, false)
+        precondition(!client.checksActivity && inbox.badge == 1)
+        client.approvals = []
+        inbox.recheckDecisions(.devin)
+        precondition(inbox.badge == 0 && inbox.feed.lastCleared == delivered.first)
+        client.approvals = [request(age: 2.5)]
+        inbox.recheckDecisions(.devin)
+        inbox.configure(.devin, false)
+        try await Task.sleep(for: .seconds(1.6))
+        precondition(inbox.badge == 0 && inbox.received.isEmpty && delivered.count == 1)
+        print("PASS Devin: brief, replaced and revoked signals silent, retry, activity opt-in, sustained approval delivered once")
     }
 
     static func expiry(_ now: Date) {
@@ -218,6 +270,7 @@ import Foundation
         print("PASS wait gate, cooldown, urgent priority, overlapping work, feedback, project perspective + private isolation")
         try await noticeDelivery()
         try await approvalDelivery()
+        try await devinApprovalDelivery()
         expiry(now)
         var feed = ActivityFeed()
         func row(_ source: WatchSource, _ id: String, _ state: CodexTurn.State, _ delta: Double) -> LocalTurn {

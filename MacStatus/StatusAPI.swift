@@ -13,7 +13,7 @@ enum StatusRequest: Codable {
     case turn(thread: UUID, turn: UUID?)
     case usage
     case discover(WatchSource)
-    case decisions(WatchSource)
+    case decisions(WatchSource, checkActivity: Bool)
     case configureDecisions(WatchSource, enabled: Bool)
     case usageSample, devinAllowance
     case context(WatchSource, session: String)
@@ -97,6 +97,7 @@ struct DecisionSignal: Codable, Equatable, Identifiable {
     let session: String
     let turn: String
     let requested: Date
+    var reviewAt: Date { requested.addingTimeInterval(source == .devin ? 3 : 0) }
     var id: String { source.rawValue + "/" + session + "/" + turn }
 }
 

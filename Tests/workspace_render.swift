@@ -301,7 +301,7 @@ import SwiftUI
                               turn: codex ? "sample" : "auto-\(index)", started: requested.addingTimeInterval(-36),
                               changed: completed ?? requested, state: codex ? codexState : .done)
                 }))
-            case .decisions(let source):
+            case .decisions(let source, _):
                 reply(.signals(hasSignal ? [.init(source: source, session: "test-b40318", turn: "sample", requested: requested)] : []))
             case .configureDecisions(_, let enabled): reply(.configured(enabled))
             case .devinAllowance:
