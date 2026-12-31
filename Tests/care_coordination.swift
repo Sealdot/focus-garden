@@ -112,6 +112,38 @@ import Foundation
         precondition(plan.returned.isEmpty)
         print("PASS one-off, scope, daily expiry, foreground reserve, stale permit, withdrawal, running receipt")
 
+        var auto = release
+        auto.schedule = .automatic
+        var scheduler = GatePlan()
+        let stamp = now.timeIntervalSince1970
+        func start(_ job: GateJob, clear: Bool = true) -> [UUID] {
+            scheduler.policy([job], now: now, clear: clear).reply(to: [job], now: stamp).permit
+        }
+        precondition(start(auto) == [auto.id] && start(auto, clear: false).isEmpty)
+        precondition(start(release).isEmpty)
+        scheduler.reservedUntil = now.addingTimeInterval(60)
+        precondition(start(auto).isEmpty)
+        scheduler.reservedUntil = nil
+        var critical = auto
+        critical.schedule = .critical
+        let stale = scheduler.policy([auto], now: now, clear: true)
+        precondition(stale.reply(to: [critical], now: stamp).permit.isEmpty)
+        precondition(stale.reply(to: [release], now: stamp).permit.isEmpty)
+        scheduler.observeResources([auto], critical: false, blocked: true, now: now)
+        scheduler.observeResources([auto], critical: false, blocked: true, now: now.addingTimeInterval(299))
+        precondition(start(auto) == [auto.id])
+        scheduler.observeResources([auto], critical: false, blocked: true, now: now.addingTimeInterval(300))
+        precondition(start(auto).isEmpty && scheduler.review[auto.id] == .prolonged)
+        scheduler.observeResources([critical], critical: true, blocked: true, now: now)
+        scheduler.allow(critical, forDay: true, now: now)
+        precondition(scheduler.today.isEmpty && start(critical, clear: false).isEmpty)
+        precondition(start(critical) == [auto.id])
+        scheduler.withdraw(critical)
+        precondition(start(critical).isEmpty)
+        scheduler.observeResources([], critical: false, blocked: false, now: now)
+        precondition(scheduler.review.isEmpty)
+        print("PASS automatic ready, reservation, stale policy, sustained wait, critical, scoped recovery and return")
+
         let mailbox = Mailbox()
         mailbox.jobs = [release, running]
         let queue = CareCoordination(client: mailbox, defaults: defaults)

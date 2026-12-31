@@ -31,6 +31,45 @@ protocol MonitoredOutput: VolumeOutput {
     func rebindMonitoring()
 }
 
+// A device's selected data sources are an array, even when only one is active.
+// Keep the buffers alive for exactly one synchronous Core Audio call.
+enum AudioRouteProperty {
+    static func sourceIDs(byteCount: UInt32,
+                          read: (inout UInt32, UnsafeMutableRawPointer) -> OSStatus) -> [UInt32] {
+        let stride = UInt32(MemoryLayout<UInt32>.stride)
+        guard byteCount > 0, byteCount % stride == 0, byteCount / stride <= 1024 else { return [] }
+        var values = [UInt32](repeating: 0, count: Int(byteCount / stride))
+        var size = byteCount
+        let status = values.withUnsafeMutableBytes { read(&size, $0.baseAddress!) }
+        // A route may have changed since the size query. Don't use partial IDs.
+        guard status == noErr, size == byteCount else { return [] }
+        return values.sorted()
+    }
+
+    static func sourceName(_ id: UInt32,
+                           read: (inout UInt32, inout AudioValueTranslation) -> OSStatus) -> String? {
+        var source = id
+        var result: Unmanaged<CFString>?
+        let inputSize = UInt32(MemoryLayout<UInt32>.size)
+        let outputSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        let translationSize = UInt32(MemoryLayout<AudioValueTranslation>.size)
+        return withUnsafeMutablePointer(to: &source) { input in
+            withUnsafeMutablePointer(to: &result) { output in
+                var translation = AudioValueTranslation(
+                    mInputData: input, mInputDataSize: inputSize,
+                    mOutputData: output, mOutputDataSize: outputSize
+                )
+                var size = translationSize
+                guard read(&size, &translation) == noErr,
+                      let name = output.pointee?.takeRetainedValue() as String?,
+                      size == translationSize, translation.mOutputDataSize == outputSize,
+                      !name.isEmpty else { return nil }
+                return name
+            }
+        }
+    }
+}
+
 /// Reads and writes only the default output device's scalar volume. It does not
 /// open an audio stream, record audio, or install a virtual audio driver.
 // Installation, removal, reads, writes and callbacks all run on the same serial queue.
@@ -143,7 +182,7 @@ final class SystemAudioController: MonitoredOutput {
     // (including a new data source on the same jack), and re-read before lowering.
     private func validate(_ expected: AudioDeviceSnapshot) throws {
         guard try defaultOutputDevice() == expected.deviceID,
-              outputIdentifier(expected.deviceID) == expected.deviceIdentifier
+              outputIdentifier(expected.deviceID, sources: dataSourceIDs(deviceID: expected.deviceID)) == expected.deviceIdentifier
         else { throw AudioControllerError.outputChanged }
     }
 
@@ -252,7 +291,7 @@ final class SystemAudioController: MonitoredOutput {
         guard status == noErr else {
             throw AudioControllerError.coreAudio(operation: "读取默认输出设备", status: status)
         }
-        guard deviceID != AudioObjectID(kAudioObjectUnknown) else {
+        guard size == MemoryLayout<AudioObjectID>.size, deviceID != AudioObjectID(kAudioObjectUnknown) else {
             throw AudioControllerError.noOutputDevice
         }
         return deviceID
@@ -309,7 +348,7 @@ final class SystemAudioController: MonitoredOutput {
             &size,
             &value
         )
-        return status == noErr && value.isFinite && (0...1).contains(value) ? value : nil
+        return status == noErr && size == MemoryLayout<Float32>.size && value.isFinite && (0...1).contains(value) ? value : nil
     }
 
     private func readUInt32(
@@ -317,10 +356,12 @@ final class SystemAudioController: MonitoredOutput {
         address: inout AudioObjectPropertyAddress
     ) -> UInt32? {
         guard AudioObjectHasProperty(deviceID, &address) else { return nil }
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(deviceID, &address, 0, nil, &size) == noErr,
+              size == MemoryLayout<UInt32>.size else { return nil }
         var value = UInt32(0)
-        var size = UInt32(MemoryLayout<UInt32>.size)
         let status = AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &value)
-        return status == noErr ? value : nil
+        return status == noErr && size == MemoryLayout<UInt32>.size ? value : nil
     }
 
     private func currentMute(deviceID: AudioObjectID, channelCount: UInt32) -> Bool? {
@@ -374,74 +415,51 @@ final class SystemAudioController: MonitoredOutput {
         return status == noErr && settable.boolValue
     }
 
-    private func deviceName(deviceID: AudioObjectID) -> String {
+    private func stringProperty(_ selector: AudioObjectPropertySelector, on deviceID: AudioObjectID) -> String? {
         var address = AudioObjectPropertyAddress(
-            mSelector: kAudioObjectPropertyName,
+            mSelector: selector,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
-        var name: CFString = "未知设备" as CFString
-        var size = UInt32(MemoryLayout<CFString>.size)
+        var name: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout.size(ofValue: name))
         let status = withUnsafeMutablePointer(to: &name) { pointer in
             AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, pointer)
         }
-        return status == noErr ? name as String : "未知设备"
+        guard status == noErr, let value = name?.takeRetainedValue() as String?,
+              size == MemoryLayout.size(ofValue: name), !value.isEmpty else { return nil }
+        return value
     }
 
-    private func deviceIdentifier(deviceID: AudioObjectID) -> String {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyDeviceUID,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var identifier: CFString = "" as CFString
-        var size = UInt32(MemoryLayout<CFString>.size)
-        let status = withUnsafeMutablePointer(to: &identifier) { pointer in
-            AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, pointer)
-        }
-        if status == noErr, !(identifier as String).isEmpty {
-            return identifier as String
-        }
-        return "audio-object-\(deviceID)"
-    }
-
-    private func dataSourceIdentifier(deviceID: AudioObjectID) -> UInt32? {
+    private func dataSourceIDs(deviceID: AudioObjectID) -> [UInt32] {
         var sourceAddress = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyDataSource,
             mScope: kAudioDevicePropertyScopeOutput,
             mElement: kAudioObjectPropertyElementMain
         )
-        return readUInt32(deviceID: deviceID, address: &sourceAddress)
+        var size: UInt32 = 0
+        guard AudioObjectHasProperty(deviceID, &sourceAddress),
+              AudioObjectGetPropertyDataSize(deviceID, &sourceAddress, 0, nil, &size) == noErr else { return [] }
+        return AudioRouteProperty.sourceIDs(byteCount: size) { length, buffer in
+            AudioObjectGetPropertyData(deviceID, &sourceAddress, 0, nil, &length, buffer)
+        }
     }
 
-    private func dataSourceName(deviceID: AudioObjectID) -> String? {
-        guard var sourceID = dataSourceIdentifier(deviceID: deviceID) else { return nil }
+    private func dataSourceName(_ sourceID: UInt32, deviceID: AudioObjectID) -> String? {
         var nameAddress = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyDataSourceNameForIDCFString,
             mScope: kAudioDevicePropertyScopeOutput,
             mElement: kAudioObjectPropertyElementMain
         )
         guard AudioObjectHasProperty(deviceID, &nameAddress) else { return nil }
-        var name: CFString = "" as CFString
-        var size = UInt32(MemoryLayout<CFString>.size)
-        let status = withUnsafePointer(to: &sourceID) { sourcePointer in
-            withUnsafeMutablePointer(to: &name) { namePointer in
-                AudioObjectGetPropertyData(
-                    deviceID,
-                    &nameAddress,
-                    UInt32(MemoryLayout<UInt32>.size),
-                    sourcePointer,
-                    &size,
-                    namePointer
-                )
-            }
+        return AudioRouteProperty.sourceName(sourceID) { size, translation in
+            AudioObjectGetPropertyData(deviceID, &nameAddress, 0, nil, &size, &translation)
         }
-        guard status == noErr, !(name as String).isEmpty else { return nil }
-        return name as String
     }
 
-    private func deviceCategory(deviceID: AudioObjectID, name: String) -> AudioDeviceCategory {
-        let normalizedName = "\(name) \(dataSourceName(deviceID: deviceID) ?? "")".lowercased()
+    private func deviceCategory(deviceID: AudioObjectID, name: String, sources: [UInt32]) -> AudioDeviceCategory {
+        let sourceNames = sources.compactMap { dataSourceName($0, deviceID: deviceID) }
+        let normalizedName = ([name] + sourceNames).joined(separator: " ").lowercased()
         let headphoneHints = [
             "headphone", "headset", "earphone", "airpods", "earbuds", "buds",
             "耳机", "耳麥", "耳機", "beats", "wh-", "wf-"
@@ -502,26 +520,27 @@ final class SystemAudioController: MonitoredOutput {
         return min(count, 64)
     }
 
-    private func outputIdentifier(_ deviceID: AudioObjectID) -> String {
-        let base = deviceIdentifier(deviceID: deviceID)
-        return dataSourceIdentifier(deviceID: deviceID).map { "\(base)#source-\($0)" } ?? base
+    private func outputIdentifier(_ deviceID: AudioObjectID, sources: [UInt32]) -> String {
+        let base = stringProperty(kAudioDevicePropertyDeviceUID, on: deviceID) ?? "audio-object-\(deviceID)"
+        return base + sources.map { "#source-\($0)" }.joined()
     }
 
     private func metadataForDevice(_ deviceID: AudioObjectID) -> DeviceMetadata {
         // Built-in speakers and a wired jack may share an object. A scalar callback
         // can arrive before the data-source callback, so verify the route here too.
-        let identifier = outputIdentifier(deviceID)
+        let sources = dataSourceIDs(deviceID: deviceID)
+        let identifier = outputIdentifier(deviceID, sources: sources)
         if let cached = cachedMetadata, cached.deviceID == deviceID, cached.identifier == identifier {
             return cached
         }
 
         let channelCount = outputChannelCount(deviceID: deviceID)
-        let name = deviceName(deviceID: deviceID)
+        let name = stringProperty(kAudioObjectPropertyName, on: deviceID) ?? "未知设备"
         let metadata = DeviceMetadata(
             deviceID: deviceID,
             identifier: identifier,
             name: name,
-            category: deviceCategory(deviceID: deviceID, name: name),
+            category: deviceCategory(deviceID: deviceID, name: name, sources: sources),
             canSetVolume: hasWritableVolume(deviceID: deviceID, channelCount: channelCount),
             canSetMute: hasWritableMute(deviceID: deviceID, channelCount: channelCount),
             outputChannelCount: channelCount

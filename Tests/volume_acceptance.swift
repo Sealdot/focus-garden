@@ -44,6 +44,51 @@ private final class FixtureOutput: MonitoredOutput {
 }
 
 @main @MainActor enum VolumeAcceptance {
+    private static func routePropertyChecks() {
+        let word = UInt32(MemoryLayout<UInt32>.stride)
+        let pair = AudioRouteProperty.sourceIDs(byteCount: word * 2) { size, buffer in
+            precondition(size == word * 2)
+            let ids = buffer.assumingMemoryBound(to: UInt32.self)
+            ids[0] = 17
+            ids[1] = 4
+            return noErr
+        }
+        precondition(pair == [4, 17])
+        for count in [0, word - 1, UInt32.max] {
+            precondition(AudioRouteProperty.sourceIDs(byteCount: count) { _, _ in
+                preconditionFailure("Invalid size should not start a read")
+            }.isEmpty)
+        }
+        precondition(AudioRouteProperty.sourceIDs(byteCount: word) { size, _ in
+            size = 0
+            return noErr
+        }.isEmpty)
+        precondition(AudioRouteProperty.sourceIDs(byteCount: word) { _, _ in
+            kAudioHardwareBadDeviceError
+        }.isEmpty)
+
+        let name = AudioRouteProperty.sourceName(17) { size, translation in
+            precondition(size == MemoryLayout<AudioValueTranslation>.size)
+            precondition(translation.mInputDataSize == word)
+            precondition(translation.mInputData.load(as: UInt32.self) == 17)
+            precondition(translation.mOutputDataSize == MemoryLayout<CFString?>.size)
+            let output = translation.mOutputData.assumingMemoryBound(to: Unmanaged<CFString>?.self)
+            precondition(output.pointee == nil)
+            output.pointee = .passRetained("耳机" as CFString)
+            return noErr
+        }
+        precondition(name == "耳机")
+        precondition(AudioRouteProperty.sourceName(17) { _, _ in noErr } == nil)
+        precondition(AudioRouteProperty.sourceName(17) { _, _ in kAudioHardwareBadDeviceError } == nil)
+        precondition(AudioRouteProperty.sourceName(17) { size, translation in
+            size = word
+            translation.mOutputData.assumingMemoryBound(to: Unmanaged<CFString>?.self).pointee =
+                .passRetained("partial" as CFString)
+            return noErr
+        } == nil)
+        print("PASS Core Audio source array, translation, missing value, size change and unavailable route")
+    }
+
     private static func policyChecks() {
         var policy = VolumePolicy()
         var settings = VolumeSettings()
@@ -238,6 +283,7 @@ private final class FixtureOutput: MonitoredOutput {
 
         precondition(MacStartup.hasOtherPet(own: "studio.shijing.focusgarden.volumepreview",
                                             running: ["studio.shijing.focusgarden.waitpreview"]))
+        routePropertyChecks()
         policyChecks()
         lifecycleChecks()
         let studio = Studio(directory: root.appendingPathComponent("store"))

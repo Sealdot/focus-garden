@@ -239,7 +239,7 @@ struct InboxCard: View {
                 Text(source.rawValue + tr(" 快用完时提醒", " allowance")).frame(maxWidth: .infinity, alignment: .leading)
             }.toggleStyle(.switch).accessibilityIdentifier(devin ? "alerts.devinQuota" : "alerts.quota")
         }
-        Text(tr("Codex 每 3 分钟检查一次，Devin 每 10 分钟在独立空目录查询 /usage。剩余不超过 15%、用尽和确认恢复后提醒。", "Check Codex every 3 min and Devin /usage in a dedicated empty folder every 10 min. Alerts at 15%, zero and verified reset."))
+        Text(tr("每个周期剩余 15% 或更少时只提醒一次。用尽、确认恢复时各提醒一次。\nCodex 每 3 分钟检查一次，Devin 每 10 分钟在独立空目录运行 /usage。", "One alert per cycle at 15% or less, one at zero and one after a confirmed reset.\nCodex checks run every 3 min. Devin runs /usage in a dedicated empty folder every 10 min."))
             .font(.gardenMeta).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
         if inbox.devinUsage && inbox.errors["devinUsage"] != nil { devinHelp }
         if inbox.usage || inbox.devinUsage {

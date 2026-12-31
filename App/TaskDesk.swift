@@ -341,6 +341,12 @@ extension CodexTurn {
         return bubbles.present(queue ? .queue : .computer, desk: self, question: text)
     }
 
+    func requestDecision(_ job: GateJob, reason: String) -> Bool {
+        guard ComputerCare.screenAvailable, MenuPresentation.shared.popover?.isShown != true else { return false }
+        let text = job.tool.rawValue + " · " + job.displayProject + "\n" + job.taskTitle + "\n" + reason
+        return bubbles.present(.queue, desk: self, question: text, decision: job.id)
+    }
+
     func dismissBubble() { bubbles.dismiss() }
 }
 #endif

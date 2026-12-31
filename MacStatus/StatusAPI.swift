@@ -15,7 +15,8 @@ enum StatusRequest: Codable {
     case discover(WatchSource)
     case decisions(WatchSource, checkActivity: Bool)
     case configureDecisions(WatchSource, enabled: Bool)
-    case usageSample, devinAllowance
+    case usageSample(reminderSalt: UUID? = nil)
+    case devinAllowance(reminderSalt: UUID)
     case context(WatchSource, session: String)
     case prepareChat
     case ask(ticket: UUID, preview: String)
@@ -102,7 +103,7 @@ struct DecisionSignal: Codable, Equatable, Identifiable {
 }
 
 struct UsageSample: Codable {
-    /// A random identifier per continuous local account, not a user identifier.
+    /// Opaque and profile-scoped for reminders. Chat keeps its ephemeral identity.
     let continuity: UUID
     let windows: [CodexWindow]
 }
@@ -132,6 +133,8 @@ struct GateJob: Identifiable, Codable, Equatable {
     var updated: Double
     var stage: Stage
     var reason: Reason
+    enum Schedule: String, Codable { case automatic, critical, prolonged }
+    var schedule: Schedule? = nil
     var detail: Detail? = nil
     var pending: Bool { stage == .waiting }
     var rank: Int { pending ? 0 : stage == .running ? 1 : 2 }
@@ -154,6 +157,7 @@ struct GatePolicy: Codable {
         let id: UUID
         let scope: String
         let until: Double
+        var automatic: Bool = false
     }
     struct Reply: Codable {
         let until: Double
@@ -170,7 +174,8 @@ struct GatePolicy: Codable {
         let cancelled = pending.filter { stopping || returned.contains($0.id) }.map(\.id)
         let grant = grants.first { grant in
             grant.until > now && !cancelled.contains(grant.id) &&
-            pending.contains { $0.id == grant.id && $0.scope == grant.scope && $0.reason == .ready }
+            pending.contains { $0.id == grant.id && $0.scope == grant.scope && $0.reason == .ready &&
+                (!grant.automatic || $0.schedule == .automatic) }
         }
         let expires = min(issued + 7, grant?.until ?? .infinity)
         return Reply(until: expires, permit: issued <= now + 1 && expires > now ? [grant?.id].compactMap { $0 } : [], cancel: cancelled)

@@ -17,7 +17,7 @@ struct CareReadings {
     // measured intervals count. A large swap file by itself says nothing here.
     var hasHeadroom: Bool {
         (memory == .normal || memory == .warning) && heat == .normal &&
-            (busy ?? 1) < 0.75 && (swapMBps ?? .infinity) < 2 && (freeGB ?? 0) >= 10
+            (busy ?? 1) < 0.85 && (swapMBps ?? .infinity) < 2 && (freeGB ?? 0) >= 10
     }
 
     static func memoryLevel() -> Level? {
@@ -96,7 +96,7 @@ struct CareState {
               (input.freeGB ?? 0) >= 10, (input.swapMBps ?? .infinity) < 8 else { return false }
         if input.memory == .normal { return true }
         guard input.hasHeadroom, let quietSince, let lastSample else { return false }
-        return lastSample - quietSince >= 30
+        return lastSample - quietSince >= 15
     }
 
     /// Thermal and memory events may occur between ticks. They must not
@@ -283,10 +283,10 @@ private struct ProcessorTicks {
         if free < 10 { return CareState.Reason.space.message }
         if memory == .warning {
             if rate >= 2 { return tr("正在换出内存，等写入减少", "Waiting for swap activity to ease") }
-            if busy >= 0.75 { return tr("等处理器空下来", "Waiting for CPU headroom") }
+            if busy >= 0.85 { return tr("等处理器空下来", "Waiting for CPU headroom") }
             return state.allowsWork(readings)
                 ? tr("内存偏紧，换出量低，负载稳定", "Memory warning · low swap activity, stable load")
-                : tr("内存偏紧，需连续稳定 30 秒", "Memory warning · checking for 30 seconds of stable load")
+                : tr("内存偏紧，需连续稳定 15 秒", "Memory warning · checking for 15 seconds of stable load")
         }
         return tr("电脑现在挺顺畅", "Your Mac looks fine")
     }
@@ -542,7 +542,7 @@ struct CarePanel: View {
                     .accessibilityIdentifier(care.alertsPaused ? "care.resume" : "care.pause")
             }
             if care.alertsPaused {
-                Text(tr("电脑和排队气泡已暂停，检查和排队照常。", "Care and queue bubbles paused. Checks and scheduling continue."))
+                Text(tr("已暂停电脑状态提醒。需要你决定时，仍会显示气泡和信封。", "Mac status alerts paused. Decisions still show a bubble and envelope."))
                     .font(.gardenDetail).foregroundStyle(muted)
             }
             if care.hasNotice {

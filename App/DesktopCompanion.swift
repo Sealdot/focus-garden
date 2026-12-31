@@ -5,6 +5,10 @@ import Combine
 
 /// Design grid shared by the pet artwork and its pointer-hit regions (y grows downward).
 enum PetMetrics {
+    static let envelopeSize: CGFloat = 28
+    static func hitsEnvelope(_ point: CGPoint, in size: CGSize) -> Bool {
+        CGRect(x: size.width - envelopeSize, y: 0, width: envelopeSize, height: envelopeSize).contains(point)
+    }
     static let grid = CGSize(width: 125, height: 72)
     static func fit(in size: CGSize) -> CGRect {
         let scale = min(size.width / grid.width, size.height / grid.height)
@@ -88,13 +92,15 @@ final class PetHost<Content: View>: NSHostingView<Content> {
         super.viewDidChangeBackingProperties()
         needsDisplay = true
     }
+    var decisionAt: (CGPoint) -> UUID? = { _ in nil }
+    var onDecision: (UUID) -> Void = { _ in }
     var onTap: (Bool) -> Void = { _ in }
     var onMoved: () -> Void = {}
     var onMenu: (NSEvent) -> Void = { _ in }
     var onMagnify: (Double) -> Void = { _ in }
     /// Live alpha mask of the actual frame, excluding the optional clock label.
     var mask: () -> [UInt8] = { PetMetrics.silhouette(stage: 6) }
-    private var grab: (screen: NSPoint, origin: NSPoint, cup: Bool)?
+    private var grab: (screen: NSPoint, origin: NSPoint, cup: Bool, decision: UUID?)?
     private var dragging = false
     /// View coordinates -> top-down artwork space, honoring whatever isFlipped the system gave us.
     private func topDown(_ point: CGPoint) -> CGPoint {
@@ -103,14 +109,15 @@ final class PetHost<Content: View>: NSHostingView<Content> {
     override func hitTest(_ point: NSPoint) -> NSView? {
         // Returning self keeps the native mouseDown/Dragged/Up path even if newer
         // SwiftUI creates internal subviews inside the hosting view.
-        PetMetrics.hitTopDown(topDown(convert(point, from: superview)), in: bounds.size, mask: mask())
+        let local = topDown(convert(point, from: superview))
+        return decisionAt(local) != nil || PetMetrics.hitTopDown(local, in: bounds.size, mask: mask())
             ? self : nil
     }
     override var acceptsFirstResponder: Bool { false }
     override func mouseDown(with event: NSEvent) {
         let point = topDown(convert(event.locationInWindow, from: nil))
         dragging = false
-        grab = (NSEvent.mouseLocation, window?.frame.origin ?? .zero, PetMetrics.isCup(point, in: bounds.size))
+        grab = (NSEvent.mouseLocation, window?.frame.origin ?? .zero, PetMetrics.isCup(point, in: bounds.size), decisionAt(point))
     }
     override func mouseDragged(with event: NSEvent) {
         guard let grab, let window else { return }
@@ -126,6 +133,8 @@ final class PetHost<Content: View>: NSHostingView<Content> {
         let now = NSEvent.mouseLocation
         if dragging || hypot(now.x - start.screen.x, now.y - start.screen.y) >= 4 {
             onMoved()
+        } else if let id = start.decision {
+            onDecision(id)
         } else {
             onTap(start.cup)
         }
@@ -167,6 +176,7 @@ struct DesktopPetView: View {
     var isPreview = false
     @ObservedObject private var desk = TaskDesk.shared
     @ObservedObject private var inbox = LiveInbox.shared
+    @ObservedObject var queue = CareCoordination.shared
     @ObservedObject private var language = AppLanguage.shared
     @ObservedObject private var style = BrewStyle.shared
     @ObservedObject private var weather = LocalWeather.shared
@@ -254,9 +264,11 @@ struct DesktopPetView: View {
                 if !isPreview { companion.displayedArt = current }
             }
             .overlay(alignment: .topTrailing) {
-                if !isPreview && (desk.pending || inbox.badge > 0) {
+                if !isPreview && (queue.decisionID != nil || desk.pending || inbox.badge > 0) {
                     Image(systemName: "envelope.badge.fill").foregroundStyle(Color.terra, Color.ink)
-                        .padding(4).background(Color.paper, in: Circle()).allowsHitTesting(false)
+                        .font(.system(size: 16))
+                        .frame(width: PetMetrics.envelopeSize, height: PetMetrics.envelopeSize)
+                        .background(Color.paper, in: Circle()).allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .top) {
@@ -274,7 +286,7 @@ struct DesktopPetView: View {
                 }
             }
             .accessibilityElement()
-            .accessibilityLabel(style.name(fallback: studio.personalProject?.cat) + tr("，", ", ") + progress.caption)
+            .accessibilityLabel(style.name(fallback: studio.personalProject?.cat) + tr("，", ", ") + progress.caption + (isPreview ? "" : queue.decisionPrompt.map { " · " + $0 } ?? ""))
             .accessibilityValue(cup + detail + " · " + day.countText + skyDetail + (listening ? tr(" · 听歌中", " · Listening") : "") + ((audioNotice ?? message).map { " · " + $0 } ?? ""))
         }
         .aspectRatio(PetMetrics.grid.width / PetMetrics.grid.height, contentMode: .fit)
@@ -446,6 +458,15 @@ final class DesktopCompanion: NSObject, ObservableObject {
         panel.collectionBehavior = displayScope.behavior
         panel.ignoresMouseEvents = mouseThrough
         let host = PetHost(rootView: DesktopPetView().environmentObject(studio))
+        host.decisionAt = { [weak host] point in
+            guard let host, PetMetrics.hitsEnvelope(point, in: host.bounds.size) else { return nil }
+            return CareCoordination.shared.decisionID
+        }
+        host.onDecision = { id in
+            guard CareCoordination.shared.decisionID == id else { return }
+            TaskDesk.shared.dismissBubble()
+            MenuPresentation.shared.showPage?(.queue)
+        }
         host.onTap = { [weak self] cup in
             if cup && FocusGuide.shared.notice != nil { MenuPresentation.shared.showGuide?() }
             else if cup { self?.tapCup() }
@@ -727,7 +748,8 @@ final class DesktopCompanion: NSObject, ObservableObject {
         guard NSEvent.pressedMouseButtons == 0 else { return }
         let point = view.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
         let topDown = view.isFlipped ? point : CGPoint(x: point.x, y: view.bounds.height - point.y)
-        let inside = PetMetrics.hitTopDown(topDown, in: view.bounds.size,
+        let envelope = CareCoordination.shared.decisionID != nil && PetMetrics.hitsEnvelope(topDown, in: view.bounds.size)
+        let inside = envelope || PetMetrics.hitTopDown(topDown, in: view.bounds.size,
                                            mask: PetMetrics.silhouette(art: displayedArt))
         let hover = inside && PetMetrics.isCup(topDown, in: view.bounds.size)
         if hover != cupHovered { cupHovered = hover }

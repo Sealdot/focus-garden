@@ -6,8 +6,6 @@ final class DevinAllowance {
     enum Failure: Error { case review }
     private let executable = URL(fileURLWithPath:
         "/Applications/Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin/devin")
-    private var account: String?
-    private var continuity = UUID()
     private static let ansi = try! NSRegularExpression(pattern: #"\x1b\[[0-?]*[ -/]*[@-~]"#)
     private static let usage = try! NSRegularExpression(pattern:
         #"(?:^|[\r\n])\s*(Daily|Weekly)[^\r\n0-9]{0,120}([0-9]{1,3})% used\s*·\s*resets in\s+((?:[0-9]+[dhms] *){1,4})[ \t]*(?:\r|\n)"#)
@@ -92,7 +90,7 @@ final class DevinAllowance {
         return id
     }
 
-    func read() throws -> UsageSample {
+    func read(reminderSalt: UUID) throws -> UsageSample {
         let fm = FileManager.default
         guard fm.isExecutableFile(atPath: executable.path) else { throw ReaderError.missing }
         let cwd = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/FocusGarden/Allowance", isDirectory: true)
@@ -105,7 +103,7 @@ final class DevinAllowance {
               let mode = attrs[.posixPermissions] as? Int, mode & 0o077 == 0,
               try fm.contentsOfDirectory(atPath: cwd.path).isEmpty else { throw ReaderError.invalid }
         let owner = try identity(cwd)
-        if account != owner { account = owner; continuity = UUID() }
+        let continuity = AllowanceContinuity.reminderID(owner, source: .devin, salt: reminderSalt)
         var master: Int32 = -1, slave: Int32 = -1
         var size = winsize(ws_row: 36, ws_col: 144, ws_xpixel: 0, ws_ypixel: 0)
         guard openpty(&master, &slave, nil, nil, &size) == 0 else { throw ReaderError.offline }

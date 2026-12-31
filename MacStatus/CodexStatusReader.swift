@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 enum ReaderError: Error { case missing, invalid, offline, rejected }
 
@@ -36,8 +37,8 @@ final class PassiveReaderPool<Reader: AnyObject> {
     }
 }
 
-/// A reader can be replaced or released between samples. Keep account changes
-/// scoped to one subscription. Chat tickets use their own private tracker.
+/// Chat tickets are bound to one uninterrupted sign-in. Allowance watches
+/// can outlive the reader, including across relaunches.
 final class AllowanceContinuity {
     private var previous: String?
     private var identity = UUID()
@@ -46,6 +47,14 @@ final class AllowanceContinuity {
         if scope == nil || scope != previous { identity = UUID() }
         previous = scope
         return identity
+    }
+
+    // Only reminder watches need continuity across XPC and app launches.
+    // Neither the original account scope nor a portable hash leaves the service.
+    static func reminderID(_ scope: String, source: WatchSource, salt: UUID) -> UUID {
+        let key = SymmetricKey(data: Data(salt.uuidString.utf8))
+        let tag = HMAC<SHA256>.authenticationCode(for: Data((source.rawValue + "/" + scope).utf8), using: key)
+        return tag.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
     }
 }
 
@@ -230,7 +239,7 @@ final class CodexStatusReader {
     private func prepareChat() throws -> StatusResult {
         guard chat else { return .unsupported }
         pendingQuestion = nil
-        guard case .sample(let usage) = try read(.usageSample), !usage.windows.isEmpty else { return .noChatGPT }
+        guard case .sample(let usage) = try read(.usageSample()), !usage.windows.isEmpty else { return .noChatGPT }
         guard usage.windows.allSatisfy({ $0.percentLeft > 0 }) else { return .exhausted }
         let result = try request("thread/start", [
             "ephemeral": true, "isolatedDynamicTools": true, "dynamicTools": [Object](),
@@ -254,7 +263,7 @@ final class CodexStatusReader {
         pendingQuestion = nil
         guard let saved, saved.offer.ticket == ticket, saved.expiry > Date(),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf8.count <= 3200 else { return .expired }
-        guard case .sample(let usage) = try read(.usageSample),
+        guard case .sample(let usage) = try read(.usageSample()),
               usage.continuity == saved.account, !usage.windows.isEmpty else { return .expired }
         guard usage.windows.allSatisfy({ $0.percentLeft > 0 }) else { return .exhausted }
         deadline = ProcessInfo.processInfo.systemUptime + 75
@@ -278,7 +287,7 @@ final class CodexStatusReader {
         }
     }
 
-    func read(_ operation: StatusRequest, subscription: AllowanceContinuity? = nil) throws -> StatusResult {
+    func read(_ operation: StatusRequest) throws -> StatusResult {
         deadline = ProcessInfo.processInfo.systemUptime + 12
         switch operation {
         case .prepareChat:
@@ -316,7 +325,7 @@ final class CodexStatusReader {
         case .usage, .usageSample:
             let info = try request("account/read", ["refreshToken":false])
             guard let account = info["account"] as? Object, account["type"] as? String == "chatgpt" else {
-                _ = (subscription ?? localAccount).sample(nil)
+                _ = localAccount.sample(nil)
                 return .noChatGPT
             }
             let reply = try request("account/rateLimits/read", [:])
@@ -327,10 +336,16 @@ final class CodexStatusReader {
                 return CodexWindow(percentLeft: 100 - used, minutes: window["windowDurationMins"] as? Int,
                                    resets: (window["resetsAt"] as? Double).map(Date.init(timeIntervalSince1970:)))
             }
-            if case .usageSample = operation {
+            if case .usageSample(let salt) = operation {
                 let identifier = (info["userId"] as? String) ?? (account["email"] as? String)
                 let scope = identifier.map { $0 + "/" + ((reply["accountId"] as? String) ?? "") }
-                let continuity = (subscription ?? localAccount).sample(scope)
+                let continuity: UUID
+                if let salt {
+                    guard let scope, identifier?.isEmpty == false else { return .unavailable }
+                    continuity = AllowanceContinuity.reminderID(scope, source: .codex, salt: salt)
+                } else {
+                    continuity = localAccount.sample(scope)
+                }
                 return .sample(UsageSample(continuity: continuity, windows: windows))
             }
             return .usage(windows)

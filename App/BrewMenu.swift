@@ -30,7 +30,9 @@ import Combine
                        TaskDesk.shared.$disconnected)
         .combineLatest(inbox.$feed.map { $0.unread.count }.removeDuplicates())
         .combineLatest(ComputerCare.shared.$hasNotice.removeDuplicates())
-        .sink { [weak button] taskState, careNotice in
+        .combineLatest(CareCoordination.shared.$decisionID.removeDuplicates())
+        .sink { [weak button] pair, decision in
+            let (taskState, careNotice) = pair
             let (deskState, count) = taskState
             let (clocksAndStyle, pending, waiting, disconnected) = deskState
             let (values, book, iconOnly, prompt) = clocksAndStyle
@@ -44,6 +46,15 @@ import Combine
             let result = (english ? "Today " : "今日专注 ") + day.compact
             let label = day.seconds == 0 ? name : name + " · " + result
             let title = clock.isEmpty ? (iconOnly ? "" : day.compact) : clock
+            if decision != nil {
+                let label = (english ? "Job decision" : "任务等你决定") + (count > 0 ? " · +\(count)" : "")
+                button.title = "• " + (clock.isEmpty ? label : clock + " · " + label)
+                button.image = paw
+                button.imagePosition = .imageLeading
+                button.toolTip = label
+                button.setAccessibilityLabel(name + " · " + label)
+                return
+            }
             if count > 0 {
                 let updates = (english ? "AI updates " : "AI 消息 ") + String(count)
                 button.title = "• " + (clock.isEmpty ? updates : clock + " · " + String(count))
@@ -567,17 +578,18 @@ struct MenuContent: View {
         if hasMessage {
             TaskSummary(desk: desk, inbox: inbox)
         }
-        if let notice = care.hasNotice ? care.headline : queue.decisionPrompt {
-            Button { path.show(care.hasNotice ? .care : .queue) } label: {
+        if let notice = queue.decisionPrompt ?? (care.hasNotice ? care.headline : nil) {
+            let showCare = queue.decisionPrompt == nil
+            Button { path.show(showCare ? .care : .queue) } label: {
                 HStack(spacing: GardenSpace.related) {
-                    Image(systemName: care.hasNotice ? "desktopcomputer" : "list.bullet.rectangle")
+                    Image(systemName: showCare ? "desktopcomputer" : "envelope.badge.fill")
                     Text(notice).font(.gardenLink).lineLimit(2)
                     Spacer()
                     Image(systemName: "chevron.right").font(.gardenMeta)
                 }.padding(.horizontal, GardenSpace.group)
                     .frame(minHeight: GardenSurface.menu.controlHeight)
-                    .foregroundStyle(care.hasNotice ? warning : tint)
-                    .background(care.hasNotice ? warning.opacity(0.11) : GardenPalette(scheme).secondary,
+                    .foregroundStyle(showCare ? warning : tint)
+                    .background(showCare ? warning.opacity(0.11) : GardenPalette(scheme).secondary,
                                 in: RoundedRectangle(cornerRadius: GardenRadius.control))
                     .contentShape(Rectangle())
             }.accessibilityIdentifier("menu.careNotice")

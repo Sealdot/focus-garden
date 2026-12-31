@@ -35,6 +35,19 @@ import SQLite3
         precondition(live?.count == 1 && starts == 3)
         pool.disconnect(next)
         precondition(live == nil)
+        let salt = UUID()
+        let stable = AllowanceContinuity.reminderID("account-one", source: .devin, salt: salt)
+        let request = try JSONEncoder().encode(StatusRequest.devinAllowance(reminderSalt: salt))
+        guard case .devinAllowance(let restored) = try JSONDecoder().decode(StatusRequest.self, from: request) else {
+            preconditionFailure("Missing reminder scope")
+        }
+        precondition(AllowanceContinuity.reminderID("account-one", source: .devin, salt: restored) == stable)
+        precondition(AllowanceContinuity.reminderID("account-two", source: .devin, salt: restored) != stable)
+        precondition(AllowanceContinuity.reminderID("account-one", source: .codex, salt: restored) != stable)
+        precondition(AllowanceContinuity.reminderID("account-one", source: .devin, salt: UUID()) != stable)
+        let wire = try JSONEncoder().encode(StatusResult.sample(.init(continuity: stable, windows: [])))
+        precondition(!String(decoding: wire, as: UTF8.self).contains("account-one"))
+        print("PASS reminder identity stable across connections, scoped to profile, provider and account")
         let a = AllowanceContinuity(), b = AllowanceContinuity()
         let id = a.sample("one")
         precondition(a.sample("one") == id && b.sample("one") != id)
@@ -138,6 +151,21 @@ import SQLite3
         precondition(reader.pendingDevinSignals(snapshot, now: instant.addingTimeInterval(4)) == [other, later])
         sql("UPDATE message_nodes SET chat_message=json_set(chat_message,'$.tool_calls',json('[{},{}]')) WHERE session_id='checked' AND node_id=10")
         precondition(reader.pendingDevinSignals(snapshot, now: instant.addingTimeInterval(4)) == snapshot)
+        sql("""
+            UPDATE message_nodes SET chat_message=json_set(chat_message,'$.tool_calls',json('[{}]'))
+              WHERE session_id='checked' AND node_id=10;
+            UPDATE message_nodes SET chat_message=json_remove(chat_message,'$.metadata.extensions')
+              WHERE session_id='checked' AND node_id=11;
+            """)
+        let resolved = reader.pendingDevinSignals(snapshot, now: instant.addingTimeInterval(4))
+        precondition(resolved == [other, later], "Completed tool with delayed PostToolUse still shown")
+        sql("""
+            UPDATE message_nodes SET chat_message='{"role":"assistant","metadata":{"finish_reason":"stop","created_at":"2026-01-01T00:00:02.000Z"}}'
+              WHERE session_id='checked' AND node_id=12;
+            """)
+        let next = request("checked", 1.5)
+        precondition(reader.pendingDevinSignals(snapshot + [next], now: instant.addingTimeInterval(5)) == [other, next])
+        print("PASS Devin completed tool and terminal turn with missing hooks, later request preserved")
         sql("DELETE FROM sessions WHERE id='checked'")
         print("PASS Devin auto-rejection before Stop, exact 3s boundary, later request, other session and ambiguous calls")
         let active = try reader.devin()

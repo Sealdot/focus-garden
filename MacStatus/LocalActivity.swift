@@ -77,9 +77,9 @@ struct ActivityIndex {
         }
     }
 
-    /// A rejected tool need not run PostToolUse. Match only a single-call
-    /// interval enclosing the hook on the same session's current branch.
-    /// Missing, ambiguous or unsupported metadata leaves the request intact.
+    /// PostToolUse and Stop can be delayed or absent. A result (including a
+    /// rejection) resolves a single call enclosing the hook. For parallel
+    /// calls, require a later stop on the current branch of the same session.
     func pendingDevinSignals(_ signals: [DecisionSignal], now: Date = Date()) -> [DecisionSignal] {
         guard signals.contains(where: { $0.source == .devin && $0.reviewAt <= now }),
               let db = try? Snapshot(home.appendingPathComponent(".local/share/devin/cli/sessions.db"))
@@ -101,13 +101,19 @@ struct ActivityIndex {
                   FROM chain c JOIN message_nodes t ON t.session_id=?1 AND t.node_id=c.n
                   JOIN message_nodes a ON a.session_id=?1 AND a.node_id=t.parent_node_id
                  WHERE json_extract(t.chat_message,'$.role')='tool'
-                   AND json_type(t.chat_message,'$.metadata.extensions."chisel/tool_failure".reason.Rejected.interactive')='false'
                    AND json_extract(a.chat_message,'$.role')='assistant'
                    AND json_array_length(a.chat_message,'$.tool_calls')=1
+                UNION ALL
+                SELECT 'stop', json_extract(m.chat_message,'$.metadata.created_at')
+                  FROM chain c JOIN message_nodes m ON m.session_id=?1 AND m.node_id=c.n
+                 WHERE json_extract(m.chat_message,'$.role')='assistant'
+                   AND json_extract(m.chat_message,'$.metadata.finish_reason')='stop'
                 """, session: signal.session) else { return true }
             return !rows.contains { row in
-                guard let start = dates.date(from: row[0]), let end = dates.date(from: row[1]) else { return false }
-                return start <= signal.requested && signal.requested < end && end <= now
+                guard let end = dates.date(from: row[1]), signal.requested < end, end <= now else { return false }
+                if row[0] == "stop" { return true }
+                guard let start = dates.date(from: row[0]) else { return false }
+                return start <= signal.requested
             }
         }
     }

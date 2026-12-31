@@ -56,7 +56,9 @@ class Monitor:
 
 
 class Stability:
-    def __init__(self):
+    def __init__(self, adaptive=False):
+        self.adaptive = adaptive
+        self.cpu_window = []
         self.previous = None
         self.since = None
         self.quiet_since = None
@@ -70,8 +72,15 @@ class Stability:
             # A sleep or reset breaks the observation window. Start a new baseline.
             self.since = self.quiet_since = None
             previous = None
+            self.cpu_window.clear()
         rate = (sample.writes - previous[1]) / elapsed / 1024**2 if previous else 0
         warning = sample.memory == 2
+        # Preview jobs use a short rolling load window. A spike defers this
+        # attempt, without losing the whole observation window.
+        self.cpu_window = [(t, v) for t, v in self.cpu_window if now - t < 10]
+        self.cpu_window.append((now, sample.cpu))
+        busy = sum(v for _, v in self.cpu_window) / len(self.cpu_window)
+        cpu = busy if self.adaptive else sample.cpu
         reason = None
         if sample.memory not in (1, 2, 4):
             reason = "unknown"
@@ -79,27 +88,29 @@ class Stability:
             reason = "memory"
         elif sample.disk < 10_000_000_000:
             reason = "disk"
-        elif sample.cpu >= (0.75 if self.recovering else 0.90):
+        elif cpu >= (0.85 if self.adaptive else (0.75 if self.recovering else 0.90)):
             reason = "cpu"
         elif rate >= 8:
             reason = "paging"
         if reason:
             self.since = self.quiet_since = None
-            self.recovering = True
+            self.recovering = not self.adaptive or reason in ("memory", "disk", "unknown") or self.recovering
             return reason
 
         # Yellow can persist on an otherwise responsive Mac. Require headroom
         # throughout the observation window, including the short lock recheck.
-        if sample.cpu >= 0.75 or rate >= 2:
+        if self.adaptive and sample.cpu >= 0.90:
+            return "cpu"
+        if cpu >= (0.85 if self.adaptive else 0.75) or rate >= 2:
             self.quiet_since = None
             if warning:
                 self.since = None
-                return "cpu" if sample.cpu >= 0.75 else "paging"
+                return "paging" if rate >= 2 else "cpu"
         elif self.quiet_since is None:
             self.quiet_since = now
         if self.since is None:
             self.since = now
-        if warning and now - self.quiet_since < 30:
+        if warning and now - self.quiet_since < (10 if self.adaptive else 30):
             return "settling"
         return "ready" if now - self.since >= (60 if self.recovering else 3) else "settling"
 
@@ -234,7 +245,7 @@ def build_detail(args):
 
 
 class Ticket:
-    def __init__(self, folder, tool, action, cwd, args=()):
+    def __init__(self, folder, tool, action, cwd, args=(), automatic=False):
         self.root = folder
         self.id = str(uuid.uuid4())
         self.file = folder / (self.id + ".job") if folder else None
@@ -243,7 +254,23 @@ class Ticket:
                          folder=hashlib.sha256(os.fsencode(cwd)).hexdigest(), created=time.time())
         if action == "build" and args:
             self.base["detail"] = build_detail(args)
+        self.automatic = automatic
+        self.blocked_since = None
+        if automatic:
+            self.base["schedule"] = "automatic"
         self.last = None
+
+    def observe_wait(self, reason, now):
+        # Latch a decision on the original request, even across app restarts.
+        if not self.automatic or self.base["schedule"] != "automatic":
+            return
+        if reason in ("ready", "lock"):
+            self.blocked_since = None
+            return
+        if self.blocked_since is None:
+            self.blocked_since = now
+        if reason == "memory" or now - self.blocked_since >= 300:
+            self.base["schedule"] = "critical" if reason == "memory" else "prolonged"
 
     def report(self, stage, reason):
         if self.last != (stage, reason):
@@ -276,9 +303,11 @@ class Ticket:
 
 def run(ticket, command, paths, timeout, monitor):
     deadline = time.monotonic() + timeout
-    stability = Stability()
+    stability = Stability(adaptive=ticket.automatic)
     ticket.report("waiting", "settling")
-    if ticket.file:
+    if ticket.automatic:
+        print("时景 · 自动排队，电脑稳定后启动。需要决定时请查看桌宠信封。", file=sys.stderr, flush=True)
+    elif ticket.file:
         print("时景 · 在「照看电脑 → 安排重任务」确认。未获许可时保持等待，到期不启动。",
               file=sys.stderr, flush=True)
     while True:
@@ -289,7 +318,10 @@ def run(ticket, command, paths, timeout, monitor):
         if ticket.decision() == "cancel":
             ticket.report("returned", "approval")
             return 75
-        reason = stability.observe(monitor.sample(), time.monotonic())
+        sample = monitor.sample()
+        now = time.monotonic()
+        reason = stability.observe(sample, now)
+        ticket.observe_wait(reason, now)
         if reason != "ready":
             ticket.report("waiting", reason)
             continue
@@ -303,6 +335,8 @@ def run(ticket, command, paths, timeout, monitor):
             # No locks held while waiting on the user or a prolonged recovery.
             time.sleep(0.35)
             reason = stability.observe(monitor.sample(), time.monotonic())
+            if reason == "memory":
+                ticket.observe_wait(reason, time.monotonic())
             final = ticket.decision()
             if final == "cancel":
                 ticket.report("returned", "approval")
@@ -354,7 +388,10 @@ def main():
                     path.unlink()
             except (OSError, ValueError):
                 continue
-    ticket = Ticket(folder, options.tool, action, cwd, args)
+    automatic = (options.pet and options.edition == "preview" and
+                 os.environ.get("FOCUS_GARDEN_CHILD") == "1" and
+                 options.tool in ("Codex", "Devin", "Antigravity"))
+    ticket = Ticket(folder, options.tool, action, cwd, args, automatic=automatic)
     try:
         return run(ticket, command, [base / "heavy.lock", workspace_lock(cwd)], options.timeout, Monitor())
     except (OSError, ValueError, StopIteration, subprocess.SubprocessError):

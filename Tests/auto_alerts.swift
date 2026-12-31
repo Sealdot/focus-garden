@@ -130,6 +130,81 @@ import Foundation
         print("PASS Devin: brief, replaced and revoked signals silent, retry, activity opt-in, sustained approval delivered once")
     }
 
+    static func devinBurst(_ start: Date) {
+        var policy = DevinApprovalBubbles()
+        func at(_ t: Double) -> Date { start.addingTimeInterval(t) }
+        func note(_ session: String, _ t: Double) -> TaskAlert {
+            TaskAlert(id: session + String(t), source: .devin, kind: .decision,
+                      session: session, message: "", time: at(t))
+        }
+        let first = note("one", 0)
+        precondition(policy.candidates([first], excluding: [], now: at(3)) == [first.notice])
+        policy.reported(first, now: at(4))
+        // The burst can span several turns and more than two minutes in total.
+        for t in [47.0, 142.0, 164.0] {
+            let next = note("one", t)
+            precondition(policy.candidates([next], excluding: [], now: at(t + 3)).isEmpty)
+            precondition(policy.candidates([next], excluding: [next.notice], now: at(t + 6)).isEmpty)
+        }
+        let last = note("one", 164), other = note("two", 171)
+        let seen: Set<TaskAlert.Notice> = [last.notice]
+        precondition(policy.candidates([last, other], excluding: seen, now: at(174)) == [other.notice])
+        precondition(policy.candidates([last], excluding: seen, now: at(283.99)).isEmpty)
+        precondition(policy.candidates([last], excluding: seen, now: at(284)) == seen)
+        policy.reported(last, now: at(285))
+        precondition(policy.candidates([last], excluding: seen, now: at(290)).isEmpty)
+        let deferred = note("one", 300)
+        precondition(policy.candidates([deferred], excluding: [], now: at(303)).isEmpty)
+        policy.cancel(deferred)
+        precondition(policy.candidates([deferred], excluding: [deferred.notice], now: at(425)).isEmpty)
+        let later = note("one", 430)
+        precondition(policy.candidates([later], excluding: [], now: at(433)) == [later.notice])
+        print("PASS Devin rolling 120s by session, one sustained follow-up, defer, independent session and later request")
+    }
+
+    static func devinFinalCheck() async throws {
+        let suite = "studio.devin-final." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let client = TestSource()
+        var delivered = [TaskAlert]()
+        let inbox = LiveInbox(defaults: defaults, report: { delivered.append($0) }, makeClient: { client })
+        let start = Date().addingTimeInterval(-30)
+        func request(_ i: Int) -> DecisionSignal {
+            .init(source: .devin, session: "one", turn: "turn-\(i / 2)",
+                  requested: start.addingTimeInterval(Double(i) * 4))
+        }
+        client.approvals = [request(0)]
+        inbox.configure(.devin, true)
+        precondition(inbox.badge == 1)
+        client.approvals = []
+        try await Task.sleep(for: .seconds(1.15))
+        precondition(inbox.badge == 0 && delivered.isEmpty)
+        for i in 1...4 {
+            client.approvals = [request(i)]
+            inbox.recheckDecisions(.devin)
+            precondition(inbox.badge == 1 && inbox.top?.time == request(i).requested)
+            try await Task.sleep(for: .seconds(1.15))
+            precondition(delivered.count == 1 && delivered.first?.time == request(1).requested)
+            client.approvals = []
+            inbox.recheckDecisions(.devin)
+            precondition(inbox.badge == 0)
+        }
+        inbox.configure(.devin, false)
+        inbox.configure(.devin, true)
+        client.approvals = [request(5)]
+        inbox.recheckDecisions(.devin)
+        client.approvals = nil
+        try await Task.sleep(for: .seconds(1.15))
+        precondition(inbox.badge == 1 && delivered.count == 1)
+        client.approvals = [request(5)]
+        inbox.recheckDecisions(.devin)
+        try await Task.sleep(for: .seconds(1.15))
+        precondition(delivered.count == 2 && delivered.last == inbox.top)
+        inbox.configure(.devin, false)
+        print("PASS Devin cleared during batching, four approvals one bubble, live card, revoke, failed final read and recovery")
+    }
+
     static func expiry(_ now: Date) {
         var feed = ActivityFeed()
         feed.start(.codex, at: now)
@@ -212,8 +287,129 @@ import Foundation
         print("PASS live delivery: preference persistence, pending bubble cancellation, mixed priority and stop")
     }
 
+    @MainActor final class QuotaReader: TaskStatusReading {
+        var remaining = 12
+        var error = false
+        var salt: UUID?
+        var owner = UUID()
+        var reset = Date().addingTimeInterval(250_000)
+
+        func read(_ request: StatusRequest, reply: @escaping (StatusResult) -> Void) {
+            guard case .devinAllowance(let value) = request else { preconditionFailure() }
+            salt = value
+            if error { reply(.unavailable); return }
+            reply(.sample(.init(continuity: owner, windows: [
+                .init(percentLeft: 77, minutes: 1440, resets: Date().addingTimeInterval(18000)),
+                .init(percentLeft: remaining, minutes: 10080, resets: reset)
+            ])))
+        }
+
+        func close() {}
+    }
+
+    static func quotaRelaunch() async throws {
+        let suite = "studio.quota-test." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let client = QuotaReader()
+        var delivered = [TaskAlert.Kind]()
+        func launch() -> LiveInbox {
+            let inbox = LiveInbox(defaults: defaults, report: { delivered.append($0.kind) }, makeClient: { client })
+            inbox.start()
+            return inbox
+        }
+
+        let first = launch()
+        first.toggleUsage(true, source: .devin)
+        let salt = client.salt
+        try await Task.sleep(for: .seconds(1.2))
+        precondition(delivered == [.low] && first.badge == 1 && salt != nil)
+        first.acknowledge(first.top!)
+        client.reset.addTimeInterval(300)
+        let resumed = launch()
+        precondition(resumed.devinUsage && resumed.badge == 0 && client.salt == salt)
+        client.error = true
+        resumed.toggleUsage(true, source: .devin)
+        precondition(resumed.errors["devinUsage"] != nil && resumed.devinWindows.isEmpty)
+        client.error = false
+        client.remaining = 8
+        resumed.recheck()
+        precondition(resumed.badge == 0 && resumed.devinWindows.last?.percentLeft == 8)
+        resumed.toggleUsage(false, source: .devin)
+        resumed.toggleUsage(true, source: .devin)
+        try await Task.sleep(for: .seconds(1.2))
+        precondition(delivered == [.low] && resumed.badge == 0)
+        client.remaining = 0
+        resumed.toggleUsage(true, source: .devin)
+        try await Task.sleep(for: .seconds(1.2))
+        precondition(delivered == [.low, .exhausted] && resumed.badge == 1)
+        let empty = launch()
+        try await Task.sleep(for: .seconds(1.2))
+        precondition(empty.badge == 0 && delivered == [.low, .exhausted])
+        // An upgrade with no stage history must not replay a recent low.
+        defaults.removePersistentDomain(forName: suite)
+        defaults.set(true, forKey: "auto.devinUsage")
+        defaults.set("ready", forKey: "garden.check.devinUsage")
+        defaults.set(Date().addingTimeInterval(-300), forKey: "garden.sample.devinUsage")
+        client.remaining = 12
+        let upgraded = launch()
+        try await Task.sleep(for: .seconds(1.2))
+        precondition(upgraded.feed.quotaHint?.kind == .low && delivered == [.low, .exhausted])
+        let again = launch()
+        precondition(again.badge == 0 && again.devinWindows.last?.percentLeft == 12)
+        print("PASS upgrade retains the balance and first hint without another bubble")
+        print("PASS weekly 12%, relaunch, drift, unavailable, retry, off/on, 8%, zero and relaunch deliver low and empty once each")
+    }
+
+    static func quotaCycles(_ start: Date) {
+        let suite = "studio.quota-cycles." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let owner = UUID(), other = UUID()
+        var feed = ActivityFeed(defaults: defaults)
+        let salt = feed.reminderSalt
+        func check(_ remaining: Int, _ at: Double, _ end: Double?, _ expected: TaskAlert.Kind?,
+                   source: WatchSource = .devin, minutes: Int = 10080, account: UUID? = nil) {
+            let window = CodexWindow(percentLeft: remaining, minutes: minutes,
+                                     resets: end.map { start.addingTimeInterval($0) })
+            feed.limits(.init(continuity: account ?? owner, windows: [window]),
+                        now: start.addingTimeInterval(at), source: source)
+            precondition(feed.unread.map(\.kind) == (expected.map { [$0] } ?? []),
+                         "Unexpected stage at \(at), balance \(remaining)")
+            feed = ActivityFeed(defaults: defaults)
+            precondition(feed.reminderSalt == salt)
+        }
+
+        check(16, 0, 10000, nil)
+        check(15, 1, 10000, .low)
+        check(16, 2, 10300, nil)
+        check(11, 3, 10100, nil)
+        check(10, 4, nil, nil)
+        check(12, 5, 10000, .low, account: other)
+        check(12, 6, 10000, nil)
+        check(12, 7, 10000, .low, minutes: 1440)
+        check(12, 8, 10000, .low, source: .codex)
+        check(12, 9, 10000, nil, source: .codex)
+        check(0, 10, 10000, .exhausted)
+        check(1, 11, 10000, nil)
+        check(0, 12, 10000, nil)
+        check(12, 10001, 10600, nil, source: .codex)
+        check(0, 10001, 10600, nil)
+        check(100, 10800, 614800, .reset)
+        check(98, 10801, 614820, nil)
+        check(12, 10802, 614820, .low)
+        check(12, 615000, 1219620, .low)
+        check(11, 615001, 1219620, nil)
+        check(0, 1219700, 1824420, .exhausted)
+        check(1, 1219701, 1824420, nil)
+        precondition(ActivityFeed().reminderSalt != salt)
+        print("PASS separate accounts, providers, day/week, threshold bounce, rounded resets, recovery, skipped cycle, zero first")
+    }
+
     static func main() async throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
+        quotaCycles(now)
+        try await quotaRelaunch()
         var gate = WaitGate()
         func ready(_ wait: Double = 300, idle: Double = 35, busy: Bool = false, allowed: Bool = true,
                    quiet: Date? = nil, last: Date? = nil) -> Bool {
@@ -271,6 +467,8 @@ import Foundation
         try await noticeDelivery()
         try await approvalDelivery()
         try await devinApprovalDelivery()
+        devinBurst(now)
+        try await devinFinalCheck()
         expiry(now)
         var feed = ActivityFeed()
         func row(_ source: WatchSource, _ id: String, _ state: CodexTurn.State, _ delta: Double) -> LocalTurn {

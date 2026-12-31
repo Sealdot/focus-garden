@@ -16,6 +16,35 @@ class GateTests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.ok = gate.Sample(1, .35, 0, 30_000_000_000)
 
+    def test_automatic_spikes_pressure_and_review(self):
+        check = gate.Stability(adaptive=True)
+        for t in range(0, 1200, 2):
+            load = .80 if t % 30 == 28 else .50
+            status = check.observe(gate.Sample(2, load, 0, self.ok.disk), t)
+            if t >= 10:
+                self.assertEqual(status, "ready")
+        self.assertEqual(check.observe(gate.Sample(2, .99, 0, self.ok.disk), 1200), "cpu")
+        self.assertEqual(check.observe(gate.Sample(2, .5, 0, self.ok.disk), 1202), "ready")
+        for t in range(1204, 1240, 2):
+            self.assertEqual(check.observe(gate.Sample(2, .98, 0, self.ok.disk), t), "cpu")
+        self.assertEqual(check.observe(gate.Sample(4, .1, 0, self.ok.disk), 1240), "memory")
+        self.assertEqual(check.observe(gate.Sample(1, .1, 0, 1), 1242), "disk")
+        self.assertEqual(check.observe(gate.Sample(2, .1, 20*1024**2, self.ok.disk), 1244), "paging")
+        ticket = gate.Ticket(self.root, "Codex", "build", self.root, automatic=True)
+        for reason, t in [("cpu", 0), ("lock", 299), ("paging", 300), ("settling", 599)]:
+            ticket.observe_wait(reason, t)
+            self.assertEqual(ticket.base["schedule"], "automatic")
+        ticket.observe_wait("cpu", 600)
+        ticket.observe_wait("ready", 620)
+        ticket.report("waiting", "ready")
+        self.assertEqual(json.loads(ticket.file.read_text())["schedule"], "prolonged")
+        self.assertEqual(ticket.decision(), "hold")
+        ticket = gate.Ticket(self.root, "Codex", "simulator", self.root, automatic=True)
+        ticket.observe_wait("memory", 0)
+        ticket.observe_wait("ready", 10)
+        self.assertEqual(ticket.base["schedule"], "critical")
+        self.assertNotIn("schedule", gate.Ticket(self.root, "Terminal", "build", self.root).base)
+
     def test_recovery_resets_even_on_brief_rebound(self):
         guard = gate.Stability()
         for t in range(0, 61, 2):

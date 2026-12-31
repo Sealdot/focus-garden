@@ -4,7 +4,6 @@ import Foundation
 final class StatusEndpoint: NSObject, GardenStatusAPI {
     private let queue = DispatchQueue(label: "garden.status.read", qos: .utility)
     private static let passive = PassiveReaderPool { try CodexStatusReader() }
-    private let subscription = AllowanceContinuity()
     private let watch = UUID()
     private var watching = false
     private var server: CodexStatusReader?
@@ -32,9 +31,9 @@ final class StatusEndpoint: NSObject, GardenStatusAPI {
                     result = try Self.passive.read(watch: self.watch) { try $0.read(operation) }
                     self.watching = true
                 case .usageSample:
-                    result = try Self.passive.read { try $0.read(operation, subscription: self.subscription) }
-                case .devinAllowance:
-                    result = .sample(try self.allowance.read())
+                    result = try Self.passive.read { try $0.read(operation) }
+                case .devinAllowance(let salt):
+                    result = .sample(try self.allowance.read(reminderSalt: salt))
                 case .inspect(.devin):
                     result = .inspection(try DecisionHooks().check(.devin))
                 case .discover(.devin):

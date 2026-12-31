@@ -30,6 +30,7 @@ struct TaskAlert: Identifiable, Equatable {
     var isQuietQuota: Bool { kind == .low || kind == .reset }
     var isQuota: Bool { isQuietQuota || kind == .exhausted }
     var readOnClose: Bool { isQuietQuota || kind == .routine }
+    var isDevinApproval: Bool { kind == .decision && source == .devin }
 
     // A quota slot reuses its ID across cycles. Its first notification time
     // stays fixed while a percentage or an estimated reset time changes.
@@ -38,6 +39,103 @@ struct TaskAlert: Identifiable, Equatable {
         let time: Date
     }
     var notice: Notice { Notice(id: id, time: time) }
+}
+
+/// Only the interruption is grouped. The inbox always shows the current
+/// request, even when a single session asks for several approvals in a row.
+struct DevinApprovalBubbles {
+    private static let interval: TimeInterval = 120
+    private var quietUntil = [String: Date]()
+    private var waiting = [TaskAlert.Notice: Date]()
+
+    mutating func reported(_ note: TaskAlert, now: Date) {
+        if let session = note.session { quietUntil[session] = now.addingTimeInterval(Self.interval) }
+    }
+
+    mutating func cancel(_ note: TaskAlert) { waiting[note.notice] = nil }
+    mutating func retry(_ note: TaskAlert) { waiting[note.notice] = .distantPast }
+
+    /// Advance only on a successful permission snapshot. Repeated samples of
+    /// the same request must neither extend the window nor rearm a bubble.
+    mutating func candidates(_ unread: [TaskAlert], excluding seen: Set<TaskAlert.Notice>,
+                             now: Date) -> Set<TaskAlert.Notice> {
+        let approvals = unread.filter { $0.isDevinApproval && !$0.deferred && !$0.needsReview }
+        let live = Set(approvals.map(\.notice))
+        waiting = waiting.filter { live.contains($0.key) }
+        quietUntil = quietUntil.filter { $0.value > now }
+        var ready = Set<TaskAlert.Notice>()
+        for note in approvals {
+            if !seen.contains(note.notice), let session = note.session {
+                if quietUntil[session] != nil {
+                    quietUntil[session] = now.addingTimeInterval(Self.interval)
+                    waiting[note.notice] = note.time.addingTimeInterval(Self.interval)
+                } else {
+                    ready.insert(note.notice)
+                }
+            }
+            if let due = waiting[note.notice], now >= due {
+                waiting[note.notice] = nil
+                ready.insert(note.notice)
+            }
+        }
+        return ready
+    }
+}
+
+/// Only the progress through a quota cycle survives a relaunch. Unread
+/// messages, one-time chat identities and approval watches remain separate.
+private struct QuotaHistory: Codable {
+    private enum Stage: Int, Codable { case normal, low, empty }
+    private struct Window: Codable {
+        let key: String
+        var reset: Date?
+        var remaining: Int
+        var stage = Stage.normal
+    }
+
+    static let defaultsKey = "garden.allowance.cycles.v1"
+    private(set) var salt = UUID()
+    private var windows = [Window]()
+
+    mutating func observe(_ sample: CodexWindow, key: String, source: WatchSource, now: Date) -> TaskAlert.Kind? {
+        var old = Window(key: key, reset: nil, remaining: sample.percentLeft)
+        if let index = windows.firstIndex(where: { $0.key == key }) {
+            old = windows.remove(at: index)
+        }
+        let left = sample.percentLeft
+        var recovered = false
+        if let next = sample.resets {
+            // Devin reports a rounded countdown, sometimes only to the hour.
+            // Distinguish advancing to a new window from small changes to this estimate.
+            let halfCycle = Double(sample.minutes ?? 1440) * 30
+            let advance = old.reset.map { next.timeIntervalSince($0) } ?? 0
+            let newPeriod = advance > halfCycle
+            let codexRecovery = source == .codex && advance > 0 && left > 15 && left > old.remaining
+            if let end = old.reset, end <= now, next > now, newPeriod || codexRecovery {
+                // A whole cycle may elapse offline, leaving the same low balance.
+                old.stage = .normal
+                recovered = left > old.remaining
+            }
+            // Don't lose the previous deadline if a new estimate arrives early.
+            if !newPeriod || old.reset.map({ $0 <= now }) == true { old.reset = next }
+        }
+
+        let notice: TaskAlert.Kind?
+        if left == 0, old.stage != .empty {
+            old.stage = .empty
+            notice = .exhausted
+        } else if left > 0, left <= 15, old.stage == .normal {
+            old.stage = .low
+            notice = .low
+        } else {
+            notice = recovered && left > 15 ? .reset : nil
+        }
+        old.remaining = left
+        // Keep recent accounts when the user switches back, without an unbounded log.
+        windows.append(old)
+        if windows.count > 64 { windows.removeFirst() }
+        return notice
+    }
 }
 
 struct ActivityFeed {
@@ -55,7 +153,17 @@ struct ActivityFeed {
     // that the user handled it. Keep the metadata in memory until verified.
     private static let signalLifetime: TimeInterval = 600
     private(set) var lastCleared: TaskAlert?
-    private var quotas: [WatchSource: UsageSample] = [:]
+    private var quotaOwners = [WatchSource: UUID]()
+    private let quotaDefaults: UserDefaults?
+    private var quotaHistory: QuotaHistory
+    var reminderSalt: UUID { quotaHistory.salt }
+
+    init(defaults: UserDefaults? = nil) {
+        quotaDefaults = defaults
+        quotaHistory = defaults?.data(forKey: QuotaHistory.defaultsKey)
+            .flatMap { try? JSONDecoder().decode(QuotaHistory.self, from: $0) } ?? QuotaHistory()
+    }
+
     private(set) var updates = [TaskAlert]()
     // Keep the opened row available for reading and follow-up actions, but
     // remove it from every unread surface immediately.
@@ -121,7 +229,9 @@ struct ActivityFeed {
     }
 
     mutating func stopQuota(_ source: WatchSource = .codex) {
-        quotas[source] = nil
+        // A failed check or disabled watch clears live status, not the cycle.
+        quotaOwners[source] = nil
+        if opened?.source == source && opened?.isQuota == true { reading = nil }
         updates.removeAll { $0.source == source && $0.isQuota }
     }
 
@@ -153,6 +263,12 @@ struct ActivityFeed {
 
     mutating func archiveReviewed(_ note: TaskAlert) {
         updates.removeAll { $0.notice == note.notice && $0.needsReview }
+    }
+
+    mutating func clearResolvedDevinApproval(_ note: TaskAlert) {
+        guard let i = updates.firstIndex(where: { $0.isDevinApproval && $0.notice == note.notice && !$0.needsReview })
+        else { return }
+        lastCleared = updates.remove(at: i)
     }
 
     mutating func stopDecisions(_ source: WatchSource) {
@@ -260,12 +376,9 @@ struct ActivityFeed {
     }
 
     mutating func limits(_ sample: UsageSample, now: Date, source: WatchSource = .codex) {
-        if sample.continuity != quotas[source]?.continuity { stopQuota(source) }
-        let quota = quotas[source]
+        if sample.continuity != quotaOwners[source] { stopQuota(source) }
+        quotaOwners[source] = sample.continuity
         for (index, window) in sample.windows.enumerated() {
-            let previous = quota?.windows.enumerated().first { slot, old in
-                old.minutes == window.minutes && (old.minutes != nil || slot == index)
-            }?.element
             let interval = window.minutes.map(String.init) ?? "slot-\(index)"
             let key = "quota/" + source.rawValue + "/" + interval + "/"
             let name = window.minutes.map { mins in
@@ -273,38 +386,31 @@ struct ActivityFeed {
                 mins % 60 == 0 ? String(mins / 60) + tr("小时", "h") : String(mins) + tr("分", "m")
             } ?? tr("当前", "Current")
             let left = window.percentLeft
-            let low = left <= 15
-            let changed = previous?.resets != window.resets
-            let rollover = previous.flatMap { old -> Bool? in
-                guard let was = old.resets, let next = window.resets else { return false }
-                // Relative countdowns in the Devin TUI can round down by up to
-                // an hour. A few minutes of clock drift must never count as a reset.
-                let minimum = source == .devin ? Double(window.minutes ?? 1440) * 30 : 0
-                return was <= now && next.timeIntervalSince(was) > minimum && left > old.percentLeft
-            } ?? false
+            let notice = quotaHistory.observe(window, key: key + sample.continuity.uuidString, source: source, now: now)
             let label = source == .devin ? (window.minutes == 1440 ? tr("日", "Daily") : tr("周", "Weekly")) : name
             let prefix = label + tr("额度", " allowance")
             let pending = updates.first { $0.id.hasPrefix(key) }
-            if low {
+            if left <= 15 {
                 let exhausted = left == 0
-                let before = previous?.percentLeft ?? 101
-                let notify = before > 15 || (exhausted && before != 0) || rollover
-                if notify || (pending != nil && (changed || before != left)) {
+                let kind: TaskAlert.Kind = exhausted ? .exhausted : .low
+                // An unread item can update in place. Acknowledged items stay gone.
+                guard notice == kind || pending?.kind == kind else {
                     updates.removeAll { $0.id.hasPrefix(key) }
-                    let reset = window.resets.map { tr(" · 预计 ", " · Est. ") +
-                        $0.formatted(date: .abbreviated, time: .shortened) + tr(" 重置", " reset") } ?? ""
-                    let status = exhausted ? tr("已用尽", " exhausted") : tr("剩余 ", " remaining ") + String(left) + "%"
-                    var brief = tr(prefix + status, label + " " + String(left) + "% left")
-                    if let date = window.resets, Calendar.current.isDate(date, inSameDayAs: now) {
-                        let clock = date.formatted(date: .omitted, time: .shortened)
-                        brief += tr(" · 预计 " + clock + " 重置", " · Est. reset " + clock)
-                    }
-                    add(.init(id: key + (exhausted ? "empty" : "low"), source: source,
-                              kind: exhausted ? .exhausted : .low, session: nil,
-                              message: prefix + status + reset, time: notify ? now : pending?.time ?? now,
-                              brief: exhausted ? nil : brief))
+                    continue
                 }
-            } else if rollover {
+                updates.removeAll { $0.id.hasPrefix(key) }
+                let reset = window.resets.map { tr(" · 预计 ", " · Est. ") +
+                    $0.formatted(date: .abbreviated, time: .shortened) + tr(" 重置", " reset") } ?? ""
+                let status = exhausted ? tr("已用尽", " exhausted") : tr("剩余 ", " remaining ") + String(left) + "%"
+                var brief = tr(prefix + status, label + " " + String(left) + "% left")
+                if let date = window.resets, Calendar.current.isDate(date, inSameDayAs: now) {
+                    let clock = date.formatted(date: .omitted, time: .shortened)
+                    brief += tr(" · 预计 " + clock + " 重置", " · Est. reset " + clock)
+                }
+                add(.init(id: key + (exhausted ? "empty" : "low"), source: source, kind: kind, session: nil,
+                          message: prefix + status + reset, time: notice == nil ? pending?.time ?? now : now,
+                          brief: exhausted ? nil : brief))
+            } else if notice == .reset {
                 updates.removeAll { $0.id.hasPrefix(key) }
                 add(.init(id: key + "reset", source: source, kind: .reset, session: nil,
                           message: prefix + tr("已重置", " reset"), time: now))
@@ -312,7 +418,9 @@ struct ActivityFeed {
                 updates.removeAll { $0.id.hasPrefix(key) }
             }
         }
-        quotas[source] = sample
+        if let quotaDefaults, let data = try? JSONEncoder().encode(quotaHistory) {
+            quotaDefaults.set(data, forKey: QuotaHistory.defaultsKey)
+        }
     }
 }
 
@@ -321,7 +429,7 @@ struct ActivityFeed {
     @Published var visible = false {
         didSet { if !visible, feed.reading != nil { feed.endReading() } }
     }
-    @Published private(set) var feed = ActivityFeed()
+    @Published private(set) var feed: ActivityFeed
     @Published private(set) var sources: Set<WatchSource> = []
     @Published private(set) var permission: Set<WatchSource> = []
     @Published private(set) var usage = false
@@ -346,14 +454,24 @@ struct ActivityFeed {
     private var started = false
     private var announce: Task<Void, Never>?
     private var fresh = Set<TaskAlert.Notice>()
+    private var devinBubbles = DevinApprovalBubbles()
+    private var legacyChecks = [String: Date]()
 
     init(defaults: UserDefaults = LibraryProfile.defaults,
          report: @escaping @MainActor (TaskAlert) -> Void = { TaskDesk.shared.reportAutomatic($0) },
          makeClient: @escaping @MainActor () -> TaskStatusReading = { StatusClient() }) {
         self.defaults = defaults
+        self.feed = ActivityFeed(defaults: defaults)
         self.report = report
         self.makeClient = makeClient
         feed.setNotifyAll(defaults.bool(forKey: Self.notifyAllKey))
+        // Older versions saved the last poll time, but no per-account stages.
+        if defaults.data(forKey: QuotaHistory.defaultsKey) == nil {
+            for key in ["usage", "devinUsage"] where defaults.bool(forKey: "auto." + key)
+                && defaults.string(forKey: "garden.check." + key) == "ready" {
+                legacyChecks[key] = defaults.object(forKey: "garden.sample." + key) as? Date
+            }
+        }
     }
 
     func start() {
@@ -391,7 +509,10 @@ struct ActivityFeed {
 
     func deferDecision(_ note: TaskAlert, _ deferred: Bool) {
         feed.deferDecision(note, deferred)
-        if deferred { fresh.remove(note.notice) }
+        if deferred {
+            fresh.remove(note.notice)
+            devinBubbles.cancel(note)
+        }
     }
 
     func archiveReviewed(_ note: TaskAlert) {
@@ -447,13 +568,16 @@ struct ActivityFeed {
         defaults.set(on, forKey: "auto." + key)
         stop(key)
         if !on {
+            legacyChecks[key] = nil
             defaults.removeObject(forKey: "garden.check." + key)
             feed.stopQuota(source)
             if source == .codex { windows = [] } else { devinWindows = [] }
             TaskDesk.shared.dismissBubble()
             return
         }
-        schedule(key, seconds: source == .codex ? 180 : 600, request: source == .codex ? .usageSample : .devinAllowance) { [weak self] result in
+        let request: StatusRequest = source == .codex
+            ? .usageSample(reminderSalt: feed.reminderSalt) : .devinAllowance(reminderSalt: feed.reminderSalt)
+        schedule(key, seconds: source == .codex ? 180 : 600, request: request) { [weak self] result in
             guard let self else { return false }
             guard case .sample(let sample) = result, !sample.windows.isEmpty else {
                 if source == .codex { self.windows = [] } else { self.devinWindows = [] }
@@ -523,6 +647,7 @@ struct ActivityFeed {
                 self.defaults.removeObject(forKey: "events.last." + source.rawValue)
                 self.defaults.removeObject(forKey: "garden.check.inspect." + source.rawValue)
                 self.permission.remove(source)
+                if source == .devin { self.devinBubbles = DevinApprovalBubbles() }
                 self.feed.stopDecisions(source)
                 self.errors["decision." + source.rawValue] = nil
             }
@@ -590,6 +715,19 @@ struct ActivityFeed {
                     }
                 }
                 if accept(response) {
+                    // On upgrade only, keep a recent same-window low in the menu
+                    // without interrupting again. Never silence exhaustion.
+                    if let last = self.legacyChecks.removeValue(forKey: key),
+                       (0...Double(seconds)).contains(sampledAt.timeIntervalSince(last)),
+                       case .sample(let sample) = response {
+                        let source: WatchSource = key == "usage" ? .codex : .devin
+                        for window in sample.windows {
+                            guard let end = window.resets, let minutes = window.minutes,
+                                  end > sampledAt, end.timeIntervalSince(last) <= Double(minutes) * 60 else { continue }
+                            let id = "quota/" + source.rawValue + "/" + String(minutes) + "/low"
+                            if let note = self.feed.unread.first(where: { $0.id == id }) { seen.insert(note.notice) }
+                        }
+                    }
                     self.errors[key] = nil
                     self.checked[key] = Date()
                 } else {
@@ -607,7 +745,11 @@ struct ActivityFeed {
                     self.defaults.set(self.errors[key] == nil ? "ready" : "unavailable", forKey: "garden.check." + key)
                     self.defaults.set(Date(), forKey: "garden.sample." + key)
                 }
-                self.queueNotice(excluding: seen)
+                if case .decisions(.devin, _) = request, case .signals = response {
+                    self.queueNotice(self.devinBubbles.candidates(self.feed.unread, excluding: seen, now: Date()))
+                } else {
+                    self.queueNotice(Set(self.feed.unread.map(\.notice)).subtracting(seen))
+                }
                 var interval = seconds
                 if key == "devinUsage" {
                     if case .unavailable = response, retryAvailable {
@@ -625,8 +767,7 @@ struct ActivityFeed {
         sample()
     }
 
-    private func queueNotice(excluding old: Set<TaskAlert.Notice>) {
-        let arrived = Set(feed.unread.map(\.notice)).subtracting(old)
+    private func queueNotice(_ arrived: Set<TaskAlert.Notice>) {
         if arrived.isEmpty { return }
         fresh.formUnion(arrived)
         guard announce == nil else { return }
@@ -636,8 +777,33 @@ struct ActivityFeed {
             self.announce = nil
             defer { self.fresh.removeAll() }
             if let alert = self.feed.unread.first(where: { !($0.deferred || $0.needsReview) && self.fresh.contains($0.notice) }) {
-                self.report(alert)
+                if alert.isDevinApproval { self.confirmDevinApproval(alert) }
+                else { self.report(alert) }
             }
+        }
+    }
+
+    // The hook may clear or replace a request during the 900 ms batching
+    // delay. Check the exact notice again on the existing, authorized watch.
+    private func confirmDevinApproval(_ note: TaskAlert) {
+        let key = "decision." + WatchSource.devin.rawValue
+        guard let client = clients[key] else { return }
+        client.read(.decisions(.devin, checkActivity: sources.contains(.devin))) { [weak self, weak client] result in
+            guard let self, let client, self.clients[key] === client else { return }
+            let now = Date()
+            self.feed.expireDecisions(from: .devin, now: now)
+            guard let current = self.feed.unread.first(where: { $0.notice == note.notice }),
+                  !current.deferred, !current.needsReview else { return }
+            guard case .signals(let events) = result else {
+                self.devinBubbles.retry(current)
+                return
+            }
+            guard events.contains(where: { $0.source == .devin && $0.alertID == current.id }) else {
+                self.feed.clearResolvedDevinApproval(current)
+                return
+            }
+            self.devinBubbles.reported(current, now: now)
+            self.report(current)
         }
     }
 }

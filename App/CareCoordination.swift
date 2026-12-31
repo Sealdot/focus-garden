@@ -125,10 +125,35 @@ struct GatePlan {
     private(set) var today = [String: DailyGrant]()
     private(set) var returned = Set<UUID>()
     var reservedUntil: Date?
+    private(set) var review = [UUID: GateJob.Schedule]()
+    private var blockedSince = [UUID: Date]()
+
+    mutating func observeResources(_ jobs: [GateJob], critical: Bool, blocked: Bool, now: Date) {
+        let ids = Set(jobs.filter(\.pending).map(\.id))
+        review = review.filter { ids.contains($0.key) }
+        blockedSince = blockedSince.filter { ids.contains($0.key) }
+        for job in jobs where job.pending && job.schedule != nil {
+            if critical || job.reason == .memory || job.schedule == .critical {
+                review[job.id] = .critical
+            } else if job.schedule == .prolonged {
+                review[job.id] = review[job.id] ?? .prolonged
+            } else if blocked && job.reason != .lock {
+                let start = blockedSince[job.id] ?? now
+                blockedSince[job.id] = start
+                if now.timeIntervalSince(start) >= 300 && review[job.id] == nil {
+                    review[job.id] = .prolonged
+                }
+            } else { blockedSince[job.id] = nil }
+        }
+    }
+
+    func automatic(_ job: GateJob) -> Bool {
+        job.pending && job.schedule == .automatic && review[job.id] == nil && !returned.contains(job.id)
+    }
 
     mutating func allow(_ job: GateJob, forDay: Bool, now: Date) {
         guard job.pending, !returned.contains(job.id) else { return }
-        if forDay {
+        if forDay && job.schedule == nil {
             if let end = Calendar.current.dateInterval(of: .day, for: now)?.end {
                 today[job.scope] = DailyGrant(expires: end, job: job)
             }
@@ -152,15 +177,16 @@ struct GatePlan {
 
     func allowed(_ job: GateJob, now: Date) -> Bool {
         job.pending && !returned.contains(job.id) &&
-            (once[job.id] == job.scope || (today[job.scope]?.expires ?? .distantPast) > now)
+            (once[job.id] == job.scope || (job.schedule == nil && (today[job.scope]?.expires ?? .distantPast) > now))
     }
 
     func policy(_ jobs: [GateJob], now: Date, clear: Bool) -> GatePolicy {
         let time = now.timeIntervalSince1970
         var policy = GatePolicy(issued: time, returned: Array(returned))
         guard clear, (reservedUntil ?? .distantPast) <= now else { return policy }
-        policy.grants = jobs.filter { allowed($0, now: now) }.map { job in
-            .init(id: job.id, scope: job.scope, until: today[job.scope]?.expires.timeIntervalSince1970 ?? time + 7)
+        policy.grants = jobs.filter { automatic($0) || allowed($0, now: now) }.map { job in
+            let daily = job.schedule == nil ? today[job.scope]?.expires.timeIntervalSince1970 : nil
+            return .init(id: job.id, scope: job.scope, until: daily ?? time + 7, automatic: automatic(job))
         }
         return policy
     }
@@ -184,15 +210,18 @@ struct GatePlan {
     private var pending = false
     private var again = false
     private var generation = UUID()
-    private var askID: UUID?
+    @Published private(set) var decisionID: UUID?
+    private var notified = Set<UUID>()
     private var lastStarted: UUID?
     @Published private(set) var missingReceipts = [GateJob]()
     private let defaults: UserDefaults
     private let key = "garden.care.queue"
-    var needsDecision: GateJob? {
-        guard !unavailable else { return nil }
-        return jobs.first { $0.pending && !plan.returned.contains($0.id) && !plan.allowed($0, now: Date()) }
+    var pendingDecisions: [GateJob] {
+        guard !unavailable else { return [] }
+        let now = Date()
+        return jobs.filter { $0.pending && !plan.returned.contains($0.id) && !plan.automatic($0) && !plan.allowed($0, now: now) }
     }
+    var needsDecision: GateJob? { pendingDecisions.first }
 
     init(client: TaskStatusReading? = nil, defaults: UserDefaults = LibraryProfile.defaults) {
         self.client = client ?? StatusClient()
@@ -238,7 +267,8 @@ struct GatePlan {
         generation = UUID()
         pending = false
         again = false
-        askID = nil
+        decisionID = nil
+        notified.removeAll()
         lastStarted = nil
         client.close()
         plan = GatePlan()
@@ -301,15 +331,36 @@ struct GatePlan {
         guard !unavailable, let job = jobs.first(where: { $0.pending || $0.stage == .running }) else { return nil }
         guard job.pending else { return job.status }
         if plan.returned.contains(job.id) { return tr("交还中，等原工具确认", "Returning · awaiting confirmation") }
+        if plan.automatic(job) { return tr("自动排队 · ", "Automatic · ") + (restriction ?? job.status) }
         return tr("已放行 · ", "Approved · ") + (restriction ?? job.status)
+    }
+
+    func retryDecision(_ id: UUID) { notified.remove(id) }
+
+    private func updateDecision() {
+        let next = needsDecision?.id
+        if decisionID != next { decisionID = next }
+        notified.formIntersection(jobs.filter { $0.pending && !plan.allowed($0, now: Date()) }.map(\.id))
+    }
+
+    func decisionReason(_ job: GateJob) -> String {
+        switch plan.review[job.id] ?? job.schedule {
+        case .critical: return tr("电脑曾进入危急状态", "Your Mac reached critical pressure")
+        case .prolonged: return tr("已等电脑恢复 5 分钟", "Waiting for resources for 5 minutes")
+        default: return tr("需要你放行", "Approval needed")
+        }
     }
 
     func refresh() {
         guard enabled else { return }
-        guard !pending else { again = true; return }
+        guard !pending else { updateDecision(); again = true; return }
         timer?.invalidate()
         let token = generation
         pending = true
+        let care = ComputerCare.shared
+        plan.observeResources(jobs, critical: care.readings.heat == .critical || care.readings.memory == .critical,
+                              blocked: !care.canCoordinate && ComputerCare.screenAvailable, now: Date())
+        updateDecision()
         let policy = plan.policy(jobs, now: Date(), clear: restriction == nil)
         client.read(.gate(policy)) { [weak self] result in
             guard let self, token == self.generation, self.enabled else { return }
@@ -318,14 +369,17 @@ struct GatePlan {
                 self.unavailable = false
                 self.reconcileReceipts(rows)
                 if let started = rows.first(where: { job in
-                    job.stage == .running && self.jobs.contains { $0.id == job.id && $0.pending }
+                    job.schedule == nil && job.stage == .running && self.jobs.contains { $0.id == job.id && $0.pending }
                 }) { self.lastStarted = started.id }
                 self.plan.reconcile(rows, now: Date())
                 if rows != self.jobs { self.jobs = rows }
-                if LibraryProfile.name == nil, let job = self.needsDecision, job.id != self.askID,
-                   ComputerCare.shared.canSpeak, !ComputerCare.shared.hasNotice,
-                   TaskDesk.shared.computerNotice(job.displayProject + " · " + job.taskTitle + tr("，要我安排吗？", " · Schedule it?"), queue: true) {
-                    self.askID = job.id
+                self.plan.observeResources(rows, critical: care.readings.heat == .critical || care.readings.memory == .critical,
+                                           blocked: !care.canCoordinate && ComputerCare.screenAvailable, now: Date())
+                self.updateDecision()
+                if self === CareCoordination.shared, LibraryProfile.name == nil,
+                   let job = self.pendingDecisions.first(where: { !self.notified.contains($0.id) }),
+                   TaskDesk.shared.requestDecision(job, reason: self.decisionReason(job)) {
+                    self.notified.insert(job.id)
                 }
                 if let id = self.lastStarted {
                     if !rows.contains(where: { $0.id == id && $0.stage == .running }) { self.lastStarted = nil }
@@ -335,7 +389,7 @@ struct GatePlan {
                         self.lastStarted = nil
                     }
                 }
-            } else { self.unavailable = true }
+            } else { self.unavailable = true; self.updateDecision() }
             if self.again { self.again = false; self.refresh(); return }
             let delay: TimeInterval = self.jobs.contains(where: { $0.pending }) ? 3 : 10
             let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
@@ -443,6 +497,15 @@ struct CoordinationPanel: View {
         }
     }
 
+    private var schedulingHint: String {
+        if Bundle.main.bundleIdentifier == "studio.shijing.focusgarden.waitpreview" {
+            return tr("已授权的助手任务会在电脑稳定后自动启动。危急、久等或旧版请求需要你决定。",
+                      "Authorized agent jobs start automatically when stable. Critical pressure, long waits and legacy requests need your decision.")
+        }
+        return tr("先放行一次或授权今天的同类任务。电脑稳定后，已放行的任务才会启动。",
+                  "Approve one job or similar jobs for today. Approved jobs start when your Mac is ready.")
+    }
+
     private var controls: some View {
         VStack(alignment: .leading, spacing: GardenSpace.related) {
             if queue.enabled {
@@ -466,8 +529,7 @@ struct CoordinationPanel: View {
                 }
                 if !queue.plan.today.isEmpty { dailyGrants }
                 if queue.jobs.isEmpty && queue.missingReceipts.isEmpty && !queue.unavailable {
-                    Text(tr("接入的编译和模拟器启动会在这里等你放行。正在运行的任务不受影响。",
-                            "Connected builds and simulator launches wait here for approval. Running work continues."))
+                    Text(schedulingHint)
                         .font(.gardenDetail).foregroundStyle(colors.muted)
                 }
             }
@@ -497,7 +559,7 @@ struct CoordinationPanel: View {
                 QueueStopReceipt(queue: queue)
                 Text(LibraryProfile.name != nil && queue === CareCoordination.shared
                      ? tr("只在默认资料库接入本机任务。", "Available in the default library only.")
-                     : tr("接入的编译和模拟器启动会先等你放行，再等电脑稳定。", "Connected builds and simulator launches wait for approval and a stable Mac."))
+                     : schedulingHint)
                     .font(.gardenDetail).foregroundStyle(colors.muted)
             }
         }.foregroundStyle(colors.ink)
@@ -548,6 +610,7 @@ private struct JobDecisionCard: View {
     @Environment(\.colorScheme) private var scheme
     @State private var confirmingDay = false
     private var colors: GardenPalette { GardenPalette(scheme) }
+    private var automatic: Bool { queue.plan.automatic(job) }
     private var approved: Bool { queue.plan.allowed(job, now: Date()) }
 
     var body: some View {
@@ -560,7 +623,7 @@ private struct JobDecisionCard: View {
                     Text(verbatim: job.tool.rawValue).font(.gardenDetail).foregroundStyle(colors.muted).fixedSize()
                 }
                 Text(job.taskTitle).font(.gardenSection)
-                if job.pending && !approved && !queue.plan.returned.contains(job.id) {
+                if job.pending && !automatic && !approved && !queue.plan.returned.contains(job.id) {
                     Text(job.impact).font(.gardenDetail).foregroundStyle(colors.muted)
                         .padding(.top, GardenSpace.label)
                 }
@@ -571,10 +634,17 @@ private struct JobDecisionCard: View {
                 Text(tr("正在取消排队，等原工具确认", "Cancelling · awaiting confirmation")).font(.gardenLink)
             } else if job.pending {
                 Divider()
-                if approved {
+                if automatic {
+                    Text(tr("自动排队，电脑稳定后启动", "Queued · starts automatically when stable")).font(.gardenSection)
+                    HStack {
+                        Text(progress).font(.gardenDetail).foregroundStyle(colors.muted)
+                        Spacer(minLength: 0)
+                        cancelWait
+                    }
+                } else if approved {
                     HStack(spacing: GardenSpace.related) {
                         PawRowIcon(symbol: "checkmark.circle.fill")
-                        Text((queue.plan.today[job.scope]?.expires ?? .distantPast) <= Date()
+                        Text(job.schedule != nil || (queue.plan.today[job.scope]?.expires ?? .distantPast) <= Date()
                              ? tr("本次已放行，尚未启动", "Approved once · not started")
                              : tr("今天同类已放行，尚未启动", "Approved today · not started"))
                             .font(.gardenSection)
@@ -593,10 +663,12 @@ private struct JobDecisionCard: View {
                     }.font(.gardenSection).foregroundStyle(colors.warning)
                     Text(approvalHint).font(.gardenDetail).foregroundStyle(colors.muted)
                     HStack(spacing: GardenSpace.related) {
-                        Button(tr("放行这次", "Allow once")) { queue.approve(job, forDay: false) }
+                        Button(job.schedule == nil ? tr("放行这次", "Allow once") : tr("恢复后启动", "Start when ready")) { queue.approve(job, forDay: false) }
                             .buttonStyle(ActionStyle(compact: true)).accessibilityIdentifier("queue.once")
-                        Button(tr("放行同类…", "Allow today…")) { confirmingDay = true }
-                            .buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier("queue.day")
+                        if job.schedule == nil {
+                            Button(tr("放行同类…", "Allow today…")) { confirmingDay = true }
+                                .buttonStyle(ActionStyle(secondary: true, compact: true)).accessibilityIdentifier("queue.day")
+                        }
                         Spacer(minLength: 0)
                         cancelWait
                     }
@@ -614,6 +686,9 @@ private struct JobDecisionCard: View {
     }
 
     private var approvalHint: String {
+        if job.schedule != nil {
+            return queue.decisionReason(job) + tr("。等电脑稳定后启动，还是取消排队？", ". Start when stable or cancel the wait?")
+        }
         let next = tr("放行后，电脑空闲时启动。", "Once approved, the job starts when your Mac is ready.")
         if job.reason == .approval || job.reason == .ready { return next }
         return job.status + tr("。", ". ") + next
@@ -624,7 +699,7 @@ private struct JobDecisionCard: View {
         switch job.reason {
         case .memory: return tr("等内存恢复", "Waiting for memory to recover")
         case .cpu: return tr("等处理器空下来", "Waiting for CPU")
-        case .ready, .approval: return queue.restriction ?? job.status
+        case .ready, .approval: return queue.restriction ?? tr("正在等待启动回执", "Waiting for start confirmation")
         default: return job.status
         }
     }

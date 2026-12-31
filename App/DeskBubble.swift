@@ -12,6 +12,7 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
     enum Kind { case hello, cup, report, automatic, preview, invitation, interest, chat, computer, suggestion, queue }
     private var panel: CompanionWindow?
     private var expiry: Task<Void, Never>?
+    private var decisionID: UUID?
 
     static func position(_ size: CGSize, anchor: CGRect, screen: CGRect, below: Bool) -> CGPoint {
         let above = anchor.maxY + 4
@@ -21,17 +22,22 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
     }
 
     @discardableResult
-    func present(_ kind: Kind, desk: TaskDesk, alert: TaskAlert? = nil, question: String? = nil, story: FrontierStory? = nil, tip: FeatureTip? = nil) -> Bool {
-        if (kind == .computer || kind == .queue) && ComputerCare.shared.alertsPaused { return false }
-        if kind == .report || kind == .automatic || kind == .invitation || kind == .interest || kind == .computer || kind == .suggestion || kind == .queue {
-            guard DesktopCompanion.shared.studio?.active?.phase != .running else { return false }
-        }
-        if (kind == .invitation || kind == .interest || kind == .computer || kind == .suggestion || kind == .queue) && panel != nil { return false }
+    func present(_ kind: Kind, desk: TaskDesk, alert: TaskAlert? = nil, question: String? = nil, story: FrontierStory? = nil, tip: FeatureTip? = nil, decision: UUID? = nil) -> Bool {
+        // An actionable request has its own lifetime. Routine alerts and
+        // greetings cannot evict it before the user has a chance to see it.
+        if decisionID != nil { return false }
+        if decision == nil {
+            if (kind == .computer || kind == .queue) && ComputerCare.shared.alertsPaused { return false }
+            if [.report, .automatic, .invitation, .interest, .computer, .suggestion, .queue].contains(kind) {
+                guard DesktopCompanion.shared.studio?.active?.phase != .running else { return false }
+            }
+            if [.invitation, .interest, .computer, .suggestion, .queue].contains(kind) && panel != nil { return false }
+        } else if panel != nil { return false }
         dismiss()
         let pet = DesktopCompanion.shared
         guard let studio = pet.studio, pet.environment != .meeting else { return false }
-        let menu = pet.panelHidden || pet.mouseThrough
-        if menu && kind != .report && kind != .automatic && kind != .preview { return false }
+        let menu = pet.panelHidden || pet.mouseThrough || (decision != nil && pet.window?.isOnActiveSpace != true)
+        if menu && decision == nil && kind != .report && kind != .automatic && kind != .preview { return false }
         let parent = menu ? MenuPresentation.shared.paw?.window : pet.window
         guard let parent, parent.isVisible, parent.isOnActiveSpace, let screen = parent.screen else { return false }
         let view = BubbleLabel(kind: kind, desk: desk, studio: studio, close: { [weak self] in self?.dismiss() }, alert: alert, question: question, story: story, tip: tip)
@@ -50,12 +56,23 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
         if !menu { parent.addChildWindow(window, ordered: .above) }
         window.orderFrontRegardless()
         panel = window
+        decisionID = decision
         let wasBusy = kind == .computer && ComputerCare.shared.hasNotice
         expiry = Task { [weak self, weak window] in
-            var remaining = kind == .report || kind == .automatic || kind == .suggestion ? 12 : 8
+            var remaining = decision != nil ? 15 : kind == .report || kind == .automatic || kind == .suggestion ? 12 : 8
             while remaining > 0 {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled, let window else { return }
+                if let decision {
+                    guard CareCoordination.shared.pendingDecisions.contains(where: { $0.id == decision }) else { break }
+                    if pet.environment == .meeting || !ComputerCare.screenAvailable ||
+                        !parent.isOnActiveSpace || !parent.isVisible || (!menu && (pet.panelHidden || pet.mouseThrough)) {
+                        CareCoordination.shared.retryDecision(decision)
+                        break
+                    }
+                    if !window.frame.contains(NSEvent.mouseLocation) { remaining -= 1 }
+                    continue
+                }
                 if (kind == .computer || kind == .queue) && ComputerCare.shared.alertsPaused { break }
                 if kind == .computer && (!ComputerCare.shared.enabled || ComputerCare.shared.hasNotice != wasBusy) { break }
                 if let tip, !FeatureTips.shared.eligible(tip) || pet.environment == .meeting ||
@@ -71,6 +88,7 @@ private final class BubbleHost: NSHostingView<BubbleLabel> {
     }
 
     func dismiss() {
+        decisionID = nil
         expiry?.cancel()
         expiry = nil
         if let panel {

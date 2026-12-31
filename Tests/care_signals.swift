@@ -38,15 +38,15 @@ import Foundation
         input.memory = .warning
         precondition(!step(1100) && !state.allowsWork(input), "Missing swap rate")
         input.swapMBps = 0
-        precondition(!step(1115) && !step(1130) && !state.allowsWork(input))
-        precondition(!step(1145, tick: false) && !state.allowsWork(input), "Events cannot count as ticks")
+        precondition(!step(1115) && !step(1130) && state.allowsWork(input))
+        precondition(!step(1145, tick: false) && state.allowsWork(input), "Events cannot count as ticks")
         for t in [1145, 1160, 1175, 1190] {
             precondition(!step(Double(t)) && !state.active && state.allowsWork(input))
         }
         input.swapMBps = 2
         precondition(!step(1205) && !state.allowsWork(input))
         input.swapMBps = 0
-        input.busy = 0.75
+        input.busy = 0.85
         precondition(!step(1220) && !state.allowsWork(input))
         input.busy = 0.3
         precondition(!step(1235) && !step(1265) && !state.allowsWork(input), "Sampling gap")

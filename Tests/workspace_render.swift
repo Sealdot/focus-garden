@@ -166,6 +166,36 @@ import SwiftUI
         queue.invalidate()
         queue.refresh()
         try shot(panel, "care-queue-legacy")
+        client.request = GateJob(id: UUID(), tool: .codex, action: .build, project: "星河 3.2.5",
+                                 folder: String(repeating: "a", count: 64), created: 50, updated: 351,
+                                 stage: .waiting, reason: .settling, schedule: .automatic,
+                                 detail: .init(work: .compile, configuration: .release, platform: .mac))
+        queue.refresh()
+        guard queue.decisionID == nil else { throw Failure("Automatic work asked for approval") }
+        try shot(panel, "queue-auto")
+        client.request.schedule = .prolonged
+        queue.refresh()
+        guard queue.decisionID == client.request.id else { throw Failure("Decision not signalled") }
+        try shot(panel, "queue-prolonged")
+        let pet = mounted(DesktopPetView(queue: queue), studio: studio, width: 200, height: 116)
+        try shot(pet, "queue-envelope")
+        guard PetMetrics.hitsEnvelope(CGPoint(x: 188, y: 10), in: CGSize(width: 200, height: 116)),
+              !PetMetrics.hitsEnvelope(CGPoint(x: 165, y: 10), in: CGSize(width: 200, height: 116))
+        else { throw Failure("Wrong envelope hit area") }
+        let bubble = mounted(BubbleLabel(kind: .queue, desk: .shared, studio: studio, close: {},
+                                       question: "Codex · 星河 3.2.5\n编译 Mac 发布版\n" + queue.decisionReason(client.request)),
+                             studio: studio, width: 222, height: 130)
+        if let view = bubble.contentView { bubble.setContentSize(view.fittingSize) }
+        try shot(bubble, "queue-bubble")
+        selected = nil
+        try press("bubble.open", in: bubble)
+        guard selected == .queue && queue.decisionID != nil else { throw Failure("Opening approved job") }
+        try press("queue.once", in: panel)
+        guard queue.decisionID == nil else { throw Failure("Stale decision") }
+        try shot(pet, "queue-cleared")
+        pet.close()
+        bubble.close()
+        print("PASS automatic queue, persistent envelope, hit region, bubble route and decision cleared")
         panel.close()
         print("PASS offscreen tip view/later/hide, queue one-off, reserve, handback, scope preview, back, confirm, revoke and scope change")
     }
@@ -285,7 +315,7 @@ import SwiftUI
     @MainActor final class OfflineInbox: TaskStatusReading {
         // Repeated polls read the same request until the source clears it.
         private let requested = Date()
-        private let owner = UUID()
+        var owner = UUID()
         var completed: Date?
         var hasSignal = true
         var codexState: CodexTurn.State = .running
@@ -399,6 +429,9 @@ import SwiftUI
         try press("alerts.back", in: home)
         guard !inbox.visible, inbox.feed.updates.isEmpty else { throw Failure("Read alert came back on Home") }
         sample(80, 75)
+        sample(6, 8)
+        guard inbox.badge == 0 else { throw Failure("Same-cycle bounce replayed a quota") }
+        client.owner = UUID() // A different account has its own unseen daily and weekly notices.
         sample(6, 8)
         try press("menu.more", in: home)
         closeMenu()
