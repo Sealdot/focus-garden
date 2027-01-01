@@ -140,11 +140,12 @@ extension CodexTurn {
         if page != .home { go(.home) }
     }
 
-    func openMenu() {
+    func openMenu(inbox suppliedInbox: LiveInbox? = nil) {
+        let inbox = suppliedInbox ?? LiveInbox.shared
         bubbles.dismiss()
-        if WaitingGuide.shared.visible || LiveInbox.shared.visible { return }
-        if LiveInbox.shared.badge > 0 && (!pending || LiveInbox.shared.top?.kind == .decision) {
-            LiveInbox.shared.open()
+        if WaitingGuide.shared.visible || inbox.visible { return }
+        if inbox.badge > 0 && (!pending || inbox.top?.kind == .decision) {
+            inbox.open()
         } else if pending { go(.review) }
         else if page == .home && round != nil { go(.waiting) }
     }

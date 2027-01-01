@@ -22,6 +22,80 @@ import SwiftUI
         func close() {}
     }
 
+    static func reviewEnvelope(_ studio: Studio, shot: (Host, String) throws -> Void) throws {
+        let desk = TaskDesk.shared
+        let menu = MenuPresentation.shared
+        let oldTask = menu.showTask, oldPage = menu.showPage
+        let host = PetHost(rootView: DesktopPetView().environmentObject(studio))
+        let panel = Host(contentRect: NSRect(x: 0, y: 0, width: 200, height: 116),
+                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.contentView = host
+        defer {
+            menu.showTask = oldTask
+            menu.showPage = oldPage
+            desk.finish()
+            panel.close()
+        }
+        // No opaque artwork under the badge. This must work even above a transparent sky.
+        host.mask = { [] }
+        var pages = [PawPage](), tasks = 0, taps = 0
+        menu.showPage = { pages.append($0) }
+        menu.showTask = { tasks += 1; desk.openMenu() }
+        host.onTap = { _ in taps += 1 }
+        let center = NSPoint(x: 186, y: 102)
+        func hits(_ point: NSPoint) -> Bool {
+            host.hitTest(host.convert(host.convert(point, from: nil), to: host.superview)) === host
+        }
+        func event(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: center, modifierFlags: [], timestamp: 0,
+                               windowNumber: panel.windowNumber, context: nil, eventNumber: 1,
+                               clickCount: 1, pressure: 1)!
+        }
+        let down = event(.leftMouseDown), up = event(.leftMouseUp)
+        guard !hits(center) else { throw Failure("Empty sky blocked mouse") }
+        desk.begin(studio)
+        let turn = CodexTurn(thread: UUID(), id: UUID(), started: Date(), state: .running)
+        desk.select(turn)
+        desk.receive(CodexTurn(thread: turn.thread, id: turn.id, started: turn.started, state: .done))
+        desk.openHome()
+        try shot(panel, "task-envelope")
+        guard host.acceptsFirstMouse(for: down), hits(center), !hits(NSPoint(x: 170, y: 102)) else { throw Failure("Pending envelope hit region") }
+        host.mouseDown(with: down)
+        host.mouseUp(with: up)
+        guard tasks == 1, desk.page == .review, desk.pending else { throw Failure("Task envelope missed review") }
+        desk.finish()
+        guard !hits(center) else { throw Failure("Cleared envelope still intercepted clicks") }
+
+        let client = OfflineInbox()
+        client.daily = 3
+        let suite = "studio.envelope." + UUID().uuidString
+        let prefs = UserDefaults(suiteName: suite)!
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let inbox = LiveInbox(defaults: prefs, report: { _ in }, makeClient: { client })
+        menu.showTask = { tasks += 1; desk.openMenu(inbox: inbox) }
+        inbox.toggleUsage(true, source: .devin)
+        defer { inbox.toggleUsage(false, source: .devin) }
+        tick(host)
+        host.envelope = { PetEnvelope.target(queue: .shared, desk: desk, inbox: inbox) }
+        guard inbox.badge == 1, hits(center) else { throw Failure("Unread envelope ignored") }
+        host.mouseDown(with: down)
+        host.mouseUp(with: up)
+        guard tasks == 2, inbox.visible, inbox.badge == 1 else { throw Failure("Unread click lost or dismissed alert") }
+        host.mouseDown(with: down)
+        var job = UUID()
+        host.envelope = { .queue(job) }
+        host.mouseUp(with: up)
+        host.mouseDown(with: down)
+        job = UUID()
+        host.mouseUp(with: up)
+        guard pages.isEmpty, tasks == 2 else { throw Failure("Click redirected to a different alert") }
+        host.mouseDown(with: down)
+        host.mouseUp(with: up)
+        guard pages == [.queue], tasks == 2, taps == 0 else { throw Failure("Wrong queue or pet action") }
+        print("PASS hidden pet envelope: transparent sky, task review, unread, stale clicks and queue")
+    }
+
     static func reviewCare(_ studio: Studio, shot: (Host, String) throws -> Void) throws {
         let suite = "qa-feature-" + UUID().uuidString
         let prefs = UserDefaults(suiteName: suite)!
@@ -1317,6 +1391,7 @@ import SwiftUI
         try check(!uiEnglish && AppLanguage().choice == .zhHans, "Chinese preference did not persist")
         let taskDesk = TaskDesk.shared
         taskDesk.attach(studio)
+        try reviewEnvelope(studio, shot: shot)
         try reviewCare(studio, shot: shot)
         try reviewAlertReading(studio, shot: shot)
         try reviewFrontier(studio, shot: shot)

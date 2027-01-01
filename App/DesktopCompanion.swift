@@ -78,6 +78,32 @@ final class CompanionWindow: NSPanel {
     }
 }
 
+/// Drawing, window click-through and mouse gestures must agree about the badge.
+enum PetEnvelope: Equatable {
+    case queue(UUID)
+    case tasks
+
+    @MainActor static func target(queue: CareCoordination, desk: TaskDesk, inbox: LiveInbox) -> Self? {
+        if let id = queue.decisionID { return .queue(id) }
+        return desk.pending || inbox.badge > 0 ? .tasks : nil
+    }
+
+    @MainActor static var current: Self? {
+        target(queue: .shared, desk: .shared, inbox: .shared)
+    }
+
+    @MainActor func open() {
+        switch self {
+        case .queue:
+            TaskDesk.shared.dismissBubble()
+            MenuPresentation.shared.showPage?(.queue)
+        case .tasks:
+            WaitingGuide.shared.visible = false
+            MenuPresentation.shared.showTask?()
+        }
+    }
+}
+
 /// Hosting view that owns pointer handling so a nonactivating panel can still be dragged,
 /// petted and pinch-scaled while transparent corners ignore the click.
 final class PetHost<Content: View>: NSHostingView<Content> {
@@ -92,15 +118,17 @@ final class PetHost<Content: View>: NSHostingView<Content> {
         super.viewDidChangeBackingProperties()
         needsDisplay = true
     }
-    var decisionAt: (CGPoint) -> UUID? = { _ in nil }
-    var onDecision: (UUID) -> Void = { _ in }
+    var envelope: () -> PetEnvelope? = { PetEnvelope.current }
+    private func envelopeAt(_ point: CGPoint) -> PetEnvelope? {
+        PetMetrics.hitsEnvelope(point, in: bounds.size) ? envelope() : nil
+    }
     var onTap: (Bool) -> Void = { _ in }
     var onMoved: () -> Void = {}
     var onMenu: (NSEvent) -> Void = { _ in }
     var onMagnify: (Double) -> Void = { _ in }
     /// Live alpha mask of the actual frame, excluding the optional clock label.
     var mask: () -> [UInt8] = { PetMetrics.silhouette(stage: 6) }
-    private var grab: (screen: NSPoint, origin: NSPoint, cup: Bool, decision: UUID?)?
+    private var grab: (screen: NSPoint, origin: NSPoint, cup: Bool, envelope: PetEnvelope?)?
     private var dragging = false
     /// View coordinates -> top-down artwork space, honoring whatever isFlipped the system gave us.
     private func topDown(_ point: CGPoint) -> CGPoint {
@@ -110,14 +138,16 @@ final class PetHost<Content: View>: NSHostingView<Content> {
         // Returning self keeps the native mouseDown/Dragged/Up path even if newer
         // SwiftUI creates internal subviews inside the hosting view.
         let local = topDown(convert(point, from: superview))
-        return decisionAt(local) != nil || PetMetrics.hitTopDown(local, in: bounds.size, mask: mask())
+        return envelopeAt(local) != nil || PetMetrics.hitTopDown(local, in: bounds.size, mask: mask())
             ? self : nil
     }
+    // Like the reminder bubble, handle the first click while another app is active.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var acceptsFirstResponder: Bool { false }
     override func mouseDown(with event: NSEvent) {
         let point = topDown(convert(event.locationInWindow, from: nil))
         dragging = false
-        grab = (NSEvent.mouseLocation, window?.frame.origin ?? .zero, PetMetrics.isCup(point, in: bounds.size), decisionAt(point))
+        grab = (NSEvent.mouseLocation, window?.frame.origin ?? .zero, PetMetrics.isCup(point, in: bounds.size), envelopeAt(point))
     }
     override func mouseDragged(with event: NSEvent) {
         guard let grab, let window else { return }
@@ -133,8 +163,10 @@ final class PetHost<Content: View>: NSHostingView<Content> {
         let now = NSEvent.mouseLocation
         if dragging || hypot(now.x - start.screen.x, now.y - start.screen.y) >= 4 {
             onMoved()
-        } else if let id = start.decision {
-            onDecision(id)
+        } else if let target = start.envelope {
+            // Never redirect a click if the queue or alert cleared mid-gesture.
+            let point = topDown(convert(event.locationInWindow, from: nil))
+            if envelopeAt(point) == target { target.open() }
         } else {
             onTap(start.cup)
         }
@@ -264,7 +296,7 @@ struct DesktopPetView: View {
                 if !isPreview { companion.displayedArt = current }
             }
             .overlay(alignment: .topTrailing) {
-                if !isPreview && (queue.decisionID != nil || desk.pending || inbox.badge > 0) {
+                if !isPreview && PetEnvelope.target(queue: queue, desk: desk, inbox: inbox) != nil {
                     Image(systemName: "envelope.badge.fill").foregroundStyle(Color.terra, Color.ink)
                         .font(.system(size: 16))
                         .frame(width: PetMetrics.envelopeSize, height: PetMetrics.envelopeSize)
@@ -458,15 +490,6 @@ final class DesktopCompanion: NSObject, ObservableObject {
         panel.collectionBehavior = displayScope.behavior
         panel.ignoresMouseEvents = mouseThrough
         let host = PetHost(rootView: DesktopPetView().environmentObject(studio))
-        host.decisionAt = { [weak host] point in
-            guard let host, PetMetrics.hitsEnvelope(point, in: host.bounds.size) else { return nil }
-            return CareCoordination.shared.decisionID
-        }
-        host.onDecision = { id in
-            guard CareCoordination.shared.decisionID == id else { return }
-            TaskDesk.shared.dismissBubble()
-            MenuPresentation.shared.showPage?(.queue)
-        }
         host.onTap = { [weak self] cup in
             if cup && FocusGuide.shared.notice != nil { MenuPresentation.shared.showGuide?() }
             else if cup { self?.tapCup() }
@@ -748,9 +771,8 @@ final class DesktopCompanion: NSObject, ObservableObject {
         guard NSEvent.pressedMouseButtons == 0 else { return }
         let point = view.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
         let topDown = view.isFlipped ? point : CGPoint(x: point.x, y: view.bounds.height - point.y)
-        let envelope = CareCoordination.shared.decisionID != nil && PetMetrics.hitsEnvelope(topDown, in: view.bounds.size)
-        let inside = envelope || PetMetrics.hitTopDown(topDown, in: view.bounds.size,
-                                           mask: PetMetrics.silhouette(art: displayedArt))
+        // Use the same badge and artwork hit test as the mouse-down path.
+        let inside = view.hitTest(view.convert(point, to: view.superview)) != nil
         let hover = inside && PetMetrics.isCup(topDown, in: view.bounds.size)
         if hover != cupHovered { cupHovered = hover }
         if window.ignoresMouseEvents == inside { window.ignoresMouseEvents = !inside }
